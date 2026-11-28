@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The notification icon is only referenced by name from Dart; stop release
-     resource shrinking from removing it. -->
+<!-- The notification icons (one per app icon people can pick, Look in
+     lib/core/brand/app_look.dart) are only referenced by name from Dart;
+     stop release resource shrinking from removing them. -->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@drawable/ic_stat_darkroom" />
+    tools:keep="@drawable/ic_stat_darkroom,@drawable/ic_stat_eyeless,@drawable/ic_stat_instant,@drawable/ic_stat_lens" />

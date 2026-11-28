@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 
@@ -60,18 +61,28 @@ class NotificationService {
   static NotificationDetails get _details => NotificationDetails(android: _android, iOS: _darwin);
 
   Future<void> init({void Function(String? payload)? onTap}) async {
-    final settings = InitializationSettings(
-      android: AndroidInitializationSettings(Look.notificationIcon),
+    InitializationSettings settings(String icon) => InitializationSettings(
+      android: AndroidInitializationSettings(icon),
       iOS: const DarwinInitializationSettings(
         requestAlertPermission: false,
         requestBadgePermission: false,
         requestSoundPermission: false,
       ),
     );
-    await _plugin.initialize(
-      settings: settings,
-      onDidReceiveNotificationResponse: (r) => onTap?.call(r.payload),
-    );
+    try {
+      await _plugin.initialize(
+        settings: settings(Look.notificationIcon),
+        onDidReceiveNotificationResponse: (r) => onTap?.call(r.payload),
+      );
+    } on PlatformException {
+      // The glyph missing from the build (2.4.11 shipped with the new ones
+      // shrunk away, res/raw/keep.xml): start anyway. This default is never
+      // shown (every notification names its own glyph).
+      await _plugin.initialize(
+        settings: settings('@mipmap/ic_launcher'),
+        onDidReceiveNotificationResponse: (r) => onTap?.call(r.payload),
+      );
+    }
     if (Platform.isAndroid) {
       final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
       try {

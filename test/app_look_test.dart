@@ -81,9 +81,12 @@ void main() {
     final looksKt = File('android/app/src/main/kotlin/com/dingo/darkroom/Looks.kt').readAsStringSync();
     final delegate = File('ios/Runner/AppDelegate.swift').readAsStringSync();
     final workflow = File('.github/workflows/build-apk.yml').readAsStringSync();
+    final keep = File('$res/raw/keep.xml').readAsStringSync();
     for (final look in AppLook.values) {
       Look.reset(look);
       final glyph = Look.notificationIcon.replaceFirst('@drawable/', '');
+      // named only from Dart: release shrinking must be told to keep it
+      expect(keep, contains('@drawable/$glyph'), reason: 'res/raw/keep.xml $glyph');
       for (final d in dens) {
         expect(File('$res/drawable-$d/$glyph.png').existsSync(), isTrue, reason: '$d $glyph');
       }

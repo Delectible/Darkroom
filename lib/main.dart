@@ -132,7 +132,12 @@ Future<void> _start() async {
   }
 
   _stage = 'notifications';
-  await notifications.init(onTap: route);
+  // (never a reason not to start: without them the app still works)
+  try {
+    await notifications.init(onTap: route);
+  } catch (e) {
+    debugPrint('Notifications unavailable: $e');
+  }
   LaunchTimer.mark('notifications ready');
   // WorkManager (the darkroom's wake-ups) after the first frame: anything
   // scheduled before then waits for it.

@@ -1,6 +1,6 @@
 # Darkroom privacy policy
 
-_Last updated: 25 November 2026_
+_Last updated: 28 November 2026_
 
 **In short:** Darkroom does not collect, send or sell any personal data. It has no accounts, no ads, no analytics and no servers of its own. Everything you make stays on your phone unless you choose to share it.
 

@@ -23,11 +23,11 @@ enum AppLook {
 
   final String title, blurb;
 
-  /// The picture of this icon shown in the picker. The original's shows
-  /// its X'd-out eyes only to someone still using it (Look.eyes): anyone
-  /// who left it sees the faceless rabbit in its place.
-  String get preview =>
-      'assets/artwork/looks/${this == AppLook.classic && !Look.eyes ? AppLook.eyeless.name : name}.png';
+  /// The picture of this icon shown in the picker. The original always
+  /// shows its X'd-out eyes here: the pickers are the one place that rabbit
+  /// still appears once someone has left it (the owner's call), so they can
+  /// see what they'd go back to.
+  String get preview => 'assets/artwork/looks/$name.png';
 
   /// What changes beyond the icon, in a line, for the pickers.
   static String get note {
@@ -42,7 +42,8 @@ enum AppLook {
 /// The icon picked, and what it means everywhere else.
 ///
 /// Promise: once someone picks anything but [AppLook.classic], they never
-/// see the original rabbit (X'd-out eyes) again: not the home-screen icon,
+/// see the original rabbit (X'd-out eyes) again, except as the Original
+/// choice in the icon pickers: not the home-screen icon,
 /// not the launch screens, not the notification icon, not a single rabbit
 /// in the app. The rabbit stays (it's the app's motif) but with no face.
 /// So every rabbit in the app asks [eyes] (test/app_look_test.dart checks

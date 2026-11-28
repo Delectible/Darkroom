@@ -62,8 +62,8 @@ void main() {
       Look.reset(look);
       expect(Look.eyes, isFalse);
       expect(Look.rabbitAsset, 'assets/artwork/rabbit_mark_eyeless.png');
-      // someone who left the original never sees it, even in the picker
-      expect(AppLook.classic.preview, 'assets/artwork/looks/eyeless.png');
+      // the pickers' Original tile is the one place it keeps its eyes
+      expect(AppLook.classic.preview, 'assets/artwork/looks/classic.png');
       expect(Look.notificationIcon, isNot('@drawable/ic_stat_darkroom'));
     }
     for (final f in ['assets/artwork/rabbit_mark.png', 'assets/artwork/rabbit_mark_eyeless.png']) {

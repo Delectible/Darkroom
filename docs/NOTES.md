@@ -1037,7 +1037,7 @@ UI
 - **App icon picker (2.4.11)** — `lib/core/brand/app_look.dart`: Original,
   eyeless rabbit, Instant, Lens. Promise to the owner: once anything but
   Original is picked, the X-eyed rabbit never shows again, anywhere (store
-  listings aside). So every rabbit asks `Look.eyes` (`RabbitMark`,
+  listings aside, and the pickers' Original tile, which keeps its eyes). So every rabbit asks `Look.eyes` (`RabbitMark`,
   `DarkroomMarkPainter`'s default, `PixelIcon.rabbit`, `CameraSpec.artwork`
   → `assets/artwork/eyeless/` copies made by `tool/icon/eyeless_artwork.py`;
   re-run it after re-rendering artwork), and `test/app_look_test.dart` fails

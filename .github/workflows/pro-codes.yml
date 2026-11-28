@@ -1,0 +1,57 @@
+# One-time-use App Store codes that unlock Darkroom Pro for free
+# (tool/appstore/pro_codes.py). Run by hand. This repo is public, so the
+# codes never appear in the log or as plain files: they leave the runner
+# encrypted to the RSA public key passed in `pubkey` (base64 of the PEM;
+# whoever holds its private key reads them), as an artifact kept one day.
+name: Pro codes
+
+on:
+  workflow_dispatch:
+    inputs:
+      count:
+        description: How many codes
+        default: '20'
+      days:
+        description: Days they can be redeemed (max 180)
+        default: '90'
+      pubkey:
+        description: RSA public key (base64 of the PEM) to encrypt the codes to
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  codes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make the codes
+        env:
+          KEY: ${{ secrets.APPSTORE_KEY }}
+          KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          ISSUER: ${{ secrets.APPSTORE_ISSUER_ID }}
+          COUNT: ${{ inputs.count }}
+          DAYS: ${{ inputs.days }}
+        run: |
+          if [ -z "$KEY" ] || [ -z "$KEY_ID" ] || [ -z "$ISSUER" ]; then
+            echo "::error::No App Store Connect key secrets."; exit 1
+          fi
+          case "$COUNT$DAYS" in *[!0-9]*) echo "::error::count and days are numbers"; exit 1;; esac
+          pip install --quiet pyjwt cryptography
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/key.p8"
+          KEY_FILE="$RUNNER_TEMP/key.p8" python3 tool/appstore/pro_codes.py "$COUNT" "$DAYS" "$RUNNER_TEMP/codes.csv"
+          rm -f "$RUNNER_TEMP/key.p8"
+      - name: Encrypt them
+        env:
+          PUBKEY: ${{ inputs.pubkey }}
+        run: |
+          mkdir -p out
+          printf '%s' "$PUBKEY" | base64 -d > "$RUNNER_TEMP/pub.pem"
+          openssl rand -out "$RUNNER_TEMP/k" 32
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in "$RUNNER_TEMP/codes.csv" -out out/codes.enc -pass "file:$RUNNER_TEMP/k"
+          openssl pkeyutl -encrypt -pubin -inkey "$RUNNER_TEMP/pub.pem" -pkeyopt rsa_padding_mode:oaep \
+            -in "$RUNNER_TEMP/k" -out out/key.enc
+          shred -u "$RUNNER_TEMP/codes.csv" "$RUNNER_TEMP/k"
+      - uses: actions/upload-artifact@v4
+        with: { name: pro-codes, path: out/, retention-days: 1 }

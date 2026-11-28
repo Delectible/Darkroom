@@ -412,6 +412,18 @@ an entry is incomplete. The owner sends requests on `docs/NEW_CAMERA_FORM.md`.
   `darkroom_pro` via `in_app_purchase` (`ProStore`: listens from launch,
   quietly restores). Pro ignores the allowance. `showProSheet` from
   Settings > Darkroom Pro and the limit sheet; kept understated.
+- Giving Pro away: App Store offer codes on `darkroom_pro` (app promo codes
+  are useless, the app is free). One-time setup in App Store Connect: an
+  offer code named "Free Pro" (free, every country). Then on request:
+  make an RSA key pair in the scratchpad (`openssl genpkey -algorithm RSA
+  -pkeyopt rsa_keygen_bits:3072`), run `pro-codes.yml` with count, days
+  (max 180) and `pubkey` = base64 of the public PEM, download the
+  `pro-codes` artifact, decrypt (`openssl pkeyutl -decrypt ... oaep` the
+  key.enc, then `openssl enc -d -aes-256-cbc -pbkdf2`), delete the
+  artifact, hand him the codes as a file. Redeem link:
+  `https://apps.apple.com/redeem?ctx=offercodes&id=<apple id>&code=<code>`,
+  or in the app (Pro sheet > Have a code?). Play promo codes have no API:
+  Play Console > Monetize > Promo codes.
 - Debug (Win98 Help > Debug...) asks for a password once per run. It is
   the repo secret `DEBUG_PASSWORD`; CI passes only a salted SHA-256 of it
   (`--dart-define=DEBUG_KEY`, `DebugGate.hashOf`); never write it in the

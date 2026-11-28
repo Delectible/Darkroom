@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:in_app_purchase_android/in_app_purchase_android.dart';
+import 'package:in_app_purchase_storekit/in_app_purchase_storekit.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../features/camera/application/camera_ui_state.dart' show PrefKeys;
@@ -125,6 +127,27 @@ class ProStore {
       _finish(StoreResult.failed);
     }
     return waiting.future.timeout(const Duration(minutes: 5), onTimeout: () => StoreResult.pending);
+  }
+
+  /// "Have a code?": a promo / offer code for Pro. iPhone: Apple's own
+  /// code sheet, in the app. Android: the Play Store's redeem page (Play
+  /// has no in-app one). Either way Pro arrives on the purchase stream
+  /// (_onUpdates) once the store has it, like a purchase. False if neither
+  /// could be opened.
+  Future<bool> redeemCode() async {
+    try {
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
+        await start();
+        await InAppPurchaseStoreKitPlatformAddition().presentCodeRedemptionSheet();
+        return true;
+      }
+      return await launchUrl(
+        Uri.parse('https://play.google.com/redeem'),
+        mode: LaunchMode.externalApplication,
+      );
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<StoreResult> restore() async {

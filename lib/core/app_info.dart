@@ -3,13 +3,13 @@ class AppInfo {
   const AppInfo._();
 
   static const name = 'Darkroom';
-  static const version = '2.4.12';
+  static const version = '2.4.13';
   static const build = '1998.10.05';
 
   /// What changed in this build, in plain words: Google Play's "What's new"
   /// (tool/play/whats_new.py). Replace it every build.
   static const latest =
-      'Fixes the app not opening after picking a different app icon. In the icon picker, the Original icon always shows the rabbit as it is.';
+      'Got a code for Darkroom Pro? Redeem it right from the Darkroom Pro page (Have a code? Redeem it).';
 
   /// Help > About: the main ideas of each version, a few words each.
   static const revisions = <(String, List<String>)>[

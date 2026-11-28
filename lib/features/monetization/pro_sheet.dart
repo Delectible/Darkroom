@@ -330,6 +330,11 @@ class _ProSheetState extends ConsumerState<_ProSheet> {
     if (r == StoreResult.bought || r == StoreResult.restored) Navigator.of(context).pop();
   }
 
+  Future<void> _redeem() async {
+    final ok = await ref.read(proStoreProvider).redeemCode();
+    if (!ok) Notes.show("The store isn't available right now. Try again later.");
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = RetroPalette.of(context);
@@ -404,6 +409,14 @@ class _ProSheetState extends ConsumerState<_ProSheet> {
                         : Text('Get Pro · $_price'),
                   ),
                 ],
+              ),
+            if (!pro)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: _busy ? null : () => unawaited(_redeem()),
+                  child: Text('Have a code? Redeem it', style: TextStyle(color: p.textMuted, fontSize: 13)),
+                ),
               ),
           ],
         ),

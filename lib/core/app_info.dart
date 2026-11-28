@@ -9,7 +9,7 @@ class AppInfo {
   /// What changed in this build, in plain words: Google Play's "What's new"
   /// (tool/play/whats_new.py). Replace it every build.
   static const latest =
-      'In the app icon picker, the Original icon always shows the rabbit as it is, so you can see what you would go back to.';
+      'Fixes the app not opening after picking a different app icon. In the icon picker, the Original icon always shows the rabbit as it is.';
 
   /// Help > About: the main ideas of each version, a few words each.
   static const revisions = <(String, List<String>)>[

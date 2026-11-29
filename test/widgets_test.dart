@@ -36,5 +36,17 @@ void main() {
       expect(File(f).readAsStringSync(), contains('com.dingo.darkroom.shared'), reason: f);
     }
     expect(File('ios/Runner/Info.plist').readAsStringSync(), contains('<string>darkroom</string>'));
+    // Android: the widget, the tile and its picked-icon marks
+    final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
+    expect(manifest, contains('.DarkroomWidget'));
+    expect(manifest, contains('.DarkroomTile'));
+    expect('flutter_deeplinking_enabled'.allMatches(manifest).length, 4);
+    for (final look in ['classic', 'eyeless', 'instant', 'lens']) {
+      expect(File('android/app/src/main/res/drawable-nodpi/widget_mark_$look.png').existsSync(), isTrue);
+    }
+    // previews never show the original's rabbit
+    for (final f in ['layout/widget_small.xml', 'layout-v26/widget_medium.xml']) {
+      expect(File('android/app/src/main/res/$f').readAsStringSync(), isNot(contains('widget_mark_classic')));
+    }
   });
 }

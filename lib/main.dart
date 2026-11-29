@@ -193,7 +193,7 @@ Future<void> _start() async {
   AppShortcuts.start(container);
   // iPhone 16+: the Camera Control's sliders follow the camera in hand.
   CameraControlBridge.start(container);
-  // iPhone: the home / lock screen widgets, and their links.
+  // The home (and iPhone lock) screen widgets, and their links.
   WidgetBridge.start(container);
   WidgetsBinding.instance.addPostFrameCallback((_) {
     LaunchTimer.mark('first frame');

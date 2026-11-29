@@ -11,8 +11,9 @@ import '../../features/cameras/domain/camera_catalog.dart';
 import '../brand/app_look.dart';
 import '../providers.dart';
 
-/// The iPhone's home and lock screen widgets (ios/DarkroomWidgets): what
-/// they show comes from here, through AppDelegate's `darkroom/widgets`
+/// The home and lock screen widgets (iPhone: ios/DarkroomWidgets; Android:
+/// DarkroomWidget.kt): what they show comes from here, through the native
+/// side's `darkroom/widgets` (AppDelegate / MainActivity)
 /// into a keychain item they share. Sent when the developer or the board
 /// changes, when the app icon changes, and when the app goes to the
 /// background; the widgets count the developer down by themselves from the
@@ -29,7 +30,9 @@ abstract final class WidgetBridge {
   static String? _sentImages;
 
   static void start(ProviderContainer container) {
-    if (defaultTargetPlatform != TargetPlatform.iOS) return;
+    if (defaultTargetPlatform != TargetPlatform.iOS && defaultTargetPlatform != TargetPlatform.android) {
+      return;
+    }
     WidgetsBinding.instance.addObserver(_Links(container));
     // Opened from a widget: the link it was opened with.
     final first = routeOf(Uri.tryParse(WidgetsBinding.instance.platformDispatcher.defaultRouteName));

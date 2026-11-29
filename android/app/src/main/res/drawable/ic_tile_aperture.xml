@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Quick Settings tile's icon in the shade's edit panel: a plain lens
+     (the app icon picked isn't known there; once added, the tile shows that
+     icon's glyph: DarkroomTile.kt). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M12,3.5a8.5,8.5 0,1 0,0.01 0z"
+        android:strokeWidth="2"
+        android:strokeColor="#FFFFFFFF" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,7.5L15.9,9.75L15.9,14.25L12,16.5L8.1,14.25L8.1,9.75Z" />
+</vector>

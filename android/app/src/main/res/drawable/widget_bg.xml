@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widgets' card: the app's near-black, rounded as the launcher rounds
+     its widgets. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#0E0E12" />
+    <corners android:radius="24dp" />
+</shape>

@@ -1,6 +1,7 @@
 package com.dingo.darkroom
 
 import android.Manifest
+import android.app.KeyguardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.ContentObserver
@@ -43,6 +44,9 @@ import kotlin.math.abs
 //    open the app's settings page when Android won't ask any more.
 //  * darkroom/look: the app icon people picked (Looks.kt). Open: each icon
 //    is a launcher entry of its own, a subclass of this activity.
+//  * darkroom/widgets: what the home screen widget shows (DarkroomWidget.kt).
+// It's also a camera app (the manifest's camera intents): a phone's camera
+// shortcut can open it; from the lock screen it asks to unlock first.
 open class MainActivity : FlutterActivity() {
     private var permissionResult: MethodChannel.Result? = null
 
@@ -96,6 +100,7 @@ open class MainActivity : FlutterActivity() {
             it.rotationAnimation = WindowManager.LayoutParams.ROTATION_ANIMATION_CROSSFADE
         }
         refreshRate(fast = true)
+        cameraShortcut(intent)
         // Android 12+ draws its own splash; fade it into the app's launch
         // curtain (the same rabbit on the same black) instead of cutting.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -275,6 +280,33 @@ open class MainActivity : FlutterActivity() {
     override fun onFlutterUiDisplayed() {
         super.onFlutterUiDisplayed()
         voteFrameRate()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        cameraShortcut(intent)
+    }
+
+    /// Opened as the phone's camera from the lock screen (the secure camera
+    /// shortcut): shown over the lock screen just long enough to ask for the
+    /// unlock, so nobody's prints are open to whoever holds the phone. Not
+    /// unlocked: closed again.
+    private fun cameraShortcut(intent: Intent?) {
+        if (intent?.action != MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE) return
+        val keyguard = getSystemService(KeyguardManager::class.java) ?: return
+        if (!keyguard.isKeyguardLocked) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) setShowWhenLocked(true)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            keyguard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
+                override fun onDismissSucceeded() {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) setShowWhenLocked(false)
+                }
+
+                override fun onDismissCancelled() = finish()
+
+                override fun onDismissError() = finish()
+            })
+        }
     }
 
     override fun onStop() {
@@ -549,6 +581,31 @@ open class MainActivity : FlutterActivity() {
                     }
                     else -> result.notImplemented()
                 }
+            }
+        // darkroom/widgets: what the home screen widget shows (DarkroomWidget.kt).
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "darkroom/widgets")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "update") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                val json = call.argument<String>("json")
+                if (json == null) {
+                    result.success(false)
+                    return@setMethodCallHandler
+                }
+                @Suppress("UNCHECKED_CAST")
+                val images = (call.argument<Map<String, ByteArray>>("images") ?: emptyMap())
+                val app = applicationContext
+                Thread {
+                    val ok = try {
+                        DarkroomWidget.save(app, json, images)
+                        true
+                    } catch (e: Exception) {
+                        false
+                    }
+                    runOnUiThread { result.success(ok) }
+                }.start()
             }
         // darkroom/crash: the crashes / freezes Android recorded for this app
         // (Android 11+), for Help > Crash Reports. Kept on the phone.

@@ -93,10 +93,20 @@ struct Entry: TimelineEntry {
 }
 
 struct Provider: TimelineProvider {
-  func placeholder(in context: Context) -> Entry { Entry(date: Date(), shared: .sample) }
+  /// The gallery's sample, wearing the icon picked: someone who left the
+  /// original never sees its rabbit, even in a preview (none picked yet,
+  /// or none readable: the rabbit with no face).
+  private func sample() -> Shared {
+    var s = Shared.sample
+    let saved = Shared.load()
+    s.look = saved.ready.isEmpty && saved.cameras.isEmpty && saved.look == "classic" ? "eyeless" : saved.look
+    return s
+  }
+
+  func placeholder(in context: Context) -> Entry { Entry(date: Date(), shared: sample()) }
 
   func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) {
-    completion(Entry(date: Date(), shared: context.isPreview ? .sample : .load()))
+    completion(Entry(date: Date(), shared: context.isPreview ? sample() : .load()))
   }
 
   func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {

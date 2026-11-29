@@ -187,6 +187,9 @@ jobs:
         run: |
           AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey_$KEY_ID.p8"
                 -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER")
+          # (the team prefix the app and widgets find their shared keychain item
+          # by: Xcode only fills it in when it signs, and this archive doesn't)
+          sed -i '' "s/\$(AppIdentifierPrefix)/$TEAM./" ios/Runner/Info.plist ios/DarkroomWidgets/Info.plist
           xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner -configuration Release \
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Runner.xcarchive" \
             CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM="$TEAM" TARGETED_DEVICE_FAMILY=1 archive | tail -n 40

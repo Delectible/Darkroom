@@ -3,13 +3,13 @@ class AppInfo {
   const AppInfo._();
 
   static const name = 'Darkroom';
-  static const version = '2.4.13';
+  static const version = '2.4.14';
   static const build = '1998.10.05';
 
   /// What changed in this build, in plain words: Google Play's "What's new"
   /// (tool/play/whats_new.py). Replace it every build.
   static const latest =
-      'iPhone 16 and later: a light press on the Camera Control now slides through zoom, exposure and your lens attachments. Got a code for Darkroom Pro? Redeem it from the Darkroom Pro page.';
+      'iPhone widgets: see what\'s developing on your lock screen and home screen, and jump straight to your favourite cameras.';
 
   /// Help > About: the main ideas of each version, a few words each.
   static const revisions = <(String, List<String>)>[

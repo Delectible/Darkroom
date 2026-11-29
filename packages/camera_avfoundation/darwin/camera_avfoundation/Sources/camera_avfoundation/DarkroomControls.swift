@@ -52,6 +52,7 @@ import Foundation
 
     /// The plugin's session started running (DefaultCamera.start).
     func attach(_ session: AVCaptureSession) {
+      lastShape = nil
       queue.async {
         self.session = session
         self.delegateSet = false
@@ -152,6 +153,23 @@ import Foundation
     private func send(_ control: String, _ value: Double) {
       DispatchQueue.main.async {
         self.channel?.invokeMethod("changed", arguments: ["control": control, "value": value])
+      }
+    }
+
+    private var lastShape: Bool?
+
+    /// A viewfinder frame arrived (DefaultCamera, the capture queue): tells
+    /// the app when the frames' shape changes, portrait or landscape (it
+    /// expects portrait: the capture orientation is locked to it).
+    func frame(width: Int, height: Int, connection: AVCaptureConnection) {
+      let portrait = height >= width
+      guard portrait != lastShape else { return }
+      lastShape = portrait
+      var angle = -1.0
+      if #available(iOS 17.0, *) { angle = Double(connection.videoRotationAngle) }
+      log("frames \(width)x\(height) (rotation \(Int(angle)), mirrored \(connection.isVideoMirrored))")
+      DispatchQueue.main.async {
+        self.channel?.invokeMethod("frames", arguments: ["portrait": portrait, "width": width, "height": height])
       }
     }
 

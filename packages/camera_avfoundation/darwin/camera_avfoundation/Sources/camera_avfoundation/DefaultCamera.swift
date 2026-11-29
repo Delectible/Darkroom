@@ -892,6 +892,18 @@ final class DefaultCamera: NSObject, Camera {
       let angle = videoRotationAngle(forDeviceOrientation: orientation)
       if connection.isVideoRotationAngleSupported(angle) {
         connection.videoRotationAngle = angle
+      } else if connection.isVideoOrientationSupported {
+        // DARKROOM PATCH: a camera whose connection refuses the angle (seen
+        // as a sideways, squashed viewfinder on a friend's iPhone): the
+        // older orientation setting instead, and a note in the Camera Log.
+        connection.videoOrientation = videoOrientation(forDeviceOrientation: orientation)
+        #if os(iOS)
+          DarkroomControls.shared.log("rotation \(Int(angle)) refused; used videoOrientation")
+        #endif
+      } else {
+        #if os(iOS)
+          DarkroomControls.shared.log("rotation \(Int(angle)) refused, no fallback")
+        #endif
       }
     } else if connection.isVideoOrientationSupported {
       connection.videoOrientation = videoOrientation(forDeviceOrientation: orientation)
@@ -1413,6 +1425,13 @@ final class DefaultCamera: NSObject, Camera {
         pixelBufferSynchronizationQueue.sync {
           latestPixelBuffer = newBuffer
         }
+        // DARKROOM PATCH: the frames' real shape, whenever it changes (the
+        // app turns a landscape feed upright itself; DarkroomControls).
+        #if os(iOS)
+          DarkroomControls.shared.frame(
+            width: CVPixelBufferGetWidth(newBuffer), height: CVPixelBufferGetHeight(newBuffer),
+            connection: connection)
+        #endif
 
         onFrameAvailable?()
       }

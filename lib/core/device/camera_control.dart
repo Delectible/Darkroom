@@ -56,6 +56,9 @@ abstract final class CameraControlBridge {
           _changed(container, a['control'] as String?, (a['value'] as num?)?.toDouble());
         case 'event':
           CameraLog.add('Camera Control: ${call.arguments}');
+        case 'frames':
+          final a = call.arguments as Map;
+          CameraFrames.portrait.value = a['portrait'] == true;
       }
     });
     void update() => _send(container);
@@ -137,4 +140,13 @@ abstract final class CameraControlBridge {
       // (Android, or the plugin without the patch)
     }
   }
+}
+
+/// The iPhone viewfinder frames' real shape, as our copy of the camera
+/// plugin sees them arrive (DarkroomControls.swift). The capture orientation
+/// is locked to portrait, so they should be portrait; one iPhone delivered
+/// them landscape (a sideways, squashed viewfinder), and the viewfinder then
+/// turns them upright itself (viewport.dart). Null until the first frame.
+abstract final class CameraFrames {
+  static final portrait = ValueNotifier<bool?>(null);
 }

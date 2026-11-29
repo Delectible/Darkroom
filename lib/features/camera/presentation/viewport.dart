@@ -40,6 +40,7 @@ import 'film_dials.dart';
 import 'lens_preview.dart';
 import 'turn_fade.dart';
 import 'viewfinder_shut.dart';
+import '../../../core/device/camera_control.dart' show CameraFrames;
 
 class _UnitRectTween extends Tween<UnitRect> {
   _UnitRectTween({super.end});
@@ -554,6 +555,16 @@ class _RotationCorrectedPreview extends StatelessWidget {
           );
         }
         final preview = RepaintBoundary(key: PreviewProbe.key, child: controller.buildPreview());
+        if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+          // iPhone frames come portrait (the capture orientation is locked);
+          // if a phone sends them landscape anyway, turn them upright here
+          // instead of squashing them into the portrait frame.
+          return ValueListenableBuilder<bool?>(
+            valueListenable: CameraFrames.portrait,
+            builder: (context, portrait, _) =>
+                portrait == false ? RotatedBox(quarterTurns: 1, child: preview) : preview,
+          );
+        }
         if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return preview;
         return RotatedBox(quarterTurns: _turns(value.deviceOrientation), child: preview);
       },

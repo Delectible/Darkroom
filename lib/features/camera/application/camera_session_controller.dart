@@ -447,8 +447,9 @@ class CameraSessionController extends Notifier<CameraSessionState> {
       // from CameraValue.deviceOrientation (see CaptureController).
       try {
         await c.lockCaptureOrientation(DeviceOrientation.portraitUp);
-      } on CameraException {
+      } on CameraException catch (e) {
         // Not fatal: the processing pipeline also handles landscape buffers.
+        CameraLog.add('portrait lock failed: ${e.code} ${e.description ?? ''}');
       }
       // Zero shutter lag (camera 0.12.2: Android, iOS 17+): the photo is a
       // frame the camera already holds from the moment you press, not a

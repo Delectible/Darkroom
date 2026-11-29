@@ -9,7 +9,7 @@ class AppInfo {
   /// What changed in this build, in plain words: Google Play's "What's new"
   /// (tool/play/whats_new.py). Replace it every build.
   static const latest =
-      'Got a code for Darkroom Pro? Redeem it right from the Darkroom Pro page (Have a code? Redeem it).';
+      'iPhone 16 and later: a light press on the Camera Control now slides through zoom, exposure and your lens attachments. Got a code for Darkroom Pro? Redeem it from the Darkroom Pro page.';
 
   /// Help > About: the main ideas of each version, a few words each.
   static const revisions = <(String, List<String>)>[

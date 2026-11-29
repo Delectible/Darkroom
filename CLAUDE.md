@@ -87,6 +87,13 @@ pinned to one physical lens (`DarkroomLens`, set by MainActivity `pinLens`;
 `packages/camera_android_camerax/DARKROOM.md`). On a plugin update, move the
 patch over unless the plugin can choose a physical camera itself.
 
+## Our copy of camera_avfoundation
+
+`packages/camera_avfoundation` is 0.11.1 with one patch: the iPhone's
+Camera Control light-press sliders (Zoom, Exposure, Lens) on the plugin's
+session (`DarkroomControls.swift`, `packages/camera_avfoundation/DARKROOM.md`).
+On a plugin update, move the patch over.
+
 ## Checks
 
 `flutter analyze lib test`, `flutter test` (SDK may be at

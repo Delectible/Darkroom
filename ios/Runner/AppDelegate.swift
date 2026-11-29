@@ -17,6 +17,10 @@ import os
   /// the iPhone 16's Camera Control press) are the shutter, as on Android.
   private var volumeChannel: FlutterMethodChannel?
   private var captureInteraction: AnyObject?
+  /// Debug > Camera Log lines about the buttons (the same channel as the
+  /// camera plugin's Camera Control patch; only ever sent on, never handled
+  /// here, so the plugin keeps its handler).
+  private var buttonLog: FlutterMethodChannel?
 
   /// The screen's brightness before the front flash turned it up.
   private var brightnessBefore: CGFloat?
@@ -172,6 +176,7 @@ import os
     // the volume changes as usual otherwise).
     let volume = FlutterMethodChannel(name: "darkroom/volume", binaryMessenger: registrar.messenger())
     volumeChannel = volume
+    buttonLog = FlutterMethodChannel(name: "darkroom/camera_control", binaryMessenger: registrar.messenger())
     volume.setMethodCallHandler { [weak self] call, result in
       guard call.method == "capture" else {
         result(FlutterMethodNotImplemented)
@@ -265,13 +270,21 @@ import os
   /// Volume down and the Camera Control press come in as the primary
   /// capture event, volume up as the secondary: Dart's VolumeKeys gets
   /// (up?, pressed / released) like Android's keys.
+  private func logButton(_ text: String) {
+    buttonLog?.invokeMethod("event", arguments: text)
+  }
+
   private func captureButtons(_ on: Bool) {
     guard #available(iOS 17.2, *) else { return }
     if let interaction = captureInteraction as? AVCaptureEventInteraction {
       interaction.isEnabled = on
+      logButton("buttons \(on ? "on" : "off") (in a window: \(interaction.view?.window != nil))")
       return
     }
-    guard on, let view = Self.rootView() else { return }
+    guard on, let view = Self.rootView() else {
+      if on { logButton("buttons: no view to listen on yet") }
+      return
+    }
     let send: (Bool, AVCaptureEvent) -> Void = { [weak self] up, event in
       let down: Bool
       switch event.phase {
@@ -279,6 +292,8 @@ import os
       case .ended, .cancelled: down = false
       @unknown default: return
       }
+      // (Camera Control and volume down both arrive as the primary button)
+      self?.logButton("\(up ? "secondary (volume up)" : "primary (volume down / Camera Control)") \(event.phase == .began ? "pressed" : event.phase == .ended ? "released" : "cancelled")")
       self?.volumeChannel?.invokeMethod("key", arguments: ["up": up, "down": down])
     }
     let interaction = AVCaptureEventInteraction(
@@ -287,6 +302,7 @@ import os
     )
     view.addInteraction(interaction)
     captureInteraction = interaction
+    logButton("buttons on (listening on \(type(of: view)))")
   }
 
   private static func rootView() -> UIView? {

@@ -72,6 +72,9 @@ dependency_overrides:
   # Our copy: the back camera pinned to one physical lens (packages/camera_android_camerax/DARKROOM.md).
   camera_android_camerax:
     path: packages/camera_android_camerax
+  # Our copy: the iPhone's Camera Control sliders (packages/camera_avfoundation/DARKROOM.md).
+  camera_avfoundation:
+    path: packages/camera_avfoundation
 
 dev_dependencies:
   flutter_test:

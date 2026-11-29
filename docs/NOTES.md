@@ -713,9 +713,12 @@ UI
   them the zoom on digital bodies. Elsewhere they change the volume.
   iOS 17.2+: the same channel from AppDelegate's `AVCaptureEventInteraction`
   (volume down + Camera Control press = primary, volume up = secondary; it
-  only takes them while the camera session runs). Camera Control's slider /
-  zoom (`AVCaptureSession.controls`) needs the camera plugin's session: not
-  done.
+  only takes them while the camera session runs). Camera Control's
+  light-press overlay (2.4.13): Zoom / Exposure sliders + Lens picker on the
+  plugin's session (our copy, `packages/camera_avfoundation/DARKROOM.md`;
+  `CameraControlBridge` in `core/device/camera_control.dart`). Button and
+  overlay events log to Debug > Camera Log ("Camera Control: ..."). The
+  press reportedly doesn't shoot on the owner's iPhone: read that log.
 - Send feedback / Privacy policy (2.0, `core/support/support.dart`): Settings
   > HELP and Darkroom 98 Help open a mailto to `Support.email` (the owner's,
   his choice) with the version, OS and the last week's crash report, and the

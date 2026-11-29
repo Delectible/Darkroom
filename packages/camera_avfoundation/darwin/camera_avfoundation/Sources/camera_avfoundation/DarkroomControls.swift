@@ -1,0 +1,172 @@
+// DARKROOM PATCH (packages/camera_avfoundation/DARKROOM.md): the iPhone's
+// Camera Control (iPhone 16 and later, iOS 18+). Not part of the plugin.
+//
+// The app (lib/core/device/camera_control.dart, channel
+// darkroom/camera_control) says which controls the camera in hand has:
+//   configure {zoom: {min, max, value}?, exposure: {min, max, step, value}?,
+//              lens: {names: [..], index}?}
+// and they go on the plugin's running capture session as the button's light
+// press overlay: a Zoom slider, an Exposure slider, a Lens picker. Turning
+// one calls back {control, value}; the app applies it in its own way (its
+// zoom limits, its exposure steps, its lenses), so nothing here touches the
+// camera itself. Every Camera Control event (the overlay opening, closing,
+// going full screen) is also sent as "event", for Debug > Camera Log.
+
+import AVFoundation
+import Foundation
+
+#if os(iOS)
+  import Flutter
+
+  final class DarkroomControls: NSObject {
+    static let shared = DarkroomControls()
+
+    private var channel: FlutterMethodChannel?
+    private weak var session: AVCaptureSession?
+    private var config: [String: Any] = [:]
+    /// The controls' own work (never the plugin's capture queue).
+    private let queue = DispatchQueue(label: "darkroom.cameraControl")
+    private var delegateSet = false
+    private var zoomSlider: AnyObject?
+    private var exposureSlider: AnyObject?
+    private var lensPicker: AnyObject?
+
+    static func register(_ messenger: FlutterBinaryMessenger) {
+      let channel = FlutterMethodChannel(name: "darkroom/camera_control", binaryMessenger: messenger)
+      shared.channel = channel
+      channel.setMethodCallHandler { call, result in
+        switch call.method {
+        case "configure":
+          shared.configure(call.arguments as? [String: Any] ?? [:])
+          result(nil)
+        case "value":
+          // the app moved one itself (the zoom rocker, a lens tap): the
+          // overlay shows the same
+          if let a = call.arguments as? [String: Any] { shared.show(a) }
+          result(nil)
+        default:
+          result(FlutterMethodNotImplemented)
+        }
+      }
+    }
+
+    /// The plugin's session started running (DefaultCamera.start).
+    func attach(_ session: AVCaptureSession) {
+      queue.async {
+        self.session = session
+        self.delegateSet = false
+        self.log("session running; supportsControls=\(Self.supports(session))")
+        self.rebuild()
+      }
+    }
+
+    private func configure(_ cfg: [String: Any]) {
+      queue.async {
+        self.config = cfg
+        self.rebuild()
+      }
+    }
+
+    private static func supports(_ session: AVCaptureSession) -> Bool {
+      guard #available(iOS 18.0, *) else { return false }
+      // (asking a phone without the button crashed on some iOS 18 builds)
+      guard session.responds(to: NSSelectorFromString("supportsControls")) else { return false }
+      return session.supportsControls
+    }
+
+    private func rebuild() {
+      guard #available(iOS 18.0, *), let session = session, Self.supports(session) else { return }
+      session.beginConfiguration()
+      defer { session.commitConfiguration() }
+      for c in session.controls { session.removeControl(c) }
+      zoomSlider = nil
+      exposureSlider = nil
+      lensPicker = nil
+      if !delegateSet {
+        session.setControlsDelegate(self, queue: DispatchQueue.main)
+        delegateSet = true
+      }
+
+      if let z = config["zoom"] as? [String: Any], let lo = Self.num(z["min"]), let hi = Self.num(z["max"]),
+        hi > lo
+      {
+        let s = AVCaptureSlider("Zoom", symbolName: "plus.magnifyingglass", in: Float(lo)...Float(hi))
+        s.localizedValueFormat = "%.1f×"
+        s.prominentValues = [Float(lo), Float(hi)]
+        if let v = Self.num(z["value"]) { s.value = Float(min(max(v, lo), hi)) }
+        s.setActionQueue(DispatchQueue.main) { [weak self] v in self?.send("zoom", Double(v)) }
+        if session.canAddControl(s) {
+          session.addControl(s)
+          zoomSlider = s
+        }
+      }
+      if let e = config["exposure"] as? [String: Any], let lo = Self.num(e["min"]), let hi = Self.num(e["max"]),
+        hi > lo
+      {
+        let step = Self.num(e["step"]) ?? 0
+        let s =
+          step > 0
+          ? AVCaptureSlider("Exposure", symbolName: "plusminus.circle", in: Float(lo)...Float(hi), step: Float(step))
+          : AVCaptureSlider("Exposure", symbolName: "plusminus.circle", in: Float(lo)...Float(hi))
+        s.localizedValueFormat = "%+.1f EV"
+        s.prominentValues = [Float(lo), 0, Float(hi)]
+        if let v = Self.num(e["value"]) { s.value = Float(min(max(v, lo), hi)) }
+        s.setActionQueue(DispatchQueue.main) { [weak self] v in self?.send("exposure", Double(v)) }
+        if session.canAddControl(s) {
+          session.addControl(s)
+          exposureSlider = s
+        }
+      }
+      if let l = config["lens"] as? [String: Any], let names = l["names"] as? [String], names.count > 1 {
+        let p = AVCaptureIndexPicker("Lens", symbolName: "camera.aperture", localizedIndexTitles: names)
+        if let i = l["index"] as? Int, i >= 0, i < names.count { p.selectedIndex = i }
+        p.setActionQueue(DispatchQueue.main) { [weak self] i in self?.send("lens", Double(i)) }
+        if session.canAddControl(p) {
+          session.addControl(p)
+          lensPicker = p
+        }
+      }
+      log("controls: \(session.controls.count) of max \(session.maxControlsCount)")
+    }
+
+    /// The app moved [control] to [value]: the overlay follows.
+    private func show(_ a: [String: Any]) {
+      guard #available(iOS 18.0, *) else { return }
+      let control = a["control"] as? String
+      guard let v = Self.num(a["value"]) else { return }
+      queue.async {
+        switch control {
+        case "zoom": (self.zoomSlider as? AVCaptureSlider)?.value = Float(v)
+        case "exposure": (self.exposureSlider as? AVCaptureSlider)?.value = Float(v)
+        case "lens": (self.lensPicker as? AVCaptureIndexPicker)?.selectedIndex = Int(v)
+        default: break
+        }
+      }
+    }
+
+    private static func num(_ v: Any?) -> Double? {
+      if let n = v as? NSNumber { return n.doubleValue }
+      return nil
+    }
+
+    private func send(_ control: String, _ value: Double) {
+      DispatchQueue.main.async {
+        self.channel?.invokeMethod("changed", arguments: ["control": control, "value": value])
+      }
+    }
+
+    func log(_ text: String) {
+      DispatchQueue.main.async {
+        self.channel?.invokeMethod("event", arguments: text)
+      }
+    }
+  }
+
+  @available(iOS 18.0, *)
+  extension DarkroomControls: AVCaptureSessionControlsDelegate {
+    func sessionControlsDidBecomeActive(_ session: AVCaptureSession) { log("overlay active (light press)") }
+    func sessionControlsWillEnterFullscreenAppearance(_ session: AVCaptureSession) { log("overlay full screen") }
+    func sessionControlsWillExitFullscreenAppearance(_ session: AVCaptureSession) { log("overlay back from full screen") }
+    func sessionControlsDidBecomeInactive(_ session: AVCaptureSession) { log("overlay closed") }
+  }
+#endif

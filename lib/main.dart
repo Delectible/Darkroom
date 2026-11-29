@@ -190,6 +190,8 @@ Future<void> _start() async {
   LaunchTimer.mark('app starts');
   runApp(UncontrolledProviderScope(container: container, child: const DarkroomApp()));
   AppShortcuts.start(container);
+  // iPhone 16+: the Camera Control's sliders follow the camera in hand.
+  CameraControlBridge.start(container);
   WidgetsBinding.instance.addPostFrameCallback((_) {
     LaunchTimer.mark('first frame');
     // iPhone: the icon picked, on the home screen too (after a reinstall).

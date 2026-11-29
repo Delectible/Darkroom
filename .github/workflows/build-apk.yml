@@ -191,6 +191,16 @@ jobs:
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Runner.xcarchive" \
             CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM="$TEAM" TARGETED_DEVICE_FAMILY=1 archive | tail -n 40
           test -d "$RUNNER_TEMP/Runner.xcarchive"
+          # The archive is unsigned, so the App Store signing below would find
+          # no entitlements and drop the App Group the widgets share with the
+          # app. A throwaway ad-hoc signature carries them into the export,
+          # which replaces it with the real one.
+          APP="$RUNNER_TEMP/Runner.xcarchive/Products/Applications/Runner.app"
+          for f in "$APP"/Frameworks/*.framework "$APP"/Frameworks/*.dylib "$APP"/PlugIns/*.appex/Frameworks/*; do
+            if [ -e "$f" ]; then codesign --force --sign - --timestamp=none "$f"; fi
+          done
+          codesign --force --sign - --timestamp=none --entitlements ios/DarkroomWidgets/DarkroomWidgets.entitlements "$APP/PlugIns/DarkroomWidgets.appex"
+          codesign --force --sign - --timestamp=none --entitlements ios/Runner/Runner.entitlements "$APP"
           # (a branch's sign check exports the signed app here instead of uploading it)
           DEST=upload; if [ "${{ github.ref }}" != "refs/heads/main" ]; then DEST=export; fi
           cat > "$RUNNER_TEMP/export.plist" <<PLIST

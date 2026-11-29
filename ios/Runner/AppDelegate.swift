@@ -246,32 +246,61 @@ import os
     }
   }
 
-  private static let appGroup = "group.com.dingo.darkroom"
-
-  /// The widgets' data: JSON in the group's defaults, a picture per camera
-  /// in its folder (ones no longer listed are removed). False when the App
-  /// Group isn't there (the widgets then show their empty state).
+  /// The widgets' data (ios/DarkroomWidgets reads it back): one item in a
+  /// keychain group the app and its widgets share. (No App Group: that
+  /// needs setting up by hand in Apple's developer site; every app's
+  /// signing already allows a keychain group of its own team.)
   private static func writeWidgets(json: String, images: [String: FlutterStandardTypedData]) -> Bool {
-    guard let defaults = UserDefaults(suiteName: appGroup),
-      let folder = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)?
-        .appendingPathComponent("widget", isDirectory: true)
+    guard var obj = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any],
+      let prefix = Bundle.main.object(forInfoDictionaryKey: "DarkroomKeychainPrefix") as? String,
+      !prefix.isEmpty, !prefix.hasPrefix("$")
     else { return false }
-    let fm = FileManager.default
-    try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
+    // each camera's picture, small, as JPEG inside the item (kept from the
+    // last write when not sent again)
+    var pics = (readWidgets(prefix: prefix)?["pictures"] as? [String: String]) ?? [:]
     for (id, data) in images {
-      try? data.data.write(to: folder.appendingPathComponent("\(id).png"), options: .atomic)
-    }
-    if let parsed = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
-      let cams = parsed["cameras"] as? [[String: Any]]
-    {
-      let keep = Set(cams.compactMap { $0["id"] as? String }.map { "\($0).png" })
-      for name in (try? fm.contentsOfDirectory(atPath: folder.path)) ?? [] where !keep.contains(name) {
-        try? fm.removeItem(at: folder.appendingPathComponent(name))
+      if let image = UIImage(data: data.data) {
+        let side: CGFloat = 132
+        let scale = side / max(image.size.width, image.size.height)
+        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        let small = UIGraphicsImageRenderer(size: size).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+        if let png = small.pngData() { pics[id] = png.base64EncodedString() }
       }
     }
-    defaults.set(Data(json.utf8), forKey: "widget")
+    let ids = Set(((obj["cameras"] as? [[String: Any]]) ?? []).compactMap { $0["id"] as? String })
+    pics = pics.filter { ids.contains($0.key) }
+    obj["pictures"] = pics
+    guard let blob = try? JSONSerialization.data(withJSONObject: obj) else { return false }
+    let base: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: "com.dingo.darkroom.widget",
+      kSecAttrAccount as String: "data",
+      kSecAttrAccessGroup as String: prefix + "com.dingo.darkroom.shared",
+    ]
+    let update: [String: Any] = [
+      kSecValueData as String: blob,
+      kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
+    ]
+    var status = SecItemUpdate(base as CFDictionary, update as CFDictionary)
+    if status == errSecItemNotFound {
+      status = SecItemAdd(base.merging(update) { $1 } as CFDictionary, nil)
+    }
     WidgetCenter.shared.reloadAllTimelines()
-    return true
+    return status == errSecSuccess
+  }
+
+  private static func readWidgets(prefix: String) -> [String: Any]? {
+    let query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: "com.dingo.darkroom.widget",
+      kSecAttrAccount as String: "data",
+      kSecAttrAccessGroup as String: prefix + "com.dingo.darkroom.shared",
+      kSecReturnData as String: true,
+      kSecMatchLimit as String: kSecMatchLimitOne,
+    ]
+    var out: AnyObject?
+    guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
+    return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
   }
 
   private static func accessName(_ status: PHAuthorizationStatus) -> String {

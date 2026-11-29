@@ -8,7 +8,7 @@
 //  * iOS 18: a "Darkroom" control for the lock screen's corner buttons and
 //    Control Center.
 //
-// The app writes what they show into the shared App Group
+// The app writes what they show into a keychain item both share
 // (lib/core/device/widgets.dart, AppDelegate "darkroom/widgets"): the ready
 // times of the prints in the developer, the board's count, the app icon
 // picked (its rabbit or camera on every widget), and the top cameras with a
@@ -19,7 +19,6 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-private let appGroup = "group.com.dingo.darkroom"
 
 // MARK: - What the app shared
 
@@ -35,20 +34,32 @@ struct Shared {
   var board = 0
   var cameras: [Camera] = []
 
+  /// What the app last wrote (AppDelegate.writeWidgets): one item in the
+  /// keychain group the app and its widgets share.
   static func load() -> Shared {
-    guard let defaults = UserDefaults(suiteName: appGroup),
-      let data = defaults.data(forKey: "widget"),
-      let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    guard let prefix = Bundle.main.object(forInfoDictionaryKey: "DarkroomKeychainPrefix") as? String,
+      !prefix.isEmpty, !prefix.hasPrefix("$")
+    else { return Shared() }
+    let query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: "com.dingo.darkroom.widget",
+      kSecAttrAccount as String: "data",
+      kSecAttrAccessGroup as String: prefix + "com.dingo.darkroom.shared",
+      kSecReturnData as String: true,
+      kSecMatchLimit as String: kSecMatchLimitOne,
+    ]
+    var out: AnyObject?
+    guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess, let data = out as? Data,
+      let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
     else { return Shared() }
     var s = Shared()
     s.look = json["look"] as? String ?? "classic"
     s.ready = (json["ready"] as? [Double] ?? []).map { Date(timeIntervalSince1970: $0 / 1000) }
     s.board = json["board"] as? Int ?? 0
-    let folder = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)?
-      .appendingPathComponent("widget", isDirectory: true)
+    let pictures = json["pictures"] as? [String: String] ?? [:]
     s.cameras = (json["cameras"] as? [[String: Any]] ?? []).prefix(3).compactMap { c in
       guard let id = c["id"] as? String, let name = c["name"] as? String else { return nil }
-      let image = folder.flatMap { UIImage(contentsOfFile: $0.appendingPathComponent("\(id).png").path) }
+      let image = pictures[id].flatMap { Data(base64Encoded: $0) }.flatMap { UIImage(data: $0) }
       return Camera(id: id, name: name, image: image)
     }
     return s

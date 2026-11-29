@@ -1,0 +1,40 @@
+import 'dart:io';
+
+import 'package:darkroom/core/device/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// The iPhone widgets (ios/DarkroomWidgets): their links, and that the
+/// build still adds them with every icon's pictures.
+void main() {
+  test('widget links become routes', () {
+    String? r(String s) => WidgetBridge.routeOf(Uri.parse(s));
+    expect(r('darkroom://open/'), 'open');
+    expect(r('darkroom://open/corkboard'), 'corkboard');
+    expect(r('darkroom://open/camera/portra400'), 'camera:portra400');
+    expect(r('darkroom://open/camera/nope'), 'open');
+    // (as Flutter may hand over just the path)
+    expect(r('/camera/super8'), 'camera:super8');
+    expect(r('/corkboard'), 'corkboard');
+    expect(r('/'), isNull);
+    expect(r('https://example.com/camera/portra400'), isNull);
+  });
+
+  test('the widgets are built with every icon', () {
+    final swift = File('ios/DarkroomWidgets/DarkroomWidgets.swift').readAsStringSync();
+    for (final look in ['classic', 'eyeless', 'instant', 'lens']) {
+      for (final kind in ['Glyph', 'Mark']) {
+        expect(
+          File('ios/DarkroomWidgets/Assets.xcassets/$kind-$look.imageset/$kind-$look.png').existsSync(),
+          isTrue,
+          reason: '$kind-$look',
+        );
+      }
+      expect(swift, contains('"$look"'));
+    }
+    expect(File('.github/workflows/build-apk.yml').readAsStringSync(), contains('tool/ios/add_widgets.rb'));
+    for (final f in ['ios/Runner/Runner.entitlements', 'ios/DarkroomWidgets/DarkroomWidgets.entitlements']) {
+      expect(File(f).readAsStringSync(), contains('com.dingo.darkroom.shared'), reason: f);
+    }
+    expect(File('ios/Runner/Info.plist').readAsStringSync(), contains('<string>darkroom</string>'));
+  });
+}

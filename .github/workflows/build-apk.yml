@@ -192,15 +192,18 @@ jobs:
             CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM="$TEAM" TARGETED_DEVICE_FAMILY=1 archive | tail -n 40
           test -d "$RUNNER_TEMP/Runner.xcarchive"
           # The archive is unsigned, so the App Store signing below would find
-          # no entitlements and drop the App Group the widgets share with the
-          # app. A throwaway ad-hoc signature carries them into the export,
+          # no entitlements and drop the keychain group the widgets share with
+          # the app. A throwaway ad-hoc signature carries them into the export,
           # which replaces it with the real one.
           APP="$RUNNER_TEMP/Runner.xcarchive/Products/Applications/Runner.app"
           for f in "$APP"/Frameworks/*.framework "$APP"/Frameworks/*.dylib "$APP"/PlugIns/*.appex/Frameworks/*; do
             if [ -e "$f" ]; then codesign --force --sign - --timestamp=none "$f"; fi
           done
-          codesign --force --sign - --timestamp=none --entitlements ios/DarkroomWidgets/DarkroomWidgets.entitlements "$APP/PlugIns/DarkroomWidgets.appex"
-          codesign --force --sign - --timestamp=none --entitlements ios/Runner/Runner.entitlements "$APP"
+          for e in DarkroomWidgets/DarkroomWidgets Runner/Runner; do
+            sed "s/\$(AppIdentifierPrefix)/$TEAM./" "ios/$e.entitlements" > "$RUNNER_TEMP/$(basename $e).entitlements"
+          done
+          codesign --force --sign - --timestamp=none --entitlements "$RUNNER_TEMP/DarkroomWidgets.entitlements" "$APP/PlugIns/DarkroomWidgets.appex"
+          codesign --force --sign - --timestamp=none --entitlements "$RUNNER_TEMP/Runner.entitlements" "$APP"
           # (a branch's sign check exports the signed app here instead of uploading it)
           DEST=upload; if [ "${{ github.ref }}" != "refs/heads/main" ]; then DEST=export; fi
           cat > "$RUNNER_TEMP/export.plist" <<PLIST
@@ -222,8 +225,8 @@ jobs:
             for b in Payload/Runner.app Payload/Runner.app/PlugIns/DarkroomWidgets.appex; do
               echo "== $b"; codesign -d --entitlements - --xml "$b" 2>/dev/null | plutil -p - || echo "(no entitlements)"
             done
-            codesign -d --entitlements - --xml Payload/Runner.app/PlugIns/DarkroomWidgets.appex 2>/dev/null | grep -q group.com.dingo.darkroom \
-              || { echo "::error::The widgets were signed without the App Group"; exit 1; }
+            codesign -d --entitlements - --xml Payload/Runner.app/PlugIns/DarkroomWidgets.appex 2>/dev/null | grep -q com.dingo.darkroom.shared \
+              || { echo "::error::The widgets were signed without the shared keychain group"; exit 1; }
           fi
       - name: Forget the key
         if: always() && steps.asc.outputs.ok == 'true'

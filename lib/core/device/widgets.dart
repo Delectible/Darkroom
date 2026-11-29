@@ -13,7 +13,7 @@ import '../providers.dart';
 
 /// The iPhone's home and lock screen widgets (ios/DarkroomWidgets): what
 /// they show comes from here, through AppDelegate's `darkroom/widgets`
-/// into the App Group they share. Sent when the developer or the board
+/// into a keychain item they share. Sent when the developer or the board
 /// changes, when the app icon changes, and when the app goes to the
 /// background; the widgets count the developer down by themselves from the
 /// ready times.

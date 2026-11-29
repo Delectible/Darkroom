@@ -57,7 +57,7 @@ widget.build_configurations.each do |c|
   s['ENABLE_BITCODE'] = 'NO'
 end
 
-# The app: same App Group, and the widgets built and embedded with it.
+# The app: the same keychain group, and the widgets built and embedded with it.
 runner.build_configurations.each do |c|
   c.build_settings['CODE_SIGN_ENTITLEMENTS'] = 'Runner/Runner.entitlements'
 end

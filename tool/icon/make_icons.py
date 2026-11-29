@@ -368,6 +368,61 @@ def looks(res, dens):
                 f.write(SPLASH_XML % (look, look))
 
 
+def _face_frame(S, side=142):
+    """cx, cy, D that put the rabbit's FACE (head centre, x 94) in the middle
+    of an S canvas, the whole glyph inside: the ears lean right, so centring
+    the glyph's box left the face off to the left."""
+    u = S / side
+    return S / 2 + (96 - 94) * u, S / 2 + (96 - 93.5) * u, 192 * u
+
+
+def widget_assets():
+    """The iPhone widgets' pictures (ios/DarkroomWidgets/Assets.xcassets),
+    one set per app icon people can pick (app_look.dart):
+      Glyph-<look>  white silhouette for the lock screen (iOS tints it)
+      Mark-<look>   the colour mark for the home screen widgets
+    The rabbits are centred on the face."""
+    global EYES
+    cat = os.path.join(ROOT, 'ios', 'DarkroomWidgets', 'Assets.xcassets')
+    os.makedirs(cat, exist_ok=True)
+    with open(os.path.join(cat, 'Contents.json'), 'w') as f:
+        json.dump({'info': {'version': 1, 'author': 'xcode'}}, f, indent=2)
+
+    def put(name, img):
+        d = os.path.join(cat, f'{name}.imageset')
+        shutil.rmtree(d, ignore_errors=True)
+        save(img, d, f'{name}.png')
+        with open(os.path.join(d, 'Contents.json'), 'w') as f:
+            json.dump({'images': [{'filename': f'{name}.png', 'idiom': 'universal'}],
+                       'info': {'version': 1, 'author': 'xcode'},
+                       'properties': {'template-rendering-intent': 'template' if name.startswith('Glyph') else 'original'}},
+                      f, indent=2)
+
+    px = 240
+    for look, eyes in (('classic', True), ('eyeless', False)):
+        EYES = eyes
+        try:
+            S = px * SS
+            cx, cy, D = _face_frame(S)
+            a = _mask(S, cx, cy, D, bust=False) * (1 - _mask(S, cx, cy, D, eyes_only=True))
+            put(f'Glyph-{look}', _out(px, np.full((S, S, 3), 255.0) * a[..., None], a))
+            rgb, al = mark(S, cx, cy, D, bust=False)
+            put(f'Mark-{look}', _out(px, rgb, al))
+        finally:
+            EYES = True
+    C = camera_looks
+    for look in C.LOOKS:
+        S = px * SS
+        g = C.foreground(look, S, 0.92, 0.04, 0.04, glyph=True).resize((px, px), Image.LANCZOS)
+        put(f'Glyph-{look}', g)
+        tile = C.full(look, px).convert('RGBA')
+        m = Image.new('L', (px * 4, px * 4), 0)
+        ImageDraw.Draw(m).rounded_rectangle((0, 0, px * 4 - 1, px * 4 - 1), radius=px * 4 * 0.225, fill=255)
+        out = Image.new('RGBA', (px, px), (0, 0, 0, 0))
+        out.paste(tile, (0, 0), m.resize((px, px), Image.LANCZOS))
+        put(f'Mark-{look}', out)
+
+
 def main():
     res = ['android', 'app', 'src', 'main', 'res']
     dens = {'mdpi': 1, 'hdpi': 1.5, 'xhdpi': 2, 'xxhdpi': 3, 'xxxhdpi': 4}
@@ -410,6 +465,7 @@ def main():
 
     save(intro_mark(384), 'assets', 'artwork', 'rabbit_mark.png')
     looks(res, dens)
+    widget_assets()
     save(social_preview(), 'docs', 'social_preview.png')
     # Play Store listing images (published by .github/workflows/play-listing.yml).
     play = ['fastlane', 'metadata', 'android', 'en-AU', 'images']

@@ -1,0 +1,15 @@
+{
+  "images": [
+    {
+      "filename": "Glyph-eyeless.png",
+      "idiom": "universal"
+    }
+  ],
+  "info": {
+    "version": 1,
+    "author": "xcode"
+  },
+  "properties": {
+    "template-rendering-intent": "template"
+  }
+}

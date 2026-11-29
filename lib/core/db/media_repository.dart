@@ -352,6 +352,25 @@ class MediaRepository {
     notifyChanged();
   }
 
+  /// Developed and kept (not failed, not still in the developer): the
+  /// iPhone widgets' "prints on the board".
+  Future<int> developedCount(DateTime now) async {
+    final rows = await _sql.rawQuery('SELECT COUNT(*) AS n FROM $table WHERE status = ? AND ready_at <= ?', [
+      MediaStatus.ready.name,
+      now.millisecondsSinceEpoch,
+    ]);
+    return (rows.first['n'] as int?) ?? 0;
+  }
+
+  /// How many shots each camera took (most first): the iPhone widgets'
+  /// favourite cameras.
+  Future<List<(String, int)>> cameraCounts() async {
+    final rows = await _sql.rawQuery(
+      'SELECT camera_id, COUNT(*) AS n FROM $table GROUP BY camera_id ORDER BY n DESC',
+    );
+    return [for (final r in rows) (r['camera_id']! as String, r['n']! as int)];
+  }
+
   /// Developed prints the user has not looked at yet (drives the cumulative
   /// "N photos have finished developing" text).
   Future<({int photos, int videos})> unseenDevelopedCounts(DateTime now) async {

@@ -16,6 +16,7 @@ import '../../../core/device/system_gestures.dart';
 import '../../../core/device/volume_keys.dart';
 import '../../../core/device/upright.dart';
 import '../../../core/monetization/allowance.dart';
+import '../../../core/monetization/pro.dart' show proProvider;
 import '../../../core/providers.dart';
 import '../../../core/skins/camera_skins.dart';
 import '../../../core/theme/retro_theme.dart';
@@ -1228,6 +1229,17 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
   void _follow(String? route) {
     if (route == null || !mounted) return;
     ref.read(pendingRouteProvider.notifier).consume();
+    // A home screen widget's camera (WidgetBridge): that camera, in its mode
+    // (a Pro one only with Pro).
+    if (route.startsWith('camera:')) {
+      final spec = CameraCatalog.all.where((c) => c.id == route.substring(7)).firstOrNull;
+      if (spec == null) return;
+      if (!spec.pro || ref.read(proProvider)) {
+        unawaited(ref.read(selectedCameraProvider.notifier).select(spec.mode, spec.id));
+      }
+      _follow(spec.mode == AppMode.film ? AppShortcuts.film : AppShortcuts.digital);
+      return;
+    }
     final mode = switch (route) {
       AppShortcuts.corkboard || AppShortcuts.film => AppMode.film,
       AppShortcuts.explorer || AppShortcuts.digital => AppMode.digital,

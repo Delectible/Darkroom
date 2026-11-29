@@ -1,4 +1,5 @@
 import 'core/device/screen_flash.dart';
+
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -97,6 +98,15 @@ class _DarkroomAppState extends ConsumerState<DarkroomApp> {
       theme: RetroPalette.film.toTheme(),
       // The camera is portrait-only, even under a screen turned to landscape.
       home: const PortraitLock(child: _Home()),
+      // Opened from a widget link (darkroom://open/camera/...): always the
+      // camera first; the link is followed as a route (WidgetBridge), never
+      // as a page of its own.
+      onGenerateInitialRoutes: (_) => [
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: Navigator.defaultRouteName),
+          builder: (_) => const PortraitLock(child: _Home()),
+        ),
+      ],
       // The corkboard and Win98 turn to landscape with the phone.
       navigatorObservers: [UprightApp.observer],
       // Bigger system text is honoured up to 1.3x: past that the camera's

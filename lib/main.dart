@@ -12,6 +12,7 @@ import 'package:workmanager/workmanager.dart';
 import 'app.dart';
 import 'core/brand/app_look.dart';
 import 'core/device/camera_control.dart';
+import 'core/device/widgets.dart';
 import 'core/background/background_worker.dart';
 import 'core/db/app_database.dart';
 import 'core/device/app_shortcuts.dart';
@@ -192,6 +193,8 @@ Future<void> _start() async {
   AppShortcuts.start(container);
   // iPhone 16+: the Camera Control's sliders follow the camera in hand.
   CameraControlBridge.start(container);
+  // iPhone: the home / lock screen widgets, and their links.
+  WidgetBridge.start(container);
   WidgetsBinding.instance.addPostFrameCallback((_) {
     LaunchTimer.mark('first frame');
     // iPhone: the icon picked, on the home screen too (after a reinstall).

@@ -10,6 +10,10 @@ on:
         description: Also build the iPhone app
         type: boolean
         default: true
+      sign_check:
+        description: Sign the iPhone app for the App Store without uploading it (checks signing from a branch)
+        type: boolean
+        default: false
 permissions:
   contents: write
 concurrency:
@@ -116,6 +120,12 @@ jobs:
           # lib/core/brand/app_look.dart): built in as alternate icons.
           perl -0pi -e 's/(\s*)ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;/$1ASSETCATALOG_COMPILER_ALTERNATE_APP_ICON_NAMES = "AppIconEyeless AppIconInstant AppIconLens";$1ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;$1ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;/g' ios/Runner.xcodeproj/project.pbxproj
           grep -q 'ASSETCATALOG_COMPILER_ALTERNATE_APP_ICON_NAMES' ios/Runner.xcodeproj/project.pbxproj || { echo "::error::Couldn't list the alternate app icons"; exit 1; }
+          # The home / lock screen widgets (ios/DarkroomWidgets): their own
+          # target, embedded in the app, sharing its App Group.
+          # (xcodeproj comes with CocoaPods on the runner)
+          ruby -e 'require "xcodeproj"' 2>/dev/null || gem install xcodeproj --no-document || sudo gem install xcodeproj --no-document
+          VERSION=$(grep -E '^version:' pubspec.yaml | sed -E 's/version: *([^+]+).*/\1/')
+          ruby tool/ios/add_widgets.rb "$VERSION" "${{ github.run_number }}"
       - env:
           DEBUG_PASSWORD: ${{ secrets.DEBUG_PASSWORD }}
         run: |
@@ -154,7 +164,7 @@ jobs:
       # distribution certificate.
       - name: Look for the App Store Connect key
         id: asc
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || inputs.sign_check
         env:
           KEY: ${{ secrets.APPSTORE_KEY }}
           KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
@@ -181,12 +191,14 @@ jobs:
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Runner.xcarchive" \
             CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM="$TEAM" TARGETED_DEVICE_FAMILY=1 archive | tail -n 40
           test -d "$RUNNER_TEMP/Runner.xcarchive"
+          # (a branch's sign check exports the signed app here instead of uploading it)
+          DEST=upload; if [ "${{ github.ref }}" != "refs/heads/main" ]; then DEST=export; fi
           cat > "$RUNNER_TEMP/export.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0"><dict>
             <key>method</key><string>app-store-connect</string>
-            <key>destination</key><string>upload</string>
+            <key>destination</key><string>$DEST</string>
             <key>teamID</key><string>$TEAM</string>
             <key>signingStyle</key><string>automatic</string>
             <key>uploadSymbols</key><true/>
@@ -195,6 +207,14 @@ jobs:
           PLIST
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Runner.xcarchive" \
             -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/export" "${AUTH[@]}"
+          if [ "$DEST" = export ]; then
+            cd "$RUNNER_TEMP/export" && unzip -oq *.ipa
+            for b in Payload/Runner.app Payload/Runner.app/PlugIns/DarkroomWidgets.appex; do
+              echo "== $b"; codesign -d --entitlements - --xml "$b" 2>/dev/null | plutil -p - || echo "(no entitlements)"
+            done
+            codesign -d --entitlements - --xml Payload/Runner.app/PlugIns/DarkroomWidgets.appex 2>/dev/null | grep -q group.com.dingo.darkroom \
+              || { echo "::error::The widgets were signed without the App Group"; exit 1; }
+          fi
       - name: Forget the key
         if: always() && steps.asc.outputs.ok == 'true'
         run: rm -rf "$RUNNER_TEMP/asc"

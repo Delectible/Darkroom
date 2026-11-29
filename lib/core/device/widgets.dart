@@ -1,0 +1,161 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../features/cameras/domain/camera_catalog.dart';
+import '../brand/app_look.dart';
+import '../providers.dart';
+
+/// The iPhone's home and lock screen widgets (ios/DarkroomWidgets): what
+/// they show comes from here, through AppDelegate's `darkroom/widgets`
+/// into the App Group they share. Sent when the developer or the board
+/// changes, when the app icon changes, and when the app goes to the
+/// background; the widgets count the developer down by themselves from the
+/// ready times.
+///
+/// Their taps come back as links, `darkroom://open/<route>` (Flutter's deep
+/// linking): `corkboard`, `camera/<id>`, or nothing (just open). They
+/// become routes the camera screen follows (pendingRouteProvider), as the
+/// app icon's shortcuts do.
+abstract final class WidgetBridge {
+  static const _channel = MethodChannel('darkroom/widgets');
+
+  static Timer? _debounce;
+  static String? _sentImages;
+
+  static void start(ProviderContainer container) {
+    if (defaultTargetPlatform != TargetPlatform.iOS) return;
+    WidgetsBinding.instance.addObserver(_Links(container));
+    // Opened from a widget: the link it was opened with.
+    final first = routeOf(Uri.tryParse(WidgetsBinding.instance.platformDispatcher.defaultRouteName));
+    if (first != null) container.read(pendingRouteProvider.notifier).request(first);
+
+    void soon() {
+      _debounce?.cancel();
+      _debounce = Timer(const Duration(seconds: 2), () => unawaited(publish(container)));
+    }
+
+    container.read(filmRepositoryProvider).changes.listen((_) => soon());
+    container.read(sdCardRepositoryProvider).changes.listen((_) => soon());
+    Look.notifier.addListener(soon);
+    WidgetsBinding.instance.addObserver(_Lifecycle(() => unawaited(publish(container))));
+    soon();
+  }
+
+  /// A widget's link as a route: `corkboard`, `camera:<id>`, `open`; null
+  /// for anything that isn't one of ours.
+  @visibleForTesting
+  static String? routeOf(Uri? uri) {
+    if (uri == null) return null;
+    final parts = [
+      if (uri.scheme == 'darkroom' && uri.host.isNotEmpty && uri.host != 'open') uri.host,
+      ...uri.pathSegments.where((p) => p.isNotEmpty),
+    ];
+    if (uri.scheme != 'darkroom' && uri.scheme.isNotEmpty) return null;
+    if (parts.isEmpty) return uri.scheme == 'darkroom' ? 'open' : null;
+    switch (parts.first) {
+      case 'corkboard':
+        return 'corkboard';
+      case 'camera':
+        if (parts.length > 1 && CameraCatalog.all.any((c) => c.id == parts[1])) return 'camera:${parts[1]}';
+        return 'open';
+      case 'open':
+        return 'open';
+    }
+    return null;
+  }
+
+  /// Sends the widgets what they show now.
+  static Future<void> publish(ProviderContainer c) async {
+    try {
+      final now = DateTime.now();
+      final film = c.read(filmRepositoryProvider);
+      final sd = c.read(sdCardRepositoryProvider);
+      final pending = await film.pendingDevelopment(now);
+      final board = await film.developedCount(now);
+      // The cameras used most, film and digital together; never a Pro one
+      // the phone can't open.
+      final counts = <String, int>{};
+      for (final repo in [film, sd]) {
+        for (final (id, n) in await repo.cameraCounts()) {
+          counts[id] = (counts[id] ?? 0) + n;
+        }
+      }
+      final top = (counts.entries.toList()..sort((a, b) => b.value.compareTo(a.value)))
+          .map((e) => e.key)
+          .where((id) => CameraCatalog.all.any((s) => s.id == id))
+          .take(3)
+          .toList();
+      final cameras = [
+        for (final id in top) {'id': id, 'name': CameraCatalog.byId(id).name},
+      ];
+      // Pictures only when the set (or the icon, which can change them)
+      // changed: they're the costly part.
+      final key = '${Look.current.name}:${top.join(',')}';
+      final images = <String, Uint8List>{};
+      if (key != _sentImages) {
+        for (final id in top) {
+          final png = await _thumbnail(CameraCatalog.byId(id).artwork);
+          if (png != null) images[id] = png;
+        }
+      }
+      final json = jsonEncode({
+        'look': Look.current.name,
+        'ready': [for (final m in pending) m.readyAt.millisecondsSinceEpoch],
+        'board': board,
+        'cameras': cameras,
+      });
+      final ok = await _channel.invokeMethod<bool>('update', {'json': json, 'images': images});
+      if (ok == true) _sentImages = key;
+    } catch (_) {
+      // (no widgets here, or the app is closing)
+    }
+  }
+
+  /// [asset] as a 200 px PNG for a widget tile.
+  static Future<Uint8List?> _thumbnail(String asset) async {
+    try {
+      final data = await rootBundle.load(asset);
+      final codec = await ui.instantiateImageCodec(data.buffer.asUint8List(), targetWidth: 200);
+      final frame = await codec.getNextFrame();
+      final png = await frame.image.toByteData(format: ui.ImageByteFormat.png);
+      frame.image.dispose();
+      return png?.buffer.asUint8List();
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+/// A widget tapped while the app runs: its link becomes a route (and
+/// Flutter's own navigator never sees it).
+class _Links with WidgetsBindingObserver {
+  _Links(this.container);
+
+  final ProviderContainer container;
+
+  @override
+  Future<bool> didPushRouteInformation(RouteInformation info) async {
+    // (a deep link with no route of ours, "/" included, just opens the app:
+    // handled here so the navigator doesn't push another home screen)
+    final route = WidgetBridge.routeOf(info.uri) ?? 'open';
+    container.read(pendingRouteProvider.notifier).request(route);
+    return true;
+  }
+}
+
+class _Lifecycle with WidgetsBindingObserver {
+  _Lifecycle(this.onPause);
+
+  final VoidCallback onPause;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) onPause();
+  }
+}

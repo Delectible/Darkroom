@@ -5,6 +5,7 @@ import Photos
 import Security
 import UIKit
 import UserNotifications
+import WidgetKit
 import os
 
 @main
@@ -213,6 +214,23 @@ import os
         result(FlutterMethodNotImplemented)
       }
     }
+    // darkroom/widgets: what the home / lock screen widgets show
+    // (ios/DarkroomWidgets; lib/core/device/widgets.dart), into the App
+    // Group both share, then the widgets redraw.
+    let widgets = FlutterMethodChannel(name: "darkroom/widgets", binaryMessenger: registrar.messenger())
+    widgets.setMethodCallHandler { call, result in
+      guard call.method == "update", let args = call.arguments as? [String: Any],
+        let json = args["json"] as? String
+      else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      let images = args["images"] as? [String: FlutterStandardTypedData] ?? [:]
+      DispatchQueue.global(qos: .utility).async {
+        let ok = Self.writeWidgets(json: json, images: images)
+        DispatchQueue.main.async { result(ok) }
+      }
+    }
     let channel = FlutterMethodChannel(name: "darkroom/background", binaryMessenger: registrar.messenger())
     channel.setMethodCallHandler { [weak self] call, result in
       switch call.method {
@@ -226,6 +244,34 @@ import os
         result(FlutterMethodNotImplemented)
       }
     }
+  }
+
+  private static let appGroup = "group.com.dingo.darkroom"
+
+  /// The widgets' data: JSON in the group's defaults, a picture per camera
+  /// in its folder (ones no longer listed are removed). False when the App
+  /// Group isn't there (the widgets then show their empty state).
+  private static func writeWidgets(json: String, images: [String: FlutterStandardTypedData]) -> Bool {
+    guard let defaults = UserDefaults(suiteName: appGroup),
+      let folder = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)?
+        .appendingPathComponent("widget", isDirectory: true)
+    else { return false }
+    let fm = FileManager.default
+    try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
+    for (id, data) in images {
+      try? data.data.write(to: folder.appendingPathComponent("\(id).png"), options: .atomic)
+    }
+    if let parsed = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
+      let cams = parsed["cameras"] as? [[String: Any]]
+    {
+      let keep = Set(cams.compactMap { $0["id"] as? String }.map { "\($0).png" })
+      for name in (try? fm.contentsOfDirectory(atPath: folder.path)) ?? [] where !keep.contains(name) {
+        try? fm.removeItem(at: folder.appendingPathComponent(name))
+      }
+    }
+    defaults.set(Data(json.utf8), forKey: "widget")
+    WidgetCenter.shared.reloadAllTimelines()
+    return true
   }
 
   private static func accessName(_ status: PHAuthorizationStatus) -> String {

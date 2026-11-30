@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 6-11 backup: only the app icon people picked (Looks.kt), so a
-     reinstall keeps it. Nothing else of the app's is backed up. -->
+<!-- Android 6-11 backup: only the app icon people picked (Looks.kt)
+     and Party Roll's key, invite and events (PartyVault.kt), so a
+     reinstall keeps them. Nothing else of the app's is backed up. -->
 <full-backup-content>
     <include domain="sharedpref" path="darkroom_look.xml" />
+    <include domain="sharedpref" path="darkroom_party.xml" />
 </full-backup-content>

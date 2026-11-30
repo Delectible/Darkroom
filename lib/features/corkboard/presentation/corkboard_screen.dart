@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../../party/presentation/party_cork_panel.dart';
 import '../../../core/ui/baked_shadow.dart';
 
 import 'dart:async';
@@ -689,6 +690,8 @@ class _CorkboardScreenState extends ConsumerState<CorkboardScreen> with TickerPr
                                       onMonth: (v) => setState(() => _monthFilter = v),
                                     ),
                                   ),
+                                // Darkroom Party Roll: the event in hand.
+                                const SliverToBoxAdapter(child: _OnScreen(child: PartyCorkPanel())),
                                 if (inDarkroom.isNotEmpty)
                                   SliverToBoxAdapter(
                                     child: Consumer(

@@ -1,6 +1,7 @@
 import 'package:camera/camera.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../party/application/party_state.dart';
 import '../../../core/device/gallery_check.dart';
 import '../../../core/diagnostics/develop_stats.dart';
 import '../../../core/monetization/pro.dart';
@@ -116,7 +117,29 @@ class PrefKeys {
   static const cSeen = 'explorer.c.seen';
   static const cSeenSince = 'explorer.c.seenSince';
 
+  /// Party Roll (lib/features/party): the preview switch (Debug), the
+  /// events joined, the one in hand and whether shots go to it, an invite
+  /// waiting to be opened, the camera to go back to on stepping out, and the
+  /// on-phone stand-in for the server until it exists.
+  static const partyEnabled = 'party.enabled';
+  static const partyEvents = 'party.events';
+  static const partyActive = 'party.active';
+  static const partyShooting = 'party.shooting';
+  static const partyPending = 'party.pending';
+  static const partyOwnCamera = 'party.ownCamera';
+  static const partyLocal = 'party.local';
+
   static const all = <String>{
+    partyEnabled,
+    partyEvents,
+    partyActive,
+    partyShooting,
+    partyPending,
+    partyOwnCamera,
+    partyLocal,
+    'party.vault.key', // (PartyVault.prefKeys)
+    'party.vault.invite',
+    'party.vault.events',
     mode,
     cameraFilm,
     cameraDigital,
@@ -292,10 +315,14 @@ class SelectedCameraNotifier extends Notifier<Map<AppMode, String>> {
   /// Pro it only shuffles through the free ones (the picker shows the rest).
   Future<void> step(AppMode mode, int delta) {
     final pro = ref.read(proProvider);
-    final list = [
-      for (final c in CameraCatalog.forMode(mode))
-        if (pro || !c.pro) c,
-    ];
+    // In a Party Roll event: through its rolls only.
+    final party = mode == AppMode.film ? ref.read(partyShootingProvider) : null;
+    final list = party != null
+        ? [for (final id in party.knownRolls) CameraCatalog.byId(id)]
+        : [
+            for (final c in CameraCatalog.forMode(mode))
+              if (pro || !c.pro) c,
+          ];
     final i = list.indexWhere((c) => c.id == state[mode]);
     if (i < 0) return select(mode, (delta > 0 ? list.first : list.last).id);
     return select(mode, list[(i + delta) % list.length].id);

@@ -5,10 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../features/darkroom/application/darkroom_engine.dart';
+import '../features/party/application/party_uploader.dart';
 import 'background/background_time.dart';
 import 'background/background_worker.dart';
 import 'db/app_database.dart';
 import 'db/media_repository.dart';
+import 'db/party_shots.dart';
 import 'diagnostics/develop_stats.dart';
 import 'notifications/notification_service.dart';
 import 'paths/app_paths.dart';
@@ -49,6 +51,13 @@ final filmRepositoryProvider = Provider<MediaRepository>((ref) {
   return repo;
 });
 
+/// Party Roll shots (lib/features/party): apart from the person's own.
+final partyShotsProvider = Provider<PartyShots>((ref) {
+  final repo = PartyShots(ref.watch(appDatabaseProvider), ref.watch(appPathsProvider));
+  ref.onDispose(repo.dispose);
+  return repo;
+});
+
 final sdCardRepositoryProvider = Provider<MediaRepository>((ref) {
   final repo = MediaRepository(
     ref.watch(appDatabaseProvider),
@@ -77,6 +86,8 @@ final captureProcessorProvider = Provider<CaptureProcessor>((ref) {
     db: ref.watch(appDatabaseProvider),
     film: ref.watch(filmRepositoryProvider),
     sdCard: ref.watch(sdCardRepositoryProvider),
+    party: ref.watch(partyShotsProvider),
+    onPartyShotReady: () => PartyUploader.kick(),
     onFilmQueueChanged: () => ref.read(darkroomEngineProvider).reschedule(),
     onDeveloped: (s) => unawaited(ref.read(developStatsProvider).add(s)),
   );

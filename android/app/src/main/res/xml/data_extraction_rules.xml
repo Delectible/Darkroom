@@ -1,12 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Android 12+ backup and phone-to-phone transfer: only the app icon people
-     picked (Looks.kt), so a reinstall or a new phone keeps it. Nothing else
+     picked (Looks.kt) and Party Roll's key, invite and events
+     (PartyVault.kt), so a reinstall or a new phone keeps them. Nothing else
      of the app's is backed up. -->
 <data-extraction-rules>
     <cloud-backup>
         <include domain="sharedpref" path="darkroom_look.xml" />
+        <include domain="sharedpref" path="darkroom_party.xml" />
     </cloud-backup>
     <device-transfer>
         <include domain="sharedpref" path="darkroom_look.xml" />
+        <include domain="sharedpref" path="darkroom_party.xml" />
     </device-transfer>
 </data-extraction-rules>

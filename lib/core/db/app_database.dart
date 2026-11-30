@@ -10,10 +10,14 @@ class AppDatabase {
   final Database db;
 
   static const _name = 'darkroom.db';
-  static const _version = 3;
+  static const _version = 4;
 
   static const filmTable = 'film_prints';
   static const sdTable = 'sd_card';
+
+  /// Party Roll shots (lib/features/party): kept apart from the person's own
+  /// prints, with where each upload stands (PartyShots).
+  static const partyTable = 'party_shots';
 
   static Future<AppDatabase> open() async {
     final dir = await getDatabasesPath();
@@ -28,7 +32,55 @@ class AppDatabase {
       onCreate: (db, version) async {
         final batch = db.batch();
         for (final table in [filmTable, sdTable]) {
-          batch.execute('''
+          batch.execute(mediaTableSql(table));
+          batch.execute('CREATE INDEX idx_${table}_status ON $table(status, ready_at)');
+        }
+        batch.execute('''
+          CREATE TABLE camera_settings(
+            camera_id TEXT PRIMARY KEY,
+            aspect TEXT,
+            timestamp INTEGER,
+            grain TEXT
+          )''');
+        batch.execute('''
+          CREATE TABLE app_settings(
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+          )''');
+        _partyTable(batch);
+        await batch.commit(noResult: true);
+      },
+      onUpgrade: (db, from, to) async {
+        if (from < 2) {
+          // v2: SD files can live on the card or on "C:" (moved off it), film
+          // prints remember when they were saved, stocks have a grain setting.
+          for (final table in [filmTable, sdTable]) {
+            await db.execute("ALTER TABLE $table ADD COLUMN location TEXT NOT NULL DEFAULT 'sd'");
+            await db.execute('ALTER TABLE $table ADD COLUMN saved_at INTEGER');
+          }
+          await db.execute('ALTER TABLE camera_settings ADD COLUMN grain TEXT');
+        }
+        if (from < 3) {
+          // v3: instant prints carry a handwritten note.
+          for (final table in [filmTable, sdTable]) {
+            await db.execute('ALTER TABLE $table ADD COLUMN note TEXT');
+          }
+        }
+        if (from < 4) {
+          // v4: Party Roll shots, in a table of their own.
+          final batch = db.batch();
+          _partyTable(batch);
+          await batch.commit(noResult: true);
+        }
+      },
+    );
+    return AppDatabase._(db);
+  }
+
+  /// A media table as it stands now (every column of every version), with
+  /// [extra] columns after them.
+  static String mediaTableSql(String table, {String extra = ''}) =>
+      '''
             CREATE TABLE $table(
               id TEXT PRIMARY KEY,
               camera_id TEXT NOT NULL,
@@ -51,43 +103,25 @@ class AppDatabase {
               error TEXT,
               location TEXT NOT NULL DEFAULT 'sd',
               saved_at INTEGER,
-              note TEXT
-            )''');
-          batch.execute('CREATE INDEX idx_${table}_status ON $table(status, ready_at)');
-        }
-        batch.execute('''
-          CREATE TABLE camera_settings(
-            camera_id TEXT PRIMARY KEY,
-            aspect TEXT,
-            timestamp INTEGER,
-            grain TEXT
-          )''');
-        batch.execute('''
-          CREATE TABLE app_settings(
-            key TEXT PRIMARY KEY,
-            value TEXT NOT NULL
-          )''');
-        await batch.commit(noResult: true);
-      },
-      onUpgrade: (db, from, to) async {
-        if (from < 2) {
-          // v2: SD files can live on the card or on "C:" (moved off it), film
-          // prints remember when they were saved, stocks have a grain setting.
-          for (final table in [filmTable, sdTable]) {
-            await db.execute("ALTER TABLE $table ADD COLUMN location TEXT NOT NULL DEFAULT 'sd'");
-            await db.execute('ALTER TABLE $table ADD COLUMN saved_at INTEGER');
-          }
-          await db.execute('ALTER TABLE camera_settings ADD COLUMN grain TEXT');
-        }
-        if (from < 3) {
-          // v3: instant prints carry a handwritten note.
-          for (final table in [filmTable, sdTable]) {
-            await db.execute('ALTER TABLE $table ADD COLUMN note TEXT');
-          }
-        }
-      },
+              note TEXT$extra
+            )''';
+
+  /// The Party Roll shots: a media table plus the event each belongs to and
+  /// its upload (waiting until the server confirms it by its checksum).
+  static void _partyTable(Batch batch) {
+    batch.execute(
+      mediaTableSql(
+        partyTable,
+        extra: ''',
+              party_id TEXT NOT NULL,
+              upload_state TEXT NOT NULL DEFAULT 'waiting',
+              upload_attempts INTEGER NOT NULL DEFAULT 0,
+              next_try_at INTEGER,
+              sha256 TEXT,
+              sent_at INTEGER''',
+      ),
     );
-    return AppDatabase._(db);
+    batch.execute('CREATE INDEX idx_${partyTable}_upload ON $partyTable(upload_state, next_try_at)');
   }
 
   // ---- key/value helpers (app_settings) -----------------------------------

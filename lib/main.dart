@@ -13,6 +13,7 @@ import 'app.dart';
 import 'core/brand/app_look.dart';
 import 'core/device/camera_control.dart';
 import 'core/device/widgets.dart';
+import 'features/party/application/party_uploader.dart';
 import 'core/background/background_worker.dart';
 import 'core/db/app_database.dart';
 import 'core/device/app_shortcuts.dart';
@@ -197,6 +198,7 @@ Future<void> _start() async {
   CameraControlBridge.start(container);
   // The home (and iPhone lock) screen widgets, and their links.
   WidgetBridge.start(container);
+  PartyUploader.start(container);
   WidgetsBinding.instance.addPostFrameCallback((_) {
     LaunchTimer.mark('first frame');
     // iPhone: the icon picked, on the home screen too (after a reinstall).

@@ -69,6 +69,8 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     // FileProvider for ShareThumbnailProvider (share_plus uses the same).
     implementation("androidx.core:core-ktx:1.16.0")
+    // Block Store: Party Roll's key survives a reinstall and a new phone (PartyVault.kt).
+    implementation("com.google.android.gms:play-services-auth-blockstore:16.4.0")
 }
 
 flutter {

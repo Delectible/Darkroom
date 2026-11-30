@@ -39,6 +39,7 @@ import 'digital_keys.dart';
 import 'film_dials.dart';
 import 'lens_preview.dart';
 import 'turn_fade.dart';
+import '../../party/presentation/party_viewfinder.dart';
 import 'viewfinder_shut.dart';
 import '../../../core/device/camera_control.dart' show CameraFrames;
 
@@ -363,6 +364,9 @@ class CameraViewport extends ConsumerWidget {
                 rect: maskRect,
                 child: const IgnorePointer(child: _CameraNoteView()),
               ),
+              // Darkroom Party Roll: the yellow edge and the event's chip
+              // (or Rejoin, stepped out), outside the snapshot.
+              Positioned.fromRect(rect: maskRect, child: const PartyViewfinderMark()),
             ],
           ),
         );

@@ -5,6 +5,9 @@ import 'package:flutter/gestures.dart' show Drag;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../party/application/party_state.dart';
+import '../../party/domain/party_event.dart';
+import '../../party/presentation/party_colors.dart';
 import '../../../core/device/physical_orientation.dart';
 import '../../../core/device/system_gestures.dart';
 import '../../../core/device/upright.dart';
@@ -93,6 +96,9 @@ class _StockSelectorScreenState extends ConsumerState<StockSelectorScreen> {
 
   bool get _film => widget.mode == AppMode.film;
 
+  /// In a Party Roll event: only its rolls, in its order (Pro ones open).
+  PartyEvent? get _party => _film ? ref.read(partyShootingProvider) : null;
+
   /// How far apart the pages sit, as a share of an item's drawn width.
   static const _slot = 0.67;
 
@@ -125,7 +131,13 @@ class _StockSelectorScreenState extends ConsumerState<StockSelectorScreen> {
     super.dispose();
   }
 
-  List<CameraSpec> _filtered() => CameraCatalog.forMode(widget.mode).where((s) {
+  List<CameraSpec> _filtered() {
+    final party = _party;
+    if (party != null) return [for (final id in party.knownRolls) CameraCatalog.byId(id)];
+    return _all();
+  }
+
+  List<CameraSpec> _all() => CameraCatalog.forMode(widget.mode).where((s) {
     return switch (_filter) {
       _Filter.all => true,
       _Filter.color => !s.isMono && !s.recordsVideo,
@@ -356,31 +368,47 @@ class _StockSelectorScreenState extends ConsumerState<StockSelectorScreen> {
                     height: 52,
                     child: Row(
                       children: [
-                        IconButton(
-                          tooltip: 'Filter',
-                          onPressed: _pickFilter,
-                          icon: Container(
-                            padding: const EdgeInsets.all(3),
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(color: Colors.white, width: 1.6),
+                        if (_party != null)
+                          const SizedBox(width: 48)
+                        else
+                          IconButton(
+                            tooltip: 'Filter',
+                            onPressed: _pickFilter,
+                            icon: Container(
+                              padding: const EdgeInsets.all(3),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(color: Colors.white, width: 1.6),
+                              ),
+                              child: const Icon(Icons.filter_list, size: 16, color: Colors.white),
                             ),
-                            child: const Icon(Icons.filter_list, size: 16, color: Colors.white),
                           ),
-                        ),
                         Expanded(
                           child: AnimatedSwitcher(
                             duration: const Duration(milliseconds: 180),
-                            child: Text(
-                              _filterName(_filter),
-                              key: ValueKey(_filter),
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 17,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
+                            child: _party != null
+                                ? Text(
+                                    _party!.name,
+                                    key: const ValueKey('party'),
+                                    textAlign: TextAlign.center,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: PartyColors.safelight,
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  )
+                                : Text(
+                                    _filterName(_filter),
+                                    key: ValueKey(_filter),
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
                           ),
                         ),
                         IconButton(
@@ -391,6 +419,21 @@ class _StockSelectorScreenState extends ConsumerState<StockSelectorScreen> {
                       ],
                     ),
                   ),
+                  // A Party Roll event's rolls only; their own film is a tap
+                  // away (stepping out).
+                  if (_party != null)
+                    TextButton(
+                      style: TextButton.styleFrom(foregroundColor: PartyColors.safelight),
+                      onPressed: () {
+                        final party = ref.read(partyProvider.notifier);
+                        Navigator.of(context).pop();
+                        unawaited(party.stepOut());
+                      },
+                      child: const Text(
+                        "The event's rolls · Step out to use your own film",
+                        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                      ),
+                    ),
                   Expanded(
                     child: Stack(
                       alignment: Alignment.center,
@@ -439,8 +482,8 @@ class _StockSelectorScreenState extends ConsumerState<StockSelectorScreen> {
                                   controller: _pages,
                                   index: i,
                                   pageWidth: pageW,
-                                  firstPro: _specs.indexWhere((s) => s.pro),
-                                  locked: _specs[i].pro && !ref.watch(proProvider),
+                                  firstPro: _party == null ? _specs.indexWhere((s) => s.pro) : -1,
+                                  locked: _specs[i].pro && !ref.watch(proProvider) && _party == null,
                                   onTap: () {
                                     if (i == _index) {
                                       Navigator.of(context).pop();

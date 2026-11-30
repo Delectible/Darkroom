@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../features/camera/application/camera_ui_state.dart' show PrefKeys;
 import '../../features/cameras/domain/camera_spec.dart';
 import 'pro.dart';
+import '../../features/party/application/party_state.dart';
 
 /// Why the shutter won't fire on the free version.
 enum Blocked {
@@ -213,18 +214,22 @@ class AllowanceNotifier extends Notifier<Allowance> {
 
   bool get _pro => ref.read(proProvider);
 
+  /// Shooting a Party Roll event's stock: free and unlimited, Pro stocks
+  /// included, and nothing comes off the person's own roll or battery.
+  bool _party(CameraSpec spec) => ref.read(partyShootingProvider)?.knownRolls.contains(spec.id) ?? false;
+
   /// Null when [spec] may shoot (always, on Pro).
-  Blocked? check(CameraSpec spec) => _pro ? null : today.check(spec);
+  Blocked? check(CameraSpec spec) => _pro || _party(spec) ? null : today.check(spec);
 
   /// Longest clip [spec] may record now; null = no limit.
-  int? videoSecondsLeft(CameraSpec spec) => _pro ? null : today.videoSecondsLeft(spec);
+  int? videoSecondsLeft(CameraSpec spec) => _pro || _party(spec) ? null : today.videoSecondsLeft(spec);
 
   void usePhoto(CameraSpec spec) {
-    if (!_pro) _save(today.usePhoto(spec));
+    if (!_pro && !_party(spec)) _save(today.usePhoto(spec));
   }
 
   void useVideo(CameraSpec spec, Duration length) {
-    if (!_pro) _save(today.useVideo(spec, (length.inMilliseconds / 1000).ceil()));
+    if (!_pro && !_party(spec)) _save(today.useVideo(spec, (length.inMilliseconds / 1000).ceil()));
   }
 
   /// Loads today's roll with [spec] (the user said yes).

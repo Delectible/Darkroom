@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../party/application/party_state.dart';
 import '../../../../core/audio/sfx.dart';
 import '../../../../core/diagnostics/screenshot_hide.dart';
 
@@ -24,6 +25,7 @@ import 'explorer_panes.dart';
 import '../../../cameras/domain/camera_catalog.dart';
 import 'photo_room/photo_room.dart';
 import 'photo_room/photo_room_render.dart' show repairPhotoRoomThumbs;
+import 'party_window.dart';
 import 'pixel_icons.dart';
 import 'win98_viewer.dart';
 import 'games/bricks.dart';
@@ -817,6 +819,9 @@ class _ExplorerScreenState extends ConsumerState<ExplorerScreen> with SingleTick
                                 onGames: () => showGamesFolder(context),
                                 onPhotoRoom: _photoRoom,
                                 onSettings: () => showExplorerOptions(context),
+                                onParty: ref.watch(partyEnabledProvider)
+                                    ? () => showPartyWindow(context)
+                                    : null,
                               ),
                             ),
                             Padding(
@@ -1587,7 +1592,11 @@ class _DesktopIcons extends StatelessWidget {
     required this.onGames,
     required this.onPhotoRoom,
     required this.onSettings,
+    this.onParty,
   });
+
+  /// Darkroom Party Roll's program (with the preview switch on).
+  final VoidCallback? onParty;
 
   final VoidCallback onPictures;
   final VoidCallback onCamera;
@@ -1603,6 +1612,7 @@ class _DesktopIcons extends StatelessWidget {
       (PixelIcon.photoRoom, 'Photo Room', onPhotoRoom),
       (PixelIcon.joystick, 'Games', onGames),
       (PixelIcon.settings, 'Settings', onSettings),
+      if (onParty != null) (PixelIcon.camera, 'Party Roll', onParty!),
     ],
     builder: (icons) => Align(
       alignment: Alignment.topLeft,

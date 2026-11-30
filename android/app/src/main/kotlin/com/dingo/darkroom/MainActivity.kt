@@ -42,6 +42,7 @@ import kotlin.math.abs
 //    album that are still there (deleted ones are offered again).
 //  * darkroom/permissions: camera / microphone granted?, ask for one, and
 //    open the app's settings page when Android won't ask any more.
+//  * darkroom/party: Party Roll's key, invite and events (PartyVault.kt).
 //  * darkroom/look: the app icon people picked (Looks.kt). Open: each icon
 //    is a launcher entry of its own, a subclass of this activity.
 //  * darkroom/widgets: what the home screen widget shows (DarkroomWidget.kt).
@@ -559,6 +560,30 @@ open class MainActivity : FlutterActivity() {
                             result.success(true)
                         } catch (e: Exception) {
                             result.success(false)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        // darkroom/party: Party Roll's key, invite and events (PartyVault.kt).
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "darkroom/party")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "get" -> {
+                        val name = call.arguments as? String
+                        if (!PartyVault.isName(name)) {
+                            result.success(null)
+                        } else {
+                            PartyVault.read(this, name!!) { v -> runOnUiThread { result.success(v) } }
+                        }
+                    }
+                    "set" -> {
+                        val name = call.argument<String>("name")
+                        if (!PartyVault.isName(name)) {
+                            result.success(false)
+                        } else {
+                            PartyVault.write(this, name!!, call.argument<String>("value"))
+                            result.success(true)
                         }
                     }
                     else -> result.notImplemented()

@@ -17,6 +17,8 @@ import 'core/navigation.dart';
 import 'core/providers.dart';
 import 'core/startup/launch_curtain.dart';
 import 'core/theme/retro_theme.dart';
+import 'features/party/application/party_state.dart';
+import 'features/party/presentation/party_join_screen.dart';
 import 'features/camera/application/camera_ui_state.dart';
 import 'features/camera/presentation/camera_screen.dart';
 import 'features/camera/presentation/launch_picture.dart';
@@ -162,11 +164,40 @@ class _Home extends ConsumerStatefulWidget {
 class _HomeState extends ConsumerState<_Home> {
   late bool _tour = ref.read(sharedPrefsProvider).getBool(PrefKeys.onboarded) != true;
 
+  /// A fresh install opened by a Party Roll invite: its join screen in
+  /// place of the tour (one screen, then the camera).
+  String? _invite;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_tour && ref.read(partyEnabledProvider)) _invite = ref.read(partyProvider).pendingCode;
+  }
+
   @override
   Widget build(BuildContext context) {
+    // (an invite that arrives while the tour is up takes its place too)
+    ref.listen(partyProvider.select((p) => p.pendingCode), (_, code) {
+      if (_tour && _invite == null && code != null && ref.read(partyEnabledProvider)) {
+        setState(() => _invite = code);
+      }
+    });
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 450),
-      child: _tour
+      child: _tour && _invite != null
+          ? PartyJoinScreen(
+              key: const ValueKey('party'),
+              code: _invite!,
+              firstRun: true,
+              onDone: ({required joined}) {
+                if (joined) {
+                  setState(() => _tour = false);
+                } else {
+                  setState(() => _invite = null);
+                }
+              },
+            )
+          : _tour
           ? OnboardingScreen(key: const ValueKey('tour'), onDone: _toured)
           : const CameraScreen(key: ValueKey('camera')),
     );

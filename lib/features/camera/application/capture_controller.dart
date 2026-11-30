@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/device/physical_orientation.dart';
 import '../../../core/monetization/allowance.dart';
+import '../../party/application/party_state.dart';
 import '../../../core/processing/capture_processor.dart';
 import '../../../core/processing/photo_pipeline.dart';
 import '../../../core/providers.dart';
@@ -124,6 +125,7 @@ class CaptureController extends Notifier<CaptureState> {
       leak: spec.special == CameraSpecial.lightLeak && special > 0,
       colorFx: ref.read(activeColorFxProvider),
       slow: spec.special == CameraSpecial.slow && special > 0,
+      partyId: ref.read(partyShootingProvider)?.id,
       // Gravity, not c.value.deviceOrientation: with the activity locked to
       // portrait the plugin keeps reporting portraitUp.
       rotationTurns: rotationTurnsFor(

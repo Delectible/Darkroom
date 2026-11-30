@@ -64,6 +64,14 @@
             </intent-filter>
             <!-- Widget taps come in as links (darkroom://open/...): Flutter
                  hands them to the app as routes (WidgetBridge). -->
+            <!-- The app's own links (Party Roll invites: darkroom://party/<code>;
+                 lib/features/party/domain/party_invite.dart). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="darkroom" />
+            </intent-filter>
             <meta-data android:name="flutter_deeplinking_enabled" android:value="true" />
         </activity>
 
@@ -106,6 +114,14 @@
             </intent-filter>
             <!-- Widget taps come in as links (darkroom://open/...): Flutter
                  hands them to the app as routes (WidgetBridge). -->
+            <!-- The app's own links (Party Roll invites: darkroom://party/<code>;
+                 lib/features/party/domain/party_invite.dart). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="darkroom" />
+            </intent-filter>
             <meta-data android:name="flutter_deeplinking_enabled" android:value="true" />
         </activity>
         <activity
@@ -143,6 +159,14 @@
             </intent-filter>
             <!-- Widget taps come in as links (darkroom://open/...): Flutter
                  hands them to the app as routes (WidgetBridge). -->
+            <!-- The app's own links (Party Roll invites: darkroom://party/<code>;
+                 lib/features/party/domain/party_invite.dart). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="darkroom" />
+            </intent-filter>
             <meta-data android:name="flutter_deeplinking_enabled" android:value="true" />
         </activity>
         <activity
@@ -180,6 +204,14 @@
             </intent-filter>
             <!-- Widget taps come in as links (darkroom://open/...): Flutter
                  hands them to the app as routes (WidgetBridge). -->
+            <!-- The app's own links (Party Roll invites: darkroom://party/<code>;
+                 lib/features/party/domain/party_invite.dart). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="darkroom" />
+            </intent-filter>
             <meta-data android:name="flutter_deeplinking_enabled" android:value="true" />
         </activity>
 

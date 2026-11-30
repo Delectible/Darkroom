@@ -13,6 +13,7 @@ import '../../features/cameras/domain/camera_spec.dart';
 import '../db/app_database.dart';
 import '../diagnostics/develop_stats.dart';
 import '../db/media_repository.dart';
+import '../db/party_shots.dart';
 import '../paths/app_paths.dart';
 import '../settings/settings_repository.dart';
 import 'crop_math.dart';
@@ -37,7 +38,12 @@ class CaptureContext {
     this.leak = false,
     this.colorFx = ColorFx.none,
     this.slow = false,
+    this.partyId,
   });
+
+  /// The Party Roll event the shot goes to (lib/features/party), or null
+  /// for the person's own.
+  final String? partyId;
 
   /// The camera's special at the shutter: a light leak (stills), the
   /// colour effect (digital stills), slow motion (video).
@@ -83,14 +89,21 @@ class CaptureProcessor {
     required this.db,
     required this.film,
     required this.sdCard,
+    required this.party,
     required this.onFilmQueueChanged,
     this.onDeveloped,
+    this.onPartyShotReady,
   });
 
   final AppPaths paths;
   final AppDatabase db;
   final MediaRepository film;
   final MediaRepository sdCard;
+
+  /// Party Roll shots: developed at once (the event's reveal is the wait),
+  /// kept apart, then uploaded (PartyUploader, told by [onPartyShotReady]).
+  final PartyShots party;
+  final void Function()? onPartyShotReady;
 
   /// Lets the darkroom re-arm notifications when prints are added/finished.
   final Future<void> Function() onFilmQueueChanged;
@@ -124,7 +137,16 @@ class CaptureProcessor {
     return '$t$r';
   }
 
-  MediaRepository _repoFor(CameraSpec spec) => spec.mode == AppMode.film ? film : sdCard;
+  MediaRepository _repoFor(CaptureContext ctx) =>
+      ctx.partyId != null ? party : (ctx.spec.mode == AppMode.film ? film : sdCard);
+
+  Directory _outDir(CaptureContext ctx) => ctx.partyId != null
+      ? paths.partyDir
+      : (ctx.spec.mode == AppMode.film ? paths.filmDir : paths.sdCardDir);
+
+  /// The row's extra columns (a party shot's event).
+  Map<String, Object?> _extra(CaptureContext ctx) =>
+      ctx.partyId == null ? const {} : PartyShots.rowFor(ctx.partyId!);
 
   Future<String> _moveIntoCache(String captured, String id, String ext) async {
     final dest = p.join(paths.captureCacheDir.path, '$id$ext');
@@ -169,7 +191,15 @@ class CaptureProcessor {
   }
 
   DateTime _readyAt(CaptureContext ctx, DateTime now) =>
-      ctx.spec.mode == AppMode.film && ctx.global.darkroomEnabled ? now.add(ctx.spec.developTime) : now;
+      ctx.partyId == null && ctx.spec.mode == AppMode.film && ctx.global.darkroomEnabled
+      ? now.add(ctx.spec.developTime)
+      : now;
+
+  /// A party shot's file name (no frame number: the person's own rolls keep
+  /// counting as they were).
+  Future<String> _nameFor(CaptureContext ctx, MediaKind kind, String id) async => ctx.partyId == null
+      ? await _fileName(ctx.spec, kind)
+      : 'PARTY_${id.toUpperCase()}${kind == MediaKind.photo ? '.JPG' : '.MP4'}';
 
   /// Queues a still. Returns as soon as the capture is safely persisted.
   /// [prepare] runs on the queued capture (its path in the cache) before
@@ -190,8 +220,8 @@ class CaptureProcessor {
     final first = firstExposure == null
         ? null
         : await _moveIntoCache(firstExposure.$1, '${id}_first', '.jpg');
-    final fileName = await _fileName(spec, MediaKind.photo);
-    final outDir = spec.mode == AppMode.film ? paths.filmDir : paths.sdCardDir;
+    final fileName = await _nameFor(ctx, MediaKind.photo, id);
+    final outDir = _outDir(ctx);
     final job = PhotoJob(
       id: id,
       cameraId: spec.id,
@@ -211,11 +241,12 @@ class CaptureProcessor {
       colorFx: ctx.colorFx,
       firstPath: first,
       firstLens: firstExposure?.$2 ?? LensKind.standard,
-      originalCopyPath: ctx.global.saveOriginalCopy
+      // (never for a party shot: nobody sees those before the reveal)
+      originalCopyPath: ctx.global.saveOriginalCopy && ctx.partyId == null
           ? p.join(paths.captureCacheDir.path, '${id}_original.jpg')
           : null,
     );
-    final repo = _repoFor(spec);
+    final repo = _repoFor(ctx);
     await repo.insertProcessing(
       id: id,
       cameraId: spec.id,
@@ -225,8 +256,9 @@ class CaptureProcessor {
       capturedAt: now,
       readyAt: _readyAt(ctx, now),
       jobJson: jsonEncode({'type': 'photo', ...job.toJson()}),
+      extra: _extra(ctx),
     );
-    if (spec.mode == AppMode.film) unawaited(onFilmQueueChanged());
+    if (identical(repo, film)) unawaited(onFilmQueueChanged());
     final ready = prepare?.call(raw).catchError((Object _) {});
     // the darkroom's picture while it develops: lens and exposures in
     unawaited(
@@ -257,8 +289,8 @@ class CaptureProcessor {
     final ext = p.extension(capturedPath).isEmpty ? '.mp4' : p.extension(capturedPath);
     final raw = await _moveIntoCache(capturedPath, id, ext);
     _inFlightRaw.add(raw);
-    final fileName = await _fileName(spec, MediaKind.video);
-    final outDir = spec.mode == AppMode.film ? paths.filmDir : paths.sdCardDir;
+    final fileName = await _nameFor(ctx, MediaKind.video, id);
+    final outDir = _outDir(ctx);
     final job = VideoJob(
       id: id,
       cameraId: spec.id,
@@ -278,7 +310,7 @@ class CaptureProcessor {
       slow: ctx.slow,
       lens: ctx.lens,
     );
-    final repo = _repoFor(spec);
+    final repo = _repoFor(ctx);
     await repo.insertProcessing(
       id: id,
       cameraId: spec.id,
@@ -288,8 +320,9 @@ class CaptureProcessor {
       capturedAt: startedAt,
       readyAt: _readyAt(ctx, now),
       jobJson: jsonEncode({'type': 'video', ...job.toJson()}),
+      extra: _extra(ctx),
     );
-    if (spec.mode == AppMode.film) unawaited(onFilmQueueChanged());
+    if (identical(repo, film)) unawaited(onFilmQueueChanged());
     _enqueue(_readyAt(ctx, now), () => _runVideo(repo, job));
     return id;
   }
@@ -340,6 +373,7 @@ class CaptureProcessor {
         bytes: r.bytes,
       );
       if (!resumed) unawaited(_record(repo, job.id, started));
+      if (identical(repo, party)) onPartyShotReady?.call();
       await _deleteQuietly(job.rawPath);
       await _deleteQuietly(PhotoJob.previewPathOf(job.rawPath));
       if (job.firstPath != null) await _deleteQuietly(job.firstPath!);
@@ -369,6 +403,7 @@ class CaptureProcessor {
         durationMs: job.durationMs,
       );
       if (!resumed) unawaited(_record(repo, job.id, started));
+      if (identical(repo, party)) onPartyShotReady?.call();
       await _deleteQuietly(job.rawPath);
     } catch (e) {
       await _handleFailure(repo, job.id, job.rawPath, e, retry: () => _runVideo(repo, job));
@@ -446,7 +481,7 @@ class CaptureProcessor {
 
   /// Resumes jobs interrupted by an app kill. Call once at startup.
   Future<void> recover() async {
-    for (final repo in [film, sdCard]) {
+    for (final repo in [film, sdCard, party]) {
       for (final item in await repo.processing()) {
         final raw = item.rawPath;
         final jobJson = item.job;
@@ -470,7 +505,12 @@ class CaptureProcessor {
   /// Deletes capture-cache files no DB row references, stale `.part` files
   /// and failed rows' leftovers.
   Future<void> sweepOrphans() async {
-    final referenced = {...await film.referencedPaths(), ...await sdCard.referencedPaths(), ..._inFlightRaw};
+    final referenced = {
+      ...await film.referencedPaths(),
+      ...await sdCard.referencedPaths(),
+      ...await party.referencedPaths(),
+      ..._inFlightRaw,
+    };
     final dir = paths.captureCacheDir;
     if (!await dir.exists()) return;
     await for (final e in dir.list()) {
@@ -495,7 +535,7 @@ class CaptureProcessor {
         // in use / already gone
       }
     }
-    for (final d in [paths.filmDir, paths.sdCardDir, paths.thumbsDir]) {
+    for (final d in [paths.filmDir, paths.sdCardDir, paths.thumbsDir, paths.partyDir]) {
       if (!await d.exists()) continue;
       await for (final e in d.list()) {
         if (e is File && e.path.endsWith('.part')) {

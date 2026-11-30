@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show protected;
 import 'package:sqflite/sqflite.dart';
 
 import '../paths/app_paths.dart';
@@ -100,6 +101,13 @@ class MediaRepository {
 
   Database get _sql => _db.db;
 
+  /// For tables built on this one (PartyShots).
+  @protected
+  Database get sql => _db.db;
+
+  @protected
+  MediaItem itemFromRow(Map<String, Object?> r) => _fromRow(r);
+
   MediaItem _fromRow(Map<String, Object?> r) => MediaItem(
     id: r['id']! as String,
     cameraId: r['camera_id']! as String,
@@ -134,8 +142,10 @@ class MediaRepository {
     required DateTime capturedAt,
     required DateTime readyAt,
     required String jobJson,
+    Map<String, Object?> extra = const {},
   }) async {
     await _sql.insert(table, {
+      ...extra,
       'id': id,
       'camera_id': cameraId,
       'kind': kind.name,

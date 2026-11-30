@@ -1,0 +1,168 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:darkroom/core/device/physical_orientation.dart';
+import 'package:darkroom/core/providers.dart';
+import 'package:darkroom/core/settings/settings_repository.dart';
+import 'package:darkroom/core/theme/retro_theme.dart';
+import 'package:darkroom/features/camera/application/camera_ui_state.dart';
+import 'package:darkroom/features/party/application/party_api.dart';
+import 'package:darkroom/features/party/application/party_state.dart';
+import 'package:darkroom/features/party/domain/party_event.dart';
+import 'package:darkroom/features/party/presentation/party_cork_panel.dart';
+import 'package:darkroom/features/party/presentation/party_event_screen.dart';
+import 'package:darkroom/features/party/presentation/party_home_screen.dart';
+import 'package:darkroom/features/party/presentation/party_join_screen.dart';
+import 'package:darkroom/features/party/presentation/party_viewfinder.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+
+/// Darkroom Party Roll's screens at Pixel 9 Pro size: they lay out without
+/// overflow. `SHOTS=dir` saves a PNG of each.
+void main() {
+  final shots = Platform.environment['SHOTS'];
+  final boundary = GlobalKey();
+
+  Future<void> save(WidgetTester tester, String name) async {
+    if (shots == null) return;
+    await tester.runAsync(() async {
+      final ro = boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      final image = await ro.toImage(pixelRatio: 1);
+      final png = await image.toByteData(format: ui.ImageByteFormat.png);
+      await File('$shots/party_$name.png').writeAsBytes(png!.buffer.asUint8List());
+    });
+  }
+
+  Future<(ProviderContainer, PartyEvent)> setUpEvent(WidgetTester tester, {bool host = true}) async {
+    tester.view.physicalSize = const Size(1280, 2856);
+    tester.view.devicePixelRatio = 3.1;
+    addTearDown(tester.view.reset);
+    SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty();
+    final prefs = (await tester.runAsync(
+      () => SharedPreferencesWithCache.create(
+        cacheOptions: const SharedPreferencesWithCacheOptions(allowList: PrefKeys.all),
+      ),
+    ))!;
+    final c = ProviderContainer(
+      overrides: [
+        sharedPrefsProvider.overrideWithValue(prefs),
+        initialGlobalSettingsProvider.overrideWithValue(const GlobalSettings()),
+        physicalOrientationProvider.overrideWith(_Held.new),
+      ],
+    );
+    addTearDown(c.dispose);
+    await tester.runAsync(() async {
+      await c.read(partyEnabledProvider.notifier).set(true);
+      await c.read(userNameProvider.notifier).set('Maya');
+    });
+    final e = (await tester.runAsync(
+      () => c
+          .read(partyApiProvider)
+          .create(
+            name: "Maya & Theo's wedding",
+            hostName: 'Maya',
+            rolls: const ['gold200', 'cinestill800t', 'hp5plus400'],
+            endsAt: DateTime.now().add(const Duration(hours: 6)),
+            reveal: PartyReveal.morningAfter,
+          ),
+    ))!;
+    return (c, host ? e : e.copyWith(role: PartyRole.guest));
+  }
+
+  Future<void> show(WidgetTester tester, ProviderContainer c, Widget home) async {
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: RepaintBoundary(
+          key: boundary,
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: RetroPalette.film.toTheme(),
+            home: home,
+          ),
+        ),
+      ),
+    );
+    for (var i = 0; i < 6; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150)));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  testWidgets('join screen: the event, three lines, the name, Join', (tester) async {
+    final (c, e) = await setUpEvent(tester);
+    await show(tester, c, PartyJoinScreen(code: e.code));
+    expect(find.text("Maya & Theo's wedding"), findsOneWidget);
+    expect(find.text('Join and start shooting'), findsOneWidget);
+    await save(tester, 'join');
+  });
+
+  testWidgets('event screen (host): in, rolls, invite, guests, controls', (tester) async {
+    final (c, e) = await setUpEvent(tester);
+    await tester.runAsync(() => c.read(partyProvider.notifier).joined(e));
+    await show(tester, c, const PartyEventScreen());
+    expect(find.text('Invite people'), findsOneWidget);
+    await save(tester, 'event_top');
+    await tester.drag(find.byType(ListView), const Offset(0, -900));
+    await show(tester, c, const PartyEventScreen());
+    await tester.drag(find.byType(ListView), const Offset(0, -1100));
+    await tester.pump();
+    await save(tester, 'event_guests');
+  });
+
+  testWidgets('home and new event', (tester) async {
+    final (c, e) = await setUpEvent(tester);
+    await tester.runAsync(() => c.read(partyProvider.notifier).joined(e));
+    await show(tester, c, const PartyHomeScreen());
+    await save(tester, 'home');
+    await show(tester, c, const PartyCreateScreen());
+    await save(tester, 'create');
+  });
+
+  testWidgets('viewfinder: the yellow edge and chip; stepped out, Rejoin', (tester) async {
+    final (c, e) = await setUpEvent(tester);
+    await tester.runAsync(() => c.read(partyProvider.notifier).joined(e));
+    Widget frame() => Scaffold(
+      backgroundColor: const Color(0xFF1B1B1B),
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 340,
+              height: 450,
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0xFF2A2238), Color(0xFF4A3346), Color(0xFF1D1720)],
+                ),
+              ),
+              child: const PartyViewfinderMark(),
+            ),
+            const SizedBox(height: 24),
+            const SizedBox(width: 340, child: PartyCorkPanel()),
+          ],
+        ),
+      ),
+    );
+    await show(tester, c, frame());
+    expect(find.text("Maya & Theo's wedding"), findsNWidgets(2));
+    await save(tester, 'viewfinder_in');
+    await tester.runAsync(() => c.read(partyProvider.notifier).stepOut());
+    await show(tester, c, frame());
+    expect(find.text('Rejoin'), findsOneWidget);
+    await save(tester, 'viewfinder_out');
+  });
+}
+
+class _Held extends PhysicalOrientationNotifier {
+  @override
+  DeviceOrientation build() => DeviceOrientation.portraitUp;
+}

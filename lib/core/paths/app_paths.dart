@@ -25,7 +25,13 @@ class AppPaths {
     final support = await getApplicationSupportDirectory();
     final docs = await getApplicationDocumentsDirectory();
     final paths = AppPaths._(support, docs);
-    for (final d in [paths.captureCacheDir, paths.filmDir, paths.sdCardDir, paths.thumbsDir]) {
+    for (final d in [
+      paths.captureCacheDir,
+      paths.filmDir,
+      paths.sdCardDir,
+      paths.thumbsDir,
+      paths.partyDir,
+    ]) {
       await d.create(recursive: true);
     }
     return _instance = paths;
@@ -35,6 +41,9 @@ class AppPaths {
   Directory get filmDir => Directory(p.join(documentsDir.path, 'film'));
   Directory get sdCardDir => Directory(p.join(documentsDir.path, 'sdcard', 'DCIM', '100RETRO'));
   Directory get thumbsDir => Directory(p.join(supportDir.path, 'thumbs'));
+
+  /// Party Roll shots: theirs to upload, never in the person's own folders.
+  Directory get partyDir => Directory(p.join(supportDir.path, 'party'));
 
   /// Converts an absolute path under one of our roots into a storable token.
   String toStored(String absolute) {

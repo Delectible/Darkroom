@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:flutter_scene/scene.dart' as fs show takeMemoryReport;
 
+import '../../../party/application/party_state.dart';
 import '../../../../core/app_info.dart';
 import '../../../../core/device/battery.dart';
 import '../../../../core/device/device_memory.dart';
@@ -140,6 +141,15 @@ final _tools = <_Tool>[
         'and battery. Only changes this phone.',
     (_, ref) => ref.read(proProvider.notifier).set(!ref.read(proProvider)),
     on: (ref) => ref.watch(proProvider),
+  ),
+  _Tool(
+    PixelIcon.camera,
+    'Party Roll (preview)',
+    'On: Darkroom Party Roll shows on the Corkboard, in the camera and in Darkroom 98, with a stand-in '
+        'server on this phone: start an event, join it with its own code, shoot into it. Nothing is '
+        'sent anywhere yet. Only changes this phone.',
+    (_, ref) => ref.read(partyEnabledProvider.notifier).set(!ref.read(partyEnabledProvider)),
+    on: (ref) => ref.watch(partyEnabledProvider),
   ),
   _Tool(
     PixelIcon.camera,

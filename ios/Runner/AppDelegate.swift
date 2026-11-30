@@ -186,6 +186,31 @@ import os
       self?.captureButtons(call.arguments as? Bool == true)
       result(nil)
     }
+    // darkroom/party: Party Roll's keepsakes (lib/features/party/application/
+    // party_vault.dart): the phone's secret key, an invite waiting, the
+    // events joined. In the keychain, synced with iCloud Keychain, so they
+    // outlive deleting the app and move to a new iPhone.
+    let party = FlutterMethodChannel(name: "darkroom/party", binaryMessenger: registrar.messenger())
+    party.setMethodCallHandler { call, result in
+      switch call.method {
+      case "get":
+        guard let name = call.arguments as? String, PartyVault.names.contains(name) else {
+          result(nil)
+          return
+        }
+        result(PartyVault.read(name))
+      case "set":
+        guard let a = call.arguments as? [String: Any], let name = a["name"] as? String,
+          PartyVault.names.contains(name)
+        else {
+          result(false)
+          return
+        }
+        result(PartyVault.write(name, a["value"] as? String))
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
     // darkroom/look: the app icon people picked (lib/core/brand/app_look.dart).
     // Kept in the keychain, which iOS leaves in place when the app is
     // deleted, so a reinstall keeps the pick (and "ensure" puts the icon
@@ -414,6 +439,53 @@ import os
 /// The app icons people can pick: the original rabbit (the primary icon),
 /// or one of the alternate icon sets in Assets.xcassets (the build lists
 /// them: ASSETCATALOG_COMPILER_ALTERNATE_APP_ICON_NAMES, build-apk.yml).
+/// Party Roll's keepsakes in the keychain (darkroom/party). Synchronizable
+/// (iCloud Keychain) and readable after the first unlock, so they're kept
+/// when the app is deleted, come back with an encrypted backup, and move to
+/// a new iPhone.
+enum PartyVault {
+  static let names: Set<String> = ["key", "invite", "events"]
+  private static let service = "com.dingo.darkroom.party"
+
+  private static func base(_ name: String) -> [String: Any] {
+    [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: service,
+      kSecAttrAccount as String: name,
+    ]
+  }
+
+  static func read(_ name: String) -> String? {
+    var q = base(name)
+    q[kSecAttrSynchronizable as String] = kSecAttrSynchronizableAny
+    q[kSecReturnData as String] = true
+    q[kSecMatchLimit as String] = kSecMatchLimitOne
+    var out: AnyObject?
+    guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
+    return String(data: data, encoding: .utf8)
+  }
+
+  /// Saves [value] (nil removes it).
+  static func write(_ name: String, _ value: String?) -> Bool {
+    var any = base(name)
+    any[kSecAttrSynchronizable as String] = kSecAttrSynchronizableAny
+    guard let value = value else {
+      let s = SecItemDelete(any as CFDictionary)
+      return s == errSecSuccess || s == errSecItemNotFound
+    }
+    let update: [String: Any] = [
+      kSecValueData as String: Data(value.utf8),
+      kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
+    ]
+    let s = SecItemUpdate(any as CFDictionary, update as CFDictionary)
+    if s == errSecSuccess { return true }
+    guard s == errSecItemNotFound else { return false }
+    var add = base(name).merging(update) { $1 }
+    add[kSecAttrSynchronizable as String] = kCFBooleanTrue
+    return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+  }
+}
+
 enum Looks {
   static let icons: [String: String?] = [
     "classic": nil,

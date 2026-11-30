@@ -11,6 +11,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../features/cameras/domain/camera_catalog.dart';
 import '../brand/app_look.dart';
 import '../db/media_repository.dart';
+import '../../features/party/application/party_state.dart';
+import '../../features/party/domain/party_invite.dart';
 import '../../features/camera/application/camera_ui_state.dart' show appModeProvider, selectedCameraProvider;
 import '../providers.dart';
 
@@ -72,7 +74,7 @@ abstract final class WidgetBridge {
     WidgetsBinding.instance.addObserver(_Links(container));
     // Opened from a widget: the link it was opened with.
     final first = routeOf(Uri.tryParse(WidgetsBinding.instance.platformDispatcher.defaultRouteName));
-    if (first != null) container.read(pendingRouteProvider.notifier).request(first);
+    if (first != null) _request(container, first);
 
     void soon() {
       _debounce?.cancel();
@@ -84,6 +86,13 @@ abstract final class WidgetBridge {
     Look.notifier.addListener(soon);
     WidgetsBinding.instance.addObserver(_Lifecycle(() => unawaited(publish(container))));
     soon();
+  }
+
+  /// A link's route for the camera screen. A Party Roll invite is also kept
+  /// at once (PartyNotifier.remember), so it outlives a restart or the tour.
+  static void _request(ProviderContainer c, String route) {
+    if (route.startsWith('party:')) unawaited(c.read(partyProvider.notifier).remember(route.substring(6)));
+    c.read(pendingRouteProvider.notifier).request(route);
   }
 
   /// Opened by a widget's camera link: that camera becomes the one the app
@@ -106,6 +115,9 @@ abstract final class WidgetBridge {
   @visibleForTesting
   static String? routeOf(Uri? uri) {
     if (uri == null) return null;
+    // A Party Roll invite (its web link or ours): the join screen.
+    final invite = PartyInvite.codeOf(uri);
+    if (invite != null) return 'party:$invite';
     final parts = [
       if (uri.scheme == 'darkroom' && uri.host.isNotEmpty && uri.host != 'open') uri.host,
       ...uri.pathSegments.where((p) => p.isNotEmpty),
@@ -233,7 +245,7 @@ class _Links with WidgetsBindingObserver {
     // (a deep link with no route of ours, "/" included, just opens the app:
     // handled here so the navigator doesn't push another home screen)
     final route = WidgetBridge.routeOf(info.uri) ?? 'open';
-    container.read(pendingRouteProvider.notifier).request(route);
+    WidgetBridge._request(container, route);
     return true;
   }
 }

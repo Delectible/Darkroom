@@ -58,6 +58,8 @@ import '../../../core/diagnostics/launch_timer.dart';
 import '../../../core/diagnostics/perf_recorder.dart';
 import '../../../core/diagnostics/speed_test_run.dart';
 import '../../../core/diagnostics/speed_tests.dart';
+import '../../party/application/party_state.dart';
+import '../../party/presentation/party_join_screen.dart';
 
 class CameraScreen extends ConsumerStatefulWidget {
   const CameraScreen({super.key});
@@ -1237,6 +1239,25 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
       Navigator.of(context).popUntil((r) => r.isFirst);
       unawaited(ref.read(appModeProvider.notifier).set(film ? AppMode.film : AppMode.digital));
       unawaited(_push(film ? CorkboardScreen(openId: id) : ExplorerScreen(openId: id)));
+      return;
+    }
+    // A Party Roll invite (a link, a QR): its join screen, or straight back
+    // in when this phone already joined it.
+    if (route.startsWith('party:')) {
+      if (!ref.read(partyEnabledProvider)) return;
+      final code = route.substring(6);
+      final party = ref.read(partyProvider);
+      final joined = party.events.where((e) => e.code == code).firstOrNull;
+      // (turned down already, on the first-run join screen)
+      if (joined == null && party.pendingCode != code) return;
+      Navigator.of(context).popUntil((r) => r.isFirst);
+      if (joined != null && joined.canShootAt(DateTime.now())) {
+        unawaited(ref.read(partyProvider.notifier).forgetInvite());
+        if (party.activeId != joined.id) ref.read(partyProvider.notifier).select(joined);
+        unawaited(ref.read(partyProvider.notifier).shootIn());
+        return;
+      }
+      unawaited(_push(PartyJoinScreen(code: code)));
       return;
     }
     // A home screen widget's camera (WidgetBridge): that camera, in its mode

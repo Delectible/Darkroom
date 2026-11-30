@@ -15,6 +15,7 @@ import '../domain/party_invite.dart';
 import 'party_colors.dart';
 import 'party_event_screen.dart';
 import 'party_join_screen.dart';
+import 'party_lab_screen.dart';
 import 'party_viewfinder.dart' show partyStatusLine;
 
 /// Darkroom Party Roll's front door: your events, join with a code, start
@@ -141,6 +142,13 @@ class _PartyHomeScreenState extends ConsumerState<PartyHomeScreen> {
           const Padding(
             padding: EdgeInsets.only(top: 6),
             child: Text('Only the host needs Darkroom Pro. Guests join free.', style: PartyStyle.body),
+          ),
+          const SizedBox(height: 26),
+          TextButton.icon(
+            style: TextButton.styleFrom(foregroundColor: PartyColors.safelight),
+            icon: const Icon(Icons.science_outlined, size: 18),
+            label: const Text('Test lab (no server yet: try everything here)'),
+            onPressed: () => unawaited(Navigator.of(context).push(PartyLabScreen.route())),
           ),
         ],
       ),

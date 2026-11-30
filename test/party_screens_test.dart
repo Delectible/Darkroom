@@ -6,10 +6,13 @@ import 'package:darkroom/core/providers.dart';
 import 'package:darkroom/core/settings/settings_repository.dart';
 import 'package:darkroom/core/theme/retro_theme.dart';
 import 'package:darkroom/features/camera/application/camera_ui_state.dart';
+import 'package:darkroom/features/party/application/fake_party_server.dart';
 import 'package:darkroom/features/party/application/party_api.dart';
 import 'package:darkroom/features/party/application/party_state.dart';
 import 'package:darkroom/features/party/domain/party_event.dart';
+import 'package:darkroom/features/party/presentation/party_board_screen.dart';
 import 'package:darkroom/features/party/presentation/party_cork_panel.dart';
+import 'package:darkroom/features/party/presentation/party_lab_screen.dart';
 import 'package:darkroom/features/party/presentation/party_event_screen.dart';
 import 'package:darkroom/features/party/presentation/party_home_screen.dart';
 import 'package:darkroom/features/party/presentation/party_join_screen.dart';
@@ -159,6 +162,28 @@ void main() {
     await show(tester, c, frame());
     expect(find.text('Rejoin'), findsOneWidget);
     await save(tester, 'viewfinder_out');
+  });
+
+  testWidgets('the shared board after the reveal, and the test lab', (tester) async {
+    final (c, _) = await setUpEvent(tester);
+    final server = c.read(partyApiProvider) as FakePartyServer;
+    await tester.runAsync(() async {
+      final code = await server.inviteFromSomeoneElse();
+      final e = await server.join(code, name: 'Sam');
+      await c.read(partyProvider.notifier).joined(e);
+      await server.revealNow(code);
+      c.read(partyProvider.notifier).update(await server.refresh(e));
+    });
+    await show(tester, c, const PartyBoardScreen());
+    for (var i = 0; i < 4; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.textContaining('All 18'), findsOneWidget);
+    await save(tester, 'board');
+    await show(tester, c, const PartyLabScreen());
+    expect(find.text('Party Roll test lab'), findsOneWidget);
+    await save(tester, 'lab');
   });
 }
 

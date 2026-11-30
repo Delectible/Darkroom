@@ -12,7 +12,9 @@ import '../application/party_state.dart';
 import '../application/party_uploader.dart';
 import '../domain/party_event.dart';
 import '../domain/party_invite.dart';
+import 'party_board_screen.dart';
 import 'party_colors.dart';
+import 'party_lab_screen.dart';
 import 'party_qr.dart';
 import 'party_viewfinder.dart' show partyStatusLine;
 
@@ -65,11 +67,20 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
   Future<List<PartyGuest>>? _guests;
   int _mine = 0;
   bool _busy = false;
+  Timer? _poll;
 
   @override
   void initState() {
     super.initState();
     unawaited(_refresh());
+    // (what others do shows within a few seconds: guests, roles, the reveal)
+    _poll = Timer.periodic(const Duration(seconds: 8), (_) => unawaited(_refresh()));
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
   }
 
   Future<void> _refresh() async {
@@ -147,6 +158,21 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
                   ],
                   const SizedBox(height: 22),
                   _Section(
+                    title: 'The photos',
+                    child: e.reveal == PartyReveal.morningAfter && !e.revealedAt(now)
+                        ? Text(
+                            '${e.shots > 0 ? '${e.shots} so far, f' : 'F'}ace down until the reveal. Everyone sees them at once.',
+                            style: PartyStyle.body,
+                          )
+                        : FilledButton.icon(
+                            style: PartyStyle.yellow,
+                            icon: const Icon(Icons.photo_library_outlined, size: 18),
+                            label: Text(e.shots > 0 ? 'See the photos (${e.shots})' : 'See the photos'),
+                            onPressed: () => unawaited(Navigator.of(context).push(PartyBoardScreen.route())),
+                          ),
+                  ),
+                  const SizedBox(height: 22),
+                  _Section(
                     title: 'Your shots',
                     child: ValueListenableBuilder<int>(
                       valueListenable: PartyUploader.unsent,
@@ -165,6 +191,18 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
                     _Guests(event: e, guests: _guests, onChanged: _refresh, act: _act),
                     const SizedBox(height: 22),
                     _HostTools(event: e, busy: _busy, act: _act),
+                  ],
+                  if (ref.watch(partyEnabledProvider)) ...[
+                    const SizedBox(height: 22),
+                    TextButton.icon(
+                      style: TextButton.styleFrom(foregroundColor: PartyColors.safelight),
+                      icon: const Icon(Icons.science_outlined, size: 18),
+                      label: const Text('Test lab (pretend guests, the clock, the network)'),
+                      onPressed: () async {
+                        await Navigator.of(context).push(PartyLabScreen.route());
+                        await _refresh();
+                      },
+                    ),
                   ],
                   if (!e.liveAt(now)) ...[
                     const SizedBox(height: 28),

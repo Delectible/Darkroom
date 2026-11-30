@@ -5,6 +5,7 @@ import 'package:darkroom/core/providers.dart';
 import 'package:darkroom/features/camera/application/camera_ui_state.dart';
 import 'package:darkroom/features/cameras/domain/camera_catalog.dart';
 import 'package:darkroom/features/cameras/domain/camera_spec.dart';
+import 'package:darkroom/features/party/application/fake_party_server.dart';
 import 'package:darkroom/features/party/application/party_api.dart';
 import 'package:darkroom/features/party/application/party_identity.dart';
 import 'package:darkroom/features/party/application/party_state.dart';
@@ -163,6 +164,79 @@ void main() {
           .update(e.copyWith(endsAt: DateTime.now().subtract(const Duration(minutes: 1))));
       expect(c.read(partyShootingProvider), isNull);
       expect(c.read(partyRejoinProvider), isNull);
+    });
+
+    test('the test server: an invite from someone else, the reveal, removal, deletion', () async {
+      final server = c.read(partyApiProvider) as FakePartyServer;
+      final code = await server.inviteFromSomeoneElse();
+      final seen = await server.lookup(code);
+      expect(seen.hostName, 'Maya');
+      expect(seen.guests, 7);
+      final e = await server.join(code, name: 'Sam');
+      await c.read(partyProvider.notifier).joined(e);
+      expect(c.read(partyShootingProvider)?.id, e.id);
+
+      await server.upload(
+        PartyUploadRequest(
+          eventId: e.id,
+          shotId: 'shot1',
+          path: '/nowhere.jpg',
+          sha256: 'x',
+          cameraId: 'gold200',
+          capturedAt: DateTime.now(),
+          video: false,
+        ),
+      );
+      // (a retry of the same shot makes no copy)
+      await server.upload(
+        PartyUploadRequest(
+          eventId: e.id,
+          shotId: 'shot1',
+          path: '/nowhere.jpg',
+          sha256: 'x',
+          cameraId: 'gold200',
+          capturedAt: DateTime.now(),
+          video: false,
+        ),
+      );
+      expect(await server.photos(e), isEmpty, reason: 'face down until the morning after');
+      await server.revealNow(code);
+      final photos = await server.photos(e);
+      expect(photos.length, 19);
+      expect(photos.where((p) => p.mine).length, 1);
+
+      await server.removeMe(code);
+      c.read(partyProvider.notifier).update(await server.refresh(e));
+      expect(c.read(partyProvider).active?.removed, isTrue);
+      expect(c.read(partyRejoinProvider), isNull);
+      expect(() => server.join(code, name: 'Sam'), throwsA(isA<PartyApiException>()));
+
+      await server.expire(code);
+      c.read(partyProvider.notifier).update(await server.refresh(e));
+      await Future<void>.delayed(Duration.zero);
+      expect(c.read(partyProvider).events, isEmpty, reason: 'gone from the phone once its photos are');
+    });
+
+    test('the test server: offline and dropped uploads fail, then go through', () async {
+      final server = c.read(partyApiProvider) as FakePartyServer;
+      final e = await host();
+      await server.setNetwork(FakeNetwork.offline);
+      expect(() => server.refresh(e), throwsA(isA<PartyApiException>()));
+      await server.setNetwork(FakeNetwork.normal);
+      await server.failNextUploads(1);
+      final shot = PartyUploadRequest(
+        eventId: e.id,
+        shotId: 's',
+        path: '/x.jpg',
+        sha256: 'x',
+        cameraId: 'portra400',
+        capturedAt: DateTime.now(),
+        video: false,
+      );
+      await expectLater(server.upload(shot), throwsA(isA<PartyApiException>()));
+      await server.upload(shot);
+      await server.revealNow(e.code);
+      expect((await server.photos(e)).length, 1);
     });
   });
 }

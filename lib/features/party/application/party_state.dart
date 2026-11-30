@@ -216,9 +216,13 @@ class PartyNotifier extends Notifier<PartyState> {
 
   /// The event as the server has it now.
   void update(PartyEvent e) {
-    final events = [for (final x in state.events) x.id == e.id ? e : x];
-    if (!events.any((x) => x.id == e.id)) return;
-    _set(state.copyWith(events: events));
+    if (!state.events.any((x) => x.id == e.id)) return;
+    // (its photos no longer kept: it goes from the phone)
+    if (!e.keptAt(now())) {
+      unawaited(forget(e.id));
+      return;
+    }
+    _set(state.copyWith(events: [for (final x in state.events) x.id == e.id ? e : x]));
   }
 
   /// Makes [e] the one in hand without shooting into it (an event opened

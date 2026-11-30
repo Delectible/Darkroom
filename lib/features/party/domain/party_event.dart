@@ -182,3 +182,33 @@ class PartyGuest {
   /// This phone.
   final bool me;
 }
+
+/// One photo on an event's shared board.
+class PartyPhoto {
+  const PartyPhoto({
+    required this.id,
+    required this.guestId,
+    required this.guestName,
+    required this.cameraId,
+    required this.takenAt,
+    this.path,
+    this.asset,
+    this.url,
+    this.mine = false,
+  });
+
+  final String id;
+  final String guestId;
+  final String guestName;
+  final String cameraId;
+  final DateTime takenAt;
+
+  /// Where the picture is: a file on this phone (your own shots), a bundled
+  /// asset (the test server's guests), or the server's address.
+  final String? path;
+  final String? asset;
+  final String? url;
+
+  /// Shot on this phone.
+  final bool mine;
+}

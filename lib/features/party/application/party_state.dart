@@ -78,9 +78,6 @@ class PartyNotifier extends Notifier<PartyState> {
       pendingCode: prefs?.getString(PrefKeys.partyPending),
     );
     ref.onDispose(() => _endTimer?.cancel());
-    // Stepping out by choosing something else: the other mode (the digital
-    // cameras), or a stock that isn't one of the event's.
-    ref.listen(activeSpecProvider, (_, spec) => _followCamera(spec));
     // A reinstall: the vault still has the events and the invite.
     if (events.isEmpty) unawaited(_restore());
     _armEnd(s);
@@ -185,7 +182,7 @@ class PartyNotifier extends Notifier<PartyState> {
     final film = ref.read(selectedCameraProvider)[AppMode.film]!;
     if (!state.shooting && !rolls.contains(film)) await prefs?.setString(PrefKeys.partyOwnCamera, film);
     // The roll first, then shooting, then the mode: no camera change along
-    // the way is taken for stepping out (_followCamera).
+    // the way is taken for stepping out (followCamera).
     if (!rolls.contains(film)) {
       await ref.read(selectedCameraProvider.notifier).select(AppMode.film, rolls.first);
     }
@@ -206,7 +203,10 @@ class PartyNotifier extends Notifier<PartyState> {
     }
   }
 
-  void _followCamera(CameraSpec spec) {
+  /// The camera in hand changed (SelectedCameraNotifier, AppModeNotifier):
+  /// something other than one of the event's rolls steps out. The camera's
+  /// providers call this; the event never depends on them.
+  void followCamera(CameraSpec spec) {
     final e = state.active;
     if (!state.shooting || e == null) return;
     if (spec.mode != AppMode.film || !e.knownRolls.contains(spec.id)) {

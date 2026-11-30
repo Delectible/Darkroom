@@ -279,6 +279,10 @@ class AppModeNotifier extends Notifier<AppMode> {
   Future<void> set(AppMode mode) async {
     if (mode == state) return;
     state = mode;
+    // (a Party Roll event steps out on the digital cameras)
+    ref
+        .read(partyProvider.notifier)
+        .followCamera(CameraCatalog.byId(ref.read(selectedCameraProvider)[mode]!));
     await ref.read(sharedPrefsProvider).setString(PrefKeys.mode, mode.name);
   }
 
@@ -306,6 +310,10 @@ class SelectedCameraNotifier extends Notifier<Map<AppMode, String>> {
   Future<void> select(AppMode mode, String id) async {
     if (state[mode] == id) return;
     state = {...state, mode: id};
+    // (a Party Roll event steps out for anything but its rolls)
+    if (ref.read(appModeProvider) == mode) {
+      ref.read(partyProvider.notifier).followCamera(CameraCatalog.byId(id));
+    }
     await ref
         .read(sharedPrefsProvider)
         .setString(mode == AppMode.film ? PrefKeys.cameraFilm : PrefKeys.cameraDigital, id);

@@ -118,12 +118,10 @@ void main() {
       expect(c.read(partyShootingProvider), isNotNull, reason: "another of the event's rolls");
       final other = CameraCatalog.film.firstWhere((s) => !e.rolls.contains(s.id) && !s.pro);
       await c.read(selectedCameraProvider.notifier).select(AppMode.film, other.id);
-      await Future<void>.delayed(Duration.zero);
       expect(c.read(partyShootingProvider), isNull);
 
       await c.read(partyProvider.notifier).shootIn();
       await c.read(appModeProvider.notifier).set(AppMode.digital);
-      await Future<void>.delayed(Duration.zero);
       expect(c.read(partyShootingProvider), isNull);
     });
 

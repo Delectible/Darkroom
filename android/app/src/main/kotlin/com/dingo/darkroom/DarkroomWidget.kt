@@ -156,6 +156,8 @@ class DarkroomWidget : AppWidgetProvider() {
                 views.setViewVisibility(R.id.idle, View.VISIBLE)
             }
             views.setOnClickPendingIntent(R.id.root, link(context, "corkboard", 1))
+            // the DARKROOM mark: just the app, as its icon opens it
+            views.setOnClickPendingIntent(R.id.header, link(context, "", 3))
 
             if (wide) {
                 val tiles = listOf(

@@ -321,9 +321,13 @@ private struct MediumView: View {
   var body: some View {
     HStack(spacing: 12) {
       VStack(alignment: .leading, spacing: 0) {
-        HStack(spacing: 6) {
-          Image("Mark-\(entry.look)").resizable().scaledToFit().frame(width: 20, height: 20)
-          Wordmark()
+        // the DARKROOM mark: just the app, as its icon opens it (the small
+        // widget has one tap for all of it: iOS allows no more there)
+        Link(destination: link("")) {
+          HStack(spacing: 6) {
+            Image("Mark-\(entry.look)").resizable().scaledToFit().frame(width: 20, height: 20)
+            Wordmark()
+          }
         }
         if entry.developing == 0, let print = entry.print {
           PrintView(entry: entry, print: print, center: false)

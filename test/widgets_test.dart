@@ -15,6 +15,8 @@ void main() {
     // (as Flutter may hand over just the path)
     expect(r('/camera/super8'), 'camera:super8');
     expect(r('/corkboard'), 'corkboard');
+    expect(r('darkroom://open/print/abc-123'), 'print:abc-123');
+    expect(r('/photo/xyz'), 'photo:xyz');
     expect(r('/'), isNull);
     expect(r('https://example.com/camera/portra400'), isNull);
   });

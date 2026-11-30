@@ -55,11 +55,11 @@ class CorkboardScreen extends ConsumerStatefulWidget {
   /// The board slides in from the left in its wooden frame, unhurried, and
   /// comes to rest against the right edge without overshooting it (and
   /// slides back out).
-  static PageRouteBuilder<void> slideIn() => PageRouteBuilder<void>(
+  static PageRouteBuilder<void> slideIn({String? openId}) => PageRouteBuilder<void>(
     settings: UprightApp.landscape,
     transitionDuration: slideDuration,
     reverseTransitionDuration: const Duration(milliseconds: 460),
-    pageBuilder: (context, _, _) => const UprightPage(child: CorkboardScreen()),
+    pageBuilder: (context, _, _) => UprightPage(child: CorkboardScreen(openId: openId)),
     transitionsBuilder: (context, a, _, child) => SlideTransition(
       // Eases off, but still arrives with a little weight behind it.
       position: Tween(
@@ -98,7 +98,10 @@ class CorkboardScreen extends ConsumerStatefulWidget {
   static const slideDuration = Duration(milliseconds: 860);
   static const _arrive = Cubic(0.3, 0.0, 0.5, 0.94);
 
-  const CorkboardScreen({super.key});
+  const CorkboardScreen({super.key, this.openId});
+
+  /// A print to open once the board is in (a widget's latest print).
+  final String? openId;
 
   @override
   ConsumerState<CorkboardScreen> createState() => _CorkboardScreenState();
@@ -106,6 +109,9 @@ class CorkboardScreen extends ConsumerStatefulWidget {
 
 class _CorkboardScreenState extends ConsumerState<CorkboardScreen> with TickerProviderStateMixin {
   bool _saving = false;
+
+  /// [CorkboardScreen.openId] has been opened (or given up on).
+  bool _openedLink = false;
 
   /// Prints built so far: the board opens with a few and adds more each
   /// frame while it slides in (all at once cost a 130 ms stall on a full
@@ -567,6 +573,18 @@ class _CorkboardScreenState extends ConsumerState<CorkboardScreen> with TickerPr
       WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_reflow()));
     }
     final shown = _shown!;
+    // Opened from a widget's print: that print, once the board has landed.
+    if (widget.openId != null && !_openedLink) {
+      final m = shown.where((m) => m.id == widget.openId).firstOrNull;
+      if (m != null) {
+        _openedLink = true;
+        unawaited(
+          Future<void>.delayed(CorkboardScreen.slideDuration, () {
+            if (mounted) _open(this.context, _shown ?? shown, m);
+          }),
+        );
+      }
+    }
     // Every print's tiny copy, decoded ahead (see BoardPhoto): a fast
     // scroll never meets a blank print.
     final unseen = [

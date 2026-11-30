@@ -51,7 +51,10 @@ import '../../../../core/device/upright.dart';
 ///    library). These open in the viewer.
 ///  * My Computer — the drives.
 class ExplorerScreen extends ConsumerStatefulWidget {
-  const ExplorerScreen({super.key, this.playGame = false});
+  const ExplorerScreen({super.key, this.playGame = false, this.openId});
+
+  /// A picture to open once the monitor is in (a widget's latest photo).
+  final String? openId;
 
   /// Opened to pass the wait for prints (the corkboard's "Play a game"):
   /// a random game starts once the monitor has slid in.
@@ -60,7 +63,7 @@ class ExplorerScreen extends ConsumerStatefulWidget {
   /// The explorer arrives on its monitor: an off-white plastic set slides
   /// in from the right (the way the swipe went) and comes to rest against
   /// the left edge; however the explorer is closed, it slides back out.
-  static PageRouteBuilder<void> slideIn({bool playGame = false}) => PageRouteBuilder<void>(
+  static PageRouteBuilder<void> slideIn({bool playGame = false, String? openId}) => PageRouteBuilder<void>(
     settings: UprightApp.landscape,
     transitionDuration: slideDuration,
     reverseTransitionDuration: const Duration(milliseconds: 460),
@@ -72,7 +75,9 @@ class ExplorerScreen extends ConsumerStatefulWidget {
           child: ExplorerMonitor(
             child: CrtSwitchOff(
               key: off,
-              child: Win98SaverWatch(child: ExplorerScreen(playGame: playGame)),
+              child: Win98SaverWatch(
+                child: ExplorerScreen(playGame: playGame, openId: openId),
+              ),
             ),
           ),
         ),
@@ -164,6 +169,16 @@ class _ExplorerScreenState extends ConsumerState<ExplorerScreen> with SingleTick
       unawaited(s.preload());
     }
     Sfx.w98Login.play();
+    final openId = widget.openId;
+    if (openId != null) {
+      // Opened from a widget's photo: that picture, once the monitor is in.
+      unawaited(
+        Future<void>.delayed(ExplorerScreen.slideDuration + const Duration(milliseconds: 250), () async {
+          final item = await ref.read(sdCardRepositoryProvider).byId(openId);
+          if (item != null && mounted) await _open(item);
+        }),
+      );
+    }
     if (widget.playGame) {
       // (no gallery check: its message would land on the game)
       _galleryTimer = Timer(ExplorerScreen.slideDuration + const Duration(milliseconds: 250), () {

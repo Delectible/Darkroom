@@ -1065,9 +1065,9 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
       unawaited(Sfx.corkThud.preload());
     }
     final ModalRoute<void> route = cork
-        ? CorkboardScreen.slideIn()
+        ? CorkboardScreen.slideIn(openId: page.openId)
         : page is ExplorerScreen
-        ? ExplorerScreen.slideIn()
+        ? ExplorerScreen.slideIn(openId: page.openId)
         : MaterialPageRoute<void>(builder: (_) => page);
     final done = Navigator.of(context).push(route);
     // It lands against the edge with a soft thud (started a beat early: the
@@ -1229,6 +1229,16 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
   void _follow(String? route) {
     if (route == null || !mounted) return;
     ref.read(pendingRouteProvider.notifier).consume();
+    // A widget's latest print (film: on the Corkboard) or photo (digital: in
+    // Darkroom 98), opened on it.
+    if (route.startsWith('print:') || route.startsWith('photo:')) {
+      final film = route.startsWith('print:');
+      final id = route.substring(6);
+      Navigator.of(context).popUntil((r) => r.isFirst);
+      unawaited(ref.read(appModeProvider.notifier).set(film ? AppMode.film : AppMode.digital));
+      unawaited(_push(film ? CorkboardScreen(openId: id) : ExplorerScreen(openId: id)));
+      return;
+    }
     // A home screen widget's camera (WidgetBridge): that camera, in its mode
     // (a Pro one only with Pro).
     if (route.startsWith('camera:')) {

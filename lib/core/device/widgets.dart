@@ -118,6 +118,8 @@ abstract final class WidgetBridge {
       case 'camera':
         if (parts.length > 1 && CameraCatalog.all.any((c) => c.id == parts[1])) return 'camera:${parts[1]}';
         return 'open';
+      case 'print' || 'photo':
+        return parts.length > 1 && parts[1].isNotEmpty ? '${parts.first}:${parts[1]}' : 'open';
       case 'open':
         return 'open';
     }

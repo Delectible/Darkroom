@@ -31,6 +31,7 @@ struct Shared {
 
   /// A photo for the "latest print": film tilted its own way, digital straight.
   struct Print {
+    let id: String
     let digital: Bool
     let at: Date
     let tilt: Double
@@ -75,11 +76,11 @@ struct Shared {
       return Camera(id: id, name: name, image: image)
     }
     func print(_ key: String, _ name: String) -> Print? {
-      guard let p = json[key] as? [String: Any], let at = p["at"] as? Double,
+      guard let p = json[key] as? [String: Any], let at = p["at"] as? Double, let id = p["id"] as? String,
         let image = pictures[name].flatMap({ Data(base64Encoded: $0) }).flatMap({ UIImage(data: $0) })
       else { return nil }
       return Print(
-        digital: p["digital"] as? Bool ?? false, at: Date(timeIntervalSince1970: at / 1000),
+        id: id, digital: p["digital"] as? Bool ?? false, at: Date(timeIntervalSince1970: at / 1000),
         tilt: p["tilt"] as? Double ?? 0, image: image)
     }
     s.latest = print("latest", "__latest")
@@ -113,6 +114,15 @@ struct Entry: TimelineEntry {
   /// developer once it's out, else the newest before it).
   var print: Shared.Print? {
     [shared.latest, shared.upcoming].compactMap { $0 }.filter { $0.at <= date }.max { $0.at < $1.at }
+  }
+
+  /// Where a tap goes: developing, the Corkboard; the latest print, that
+  /// print (film, on the Corkboard) or photo (digital, in Darkroom 98);
+  /// nothing at all, just the app.
+  var tapURL: URL {
+    if developing > 0 { return link("corkboard") }
+    if let p = print { return link(p.digital ? "photo/\(p.id)" : "print/\(p.id)") }
+    return link("")
   }
 
   /// "Developed 2 hours ago" / "Took 3 days ago".
@@ -282,7 +292,7 @@ private struct SmallView: View {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .padding(16)
-    .widgetURL(link("corkboard"))
+    .widgetURL(entry.tapURL)
   }
 }
 
@@ -355,7 +365,7 @@ private struct MediumView: View {
       }
     }
     .padding(14)
-    .widgetURL(link("corkboard"))
+    .widgetURL(entry.tapURL)
   }
 }
 

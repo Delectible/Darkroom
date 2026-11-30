@@ -67,7 +67,7 @@ class DarkroomWidget : AppWidgetProvider() {
         }
 
         /// A photo for the "latest print": film tilted its own way, digital straight.
-        private class Print(val file: String, val digital: Boolean, val at: Long, val tilt: Float)
+        private class Print(val file: String, val id: String, val digital: Boolean, val at: Long, val tilt: Float)
 
         private class Data(
             val look: String,
@@ -88,7 +88,7 @@ class DarkroomWidget : AppWidgetProvider() {
                     (0 until a.length()).map { a.getJSONObject(it) }.map { it.optString("id") to it.optString("name") }
                 } ?: emptyList()
                 fun print(key: String, file: String) = o.optJSONObject(key)?.let {
-                    Print(file, it.optBoolean("digital"), it.optLong("at"), it.optDouble("tilt", 0.0).toFloat())
+                    Print(file, it.optString("id"), it.optBoolean("digital"), it.optLong("at"), it.optDouble("tilt", 0.0).toFloat())
                 }
                 Data(
                     o.optString("look", "classic"), ready, o.optInt("board"), cams.take(3),
@@ -155,7 +155,15 @@ class DarkroomWidget : AppWidgetProvider() {
                 views.setViewVisibility(R.id.next, View.GONE)
                 views.setViewVisibility(R.id.idle, View.VISIBLE)
             }
-            views.setOnClickPendingIntent(R.id.root, link(context, "corkboard", 1))
+            // Developing: the Corkboard. The latest print: that print (film, on
+            // the Corkboard) or photo (digital, in Darkroom 98). Nothing at
+            // all: just the app.
+            val tap = when {
+                developing > 0 -> "corkboard"
+                printBitmap != null && print != null -> (if (print.digital) "photo/" else "print/") + print.id
+                else -> ""
+            }
+            views.setOnClickPendingIntent(R.id.root, link(context, tap, 1))
             // the DARKROOM mark: just the app, as its icon opens it
             views.setOnClickPendingIntent(R.id.header, link(context, "", 3))
 

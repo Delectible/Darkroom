@@ -168,6 +168,8 @@ Future<void> _start() async {
   // curtain waits for both, app.dart). On the very first run they wait
   // until the welcome tour is up (onboarding_screen.dart), so the app
   // opens straight away.
+  // Opened from a widget's camera: that camera first (before anything loads).
+  WidgetBridge.applyLaunchLink(container, pro: container.read(proProvider));
   final onboarded = prefs.getBool(PrefKeys.onboarded) == true;
   if (global.controls3d && onboarded) {
     unawaited(container.read(wholeArtProvider.future).then((_) {}, onError: (Object _) {}));

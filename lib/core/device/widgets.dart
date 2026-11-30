@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/cameras/domain/camera_catalog.dart';
 import '../brand/app_look.dart';
+import '../../features/camera/application/camera_ui_state.dart' show appModeProvider, selectedCameraProvider;
 import '../providers.dart';
 
 /// The home and lock screen widgets (iPhone: ios/DarkroomWidgets; Android:
@@ -48,6 +49,21 @@ abstract final class WidgetBridge {
     Look.notifier.addListener(soon);
     WidgetsBinding.instance.addObserver(_Lifecycle(() => unawaited(publish(container))));
     soon();
+  }
+
+  /// Opened by a widget's camera link: that camera becomes the one the app
+  /// opens on, before anything loads (main.dart), so the camera and its 3D
+  /// body load once, not the last one first and then this one.
+  static void applyLaunchLink(ProviderContainer c, {required bool pro}) {
+    if (defaultTargetPlatform != TargetPlatform.iOS && defaultTargetPlatform != TargetPlatform.android) {
+      return;
+    }
+    final route = routeOf(Uri.tryParse(WidgetsBinding.instance.platformDispatcher.defaultRouteName));
+    if (route == null || !route.startsWith('camera:')) return;
+    final spec = CameraCatalog.all.where((s) => s.id == route.substring(7)).firstOrNull;
+    if (spec == null) return;
+    unawaited(c.read(appModeProvider.notifier).set(spec.mode));
+    if (!spec.pro || pro) unawaited(c.read(selectedCameraProvider.notifier).select(spec.mode, spec.id));
   }
 
   /// A widget's link as a route: `corkboard`, `camera:<id>`, `open`; null

@@ -260,14 +260,24 @@ import os
     var pics = (readWidgets(prefix: prefix)?["pictures"] as? [String: String]) ?? [:]
     for (id, data) in images {
       if let image = UIImage(data: data.data) {
-        let side: CGFloat = 132
-        let scale = side / max(image.size.width, image.size.height)
+        // (the latest print bigger, as JPEG: it's a photo; cameras small PNGs)
+        let print = id.hasPrefix("__")
+        let side: CGFloat = print ? 360 : 200
+        let scale = min(1, side / max(image.size.width, image.size.height))
         let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-        let small = UIGraphicsImageRenderer(size: size).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
-        if let png = small.pngData() { pics[id] = png.base64EncodedString() }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let small = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+          image.draw(in: CGRect(origin: .zero, size: size))
+        }
+        if let out = print ? small.jpegData(compressionQuality: 0.82) : small.pngData() {
+          pics[id] = out.base64EncodedString()
+        }
       }
     }
-    let ids = Set(((obj["cameras"] as? [[String: Any]]) ?? []).compactMap { $0["id"] as? String })
+    var ids = Set(((obj["cameras"] as? [[String: Any]]) ?? []).compactMap { $0["id"] as? String })
+    if obj["latest"] is [String: Any] { ids.insert("__latest") }
+    if obj["upcoming"] is [String: Any] { ids.insert("__upcoming") }
     pics = pics.filter { ids.contains($0.key) }
     obj["pictures"] = pics
     guard let blob = try? JSONSerialization.data(withJSONObject: obj) else { return false }

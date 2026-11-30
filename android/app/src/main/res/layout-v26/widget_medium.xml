@@ -9,7 +9,7 @@
     android:orientation="horizontal"
     android:padding="14dp">
     <LinearLayout
-        android:layout_width="112dp"
+        android:layout_width="120dp"
         android:layout_height="match_parent"
         android:orientation="vertical">
         <LinearLayout
@@ -36,47 +36,80 @@
                 android:fontFamily="@font/barlow_semicondensed_medium" />
         </LinearLayout>
         <FrameLayout
+            android:id="@+id/spacer"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1" />
-        <TextView
-            android:id="@+id/count"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:id="@+id/countBox"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:includeFontPadding="false"
-            android:text="3"
-            android:textColor="#F3EEE6"
-            android:textSize="50sp"
-            android:fontFamily="@font/barlow_condensed_semibold" />
-        <TextView
-            android:id="@+id/label"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:maxLines="1"
-            android:text="photos developing"
-            android:textColor="#D9F3EEE6"
-            android:textSize="14sp"
-            android:fontFamily="@font/barlow_semicondensed_medium" />
-        <Chronometer
-            android:id="@+id/next"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:maxLines="1"
-            android:textColor="#9C978F"
-            android:textSize="12sp"
-            android:fontFamily="@font/barlow_semicondensed_medium" />
-        <TextView
-            android:id="@+id/idle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:maxLines="1"
-            android:text="Nothing developing"
-            android:textColor="#9C978F"
-            android:textSize="12sp"
-            android:visibility="gone"
-            android:fontFamily="@font/barlow_semicondensed_medium" />
+            android:orientation="vertical">
+            <TextView
+                android:id="@+id/count"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:text="3"
+                android:textColor="#F3EEE6"
+                android:textSize="50sp"
+                android:fontFamily="@font/barlow_condensed_semibold" />
+            <TextView
+                android:id="@+id/label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:text="photos developing"
+                android:textColor="#D9F3EEE6"
+                android:textSize="14sp"
+                android:fontFamily="@font/barlow_semicondensed_medium" />
+            <Chronometer
+                android:id="@+id/next"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:maxLines="1"
+                android:textColor="#9C978F"
+                android:textSize="12sp"
+                android:fontFamily="@font/barlow_semicondensed_medium" />
+            <TextView
+                android:id="@+id/idle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:maxLines="3"
+                android:text="Nothing pinned yet, start shooting now!"
+                android:textColor="#D9F3EEE6"
+                android:textSize="14sp"
+                android:visibility="gone"
+                android:fontFamily="@font/barlow_semicondensed_medium" />
+        </LinearLayout>
+        <LinearLayout
+            android:id="@+id/printBox"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:visibility="gone">
+            <ImageView
+                android:id="@+id/print"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_marginTop="6dp"
+                android:layout_weight="1"
+                android:contentDescription="@null"
+                android:scaleType="fitCenter" />
+            <TextView
+                android:id="@+id/printCaption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="start"
+                android:maxLines="1"
+                android:textColor="#9C978F"
+                android:textSize="12sp"
+                android:fontFamily="@font/barlow_semicondensed_medium" />
+        </LinearLayout>
     </LinearLayout>
     <LinearLayout
         android:id="@+id/tiles"

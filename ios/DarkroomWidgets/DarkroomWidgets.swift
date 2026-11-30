@@ -29,10 +29,22 @@ struct Shared {
     let image: UIImage?
   }
 
+  /// A photo for the "latest print": film tilted its own way, digital straight.
+  struct Print {
+    let digital: Bool
+    let at: Date
+    let tilt: Double
+    let image: UIImage
+  }
+
   var look = "classic"
   var ready: [Date] = []
   var board = 0
   var cameras: [Camera] = []
+  /// The newest finished picture, and the last print still in the developer
+  /// (shown once it's out).
+  var latest: Print?
+  var upcoming: Print?
 
   /// What the app last wrote (AppDelegate.writeWidgets): one item in the
   /// keychain group the app and its widgets share.
@@ -62,6 +74,16 @@ struct Shared {
       let image = pictures[id].flatMap { Data(base64Encoded: $0) }.flatMap { UIImage(data: $0) }
       return Camera(id: id, name: name, image: image)
     }
+    func print(_ key: String, _ name: String) -> Print? {
+      guard let p = json[key] as? [String: Any], let at = p["at"] as? Double,
+        let image = pictures[name].flatMap({ Data(base64Encoded: $0) }).flatMap({ UIImage(data: $0) })
+      else { return nil }
+      return Print(
+        digital: p["digital"] as? Bool ?? false, at: Date(timeIntervalSince1970: at / 1000),
+        tilt: p["tilt"] as? Double ?? 0, image: image)
+    }
+    s.latest = print("latest", "__latest")
+    s.upcoming = print("upcoming", "__upcoming")
     return s
   }
 
@@ -87,6 +109,24 @@ struct Entry: TimelineEntry {
   var developing: Int { shared.ready.filter { $0 > date }.count }
   var next: Date? { shared.ready.filter { $0 > date }.min() }
   var board: Int { shared.board + shared.ready.filter { $0 <= date }.count }
+  /// The latest print to show at this entry's time (the last one in the
+  /// developer once it's out, else the newest before it).
+  var print: Shared.Print? {
+    [shared.latest, shared.upcoming].compactMap { $0 }.filter { $0.at <= date }.max { $0.at < $1.at }
+  }
+
+  /// "Developed 2 hours ago" / "Took 3 days ago".
+  func caption(_ p: Shared.Print) -> String {
+    let minutes = Int(date.timeIntervalSince(p.at) / 60)
+    let ago: String
+    switch minutes {
+    case ..<1: ago = "just now"
+    case ..<60: ago = minutes == 1 ? "1 minute ago" : "\(minutes) minutes ago"
+    case ..<(24 * 60): let h = minutes / 60; ago = h == 1 ? "1 hour ago" : "\(h) hours ago"
+    default: let d = minutes / (24 * 60); ago = d == 1 ? "1 day ago" : "\(d) days ago"
+    }
+    return (p.digital ? "Took " : "Developed ") + ago
+  }
   /// The mark for the icon picked: the rabbit (no face unless the original)
   /// or the camera.
   var look: String { ["classic", "eyeless", "instant", "lens"].contains(shared.look) ? shared.look : "classic" }
@@ -112,9 +152,12 @@ struct Provider: TimelineProvider {
   func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
     let shared = Shared.load()
     let now = Date()
-    let steps = [now] + shared.ready.filter { $0 > now }.sorted().prefix(40)
-    let entries = steps.map { Entry(date: $0, shared: shared) }
-    completion(Timeline(entries: entries, policy: .never))
+    // at each ready time (the count), and every half hour for a day (the
+    // print's "2 hours ago")
+    var steps = Set([now] + shared.ready.filter { $0 > now }.prefix(40))
+    for i in 1...48 { steps.insert(now.addingTimeInterval(Double(i) * 1800)) }
+    let entries = steps.sorted().map { Entry(date: $0, shared: shared) }
+    completion(Timeline(entries: entries, policy: .atEnd))
   }
 }
 
@@ -179,17 +222,41 @@ private struct CountBlock: View {
             .padding(.top, 3)
         }
       } else {
-        Text("\(entry.board)")
-          .font(.number(big))
-          .foregroundStyle(Palette.ink)
-        Text(entry.board == 1 ? "print on the board" : "prints on the board")
+        Text("Nothing pinned yet, start shooting now!")
           .font(.body(14))
           .foregroundStyle(Palette.ink.opacity(0.85))
-        Text("Nothing developing")
-          .font(.body(12))
-          .foregroundStyle(Palette.muted)
-          .padding(.top, 3)
+          .fixedSize(horizontal: false, vertical: true)
       }
+    }
+  }
+}
+
+/// The latest print: a little photo with a white border, tilted its own way
+/// (film) or straight (digital), and when it came out.
+private struct PrintView: View {
+  let entry: Entry
+  let print: Shared.Print
+  var center = true
+
+  var body: some View {
+    VStack(alignment: center ? .center : .leading, spacing: 6) {
+      Image(uiImage: print.image)
+        .resizable()
+        .scaledToFill()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
+        .padding(4)
+        .background(Color(red: 0.957, green: 0.937, blue: 0.902))
+        .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+        .shadow(color: .black.opacity(0.5), radius: 3, y: 2)
+        .rotationEffect(.degrees(print.tilt))
+        .padding(.horizontal, center ? 10 : 2)
+        .padding(.top, 6)
+      Text(entry.caption(print))
+        .font(.body(12))
+        .foregroundStyle(Palette.muted)
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
     }
   }
 }
@@ -206,8 +273,12 @@ private struct SmallView: View {
           .scaledToFit()
           .frame(width: 28, height: 28)
       }
-      Spacer(minLength: 0)
-      CountBlock(entry: entry)
+      if entry.developing == 0, let print = entry.print {
+        PrintView(entry: entry, print: print)
+      } else {
+        Spacer(minLength: 0)
+        CountBlock(entry: entry)
+      }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .padding(16)
@@ -254,10 +325,14 @@ private struct MediumView: View {
           Image("Mark-\(entry.look)").resizable().scaledToFit().frame(width: 20, height: 20)
           Wordmark()
         }
-        Spacer(minLength: 0)
-        CountBlock(entry: entry, big: 50)
+        if entry.developing == 0, let print = entry.print {
+          PrintView(entry: entry, print: print, center: false)
+        } else {
+          Spacer(minLength: 0)
+          CountBlock(entry: entry, big: 50)
+        }
       }
-      .frame(width: 112, alignment: .leading)
+      .frame(width: 120, alignment: .leading)
       .frame(maxHeight: .infinity, alignment: .topLeading)
       if entry.shared.cameras.isEmpty {
         Link(destination: link("camera")) {

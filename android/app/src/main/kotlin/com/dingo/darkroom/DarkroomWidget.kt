@@ -7,7 +7,12 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -18,7 +23,8 @@ import org.json.JSONObject
 import java.io.File
 
 // Darkroom's home screen widget: what's in the developer (counting down by
-// itself), or what's on the board, and when wide enough the three cameras
+// itself), or the latest print (a tilted little photo; digital straight), and
+// when wide enough the three cameras
 // used most. The same design as the iPhone's (ios/DarkroomWidgets).
 //
 // The app sends what it shows (lib/core/device/widgets.dart, MainActivity
@@ -37,9 +43,14 @@ class DarkroomWidget : AppWidgetProvider() {
             val dir = File(context.filesDir, "widget").apply { mkdirs() }
             for ((id, bytes) in images) File(dir, "$id.png").writeBytes(bytes)
             try {
-                val ids = JSONObject(json).optJSONArray("cameras")?.let { a ->
+                val o = JSONObject(json)
+                val ids = (o.optJSONArray("cameras")?.let { a ->
                     (0 until a.length()).map { a.getJSONObject(it).optString("id") }.toSet()
-                } ?: emptySet()
+                } ?: emptySet()) +
+                    listOfNotNull(
+                        if (o.optJSONObject("latest") != null) "__latest" else null,
+                        if (o.optJSONObject("upcoming") != null) "__upcoming" else null,
+                    )
                 dir.listFiles()?.forEach { if (it.nameWithoutExtension !in ids) it.delete() }
             } catch (e: Exception) {
                 // (kept as they were)
@@ -55,11 +66,16 @@ class DarkroomWidget : AppWidgetProvider() {
             schedule(context)
         }
 
+        /// A photo for the "latest print": film tilted its own way, digital straight.
+        private class Print(val file: String, val digital: Boolean, val at: Long, val tilt: Float)
+
         private class Data(
             val look: String,
             val ready: List<Long>,
             val board: Int,
             val cameras: List<Pair<String, String>>,
+            val latest: Print? = null,
+            val upcoming: Print? = null,
         )
 
         private fun load(context: Context): Data {
@@ -71,7 +87,13 @@ class DarkroomWidget : AppWidgetProvider() {
                 val cams = o.optJSONArray("cameras")?.let { a ->
                     (0 until a.length()).map { a.getJSONObject(it) }.map { it.optString("id") to it.optString("name") }
                 } ?: emptyList()
-                Data(o.optString("look", "classic"), ready, o.optInt("board"), cams.take(3))
+                fun print(key: String, file: String) = o.optJSONObject(key)?.let {
+                    Print(file, it.optBoolean("digital"), it.optLong("at"), it.optDouble("tilt", 0.0).toFloat())
+                }
+                Data(
+                    o.optString("look", "classic"), ready, o.optInt("board"), cams.take(3),
+                    print("latest", "__latest"), print("upcoming", "__upcoming"),
+                )
             } catch (e: Exception) {
                 Data("classic", emptyList(), 0, emptyList())
             }
@@ -102,10 +124,23 @@ class DarkroomWidget : AppWidgetProvider() {
             val now = System.currentTimeMillis()
             val pending = data.ready.filter { it > now }
             val developing = pending.size
-            val board = data.board + data.ready.count { it <= now }
 
             views.setImageViewResource(R.id.mark, mark(data.look))
+            // Nothing developing: the latest print (the last one out of the
+            // developer, else the newest before it); none ever: a nudge.
+            val print = if (developing > 0) null
+            else listOfNotNull(data.latest, data.upcoming).filter { it.at <= now }.maxByOrNull { it.at }
+            val printBitmap = print?.let { printBitmap(context, File(File(context.filesDir, "widget"), "${it.file}.png"), it) }
+            views.setViewVisibility(R.id.printBox, if (printBitmap != null) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.countBox, if (printBitmap != null) View.GONE else View.VISIBLE)
+            views.setViewVisibility(R.id.spacer, if (printBitmap != null) View.GONE else View.VISIBLE)
+            if (printBitmap != null && print != null) {
+                views.setImageViewBitmap(R.id.print, printBitmap)
+                views.setTextViewText(R.id.printCaption, caption(print, now))
+            }
             if (developing > 0) {
+                views.setViewVisibility(R.id.count, View.VISIBLE)
+                views.setViewVisibility(R.id.label, View.VISIBLE)
                 views.setTextViewText(R.id.count, developing.toString())
                 views.setTextViewText(R.id.label, if (developing == 1) "photo developing" else "photos developing")
                 val next = pending.minOrNull()!!
@@ -114,8 +149,8 @@ class DarkroomWidget : AppWidgetProvider() {
                 views.setViewVisibility(R.id.next, View.VISIBLE)
                 views.setViewVisibility(R.id.idle, View.GONE)
             } else {
-                views.setTextViewText(R.id.count, board.toString())
-                views.setTextViewText(R.id.label, if (board == 1) "print on the board" else "prints on the board")
+                views.setViewVisibility(R.id.count, View.GONE)
+                views.setViewVisibility(R.id.label, View.GONE)
                 views.setChronometer(R.id.next, SystemClock.elapsedRealtime(), null, false)
                 views.setViewVisibility(R.id.next, View.GONE)
                 views.setViewVisibility(R.id.idle, View.VISIBLE)
@@ -151,9 +186,49 @@ class DarkroomWidget : AppWidgetProvider() {
             manager.updateAppWidget(id, views)
         }
 
-        /// Redraw when the next print is ready (the count goes down then).
+        /// "Developed 2 hours ago" / "Took 3 days ago".
+        private fun caption(p: Print, now: Long): String {
+            val minutes = ((now - p.at) / 60000).toInt()
+            val ago = when {
+                minutes < 1 -> "just now"
+                minutes < 60 -> if (minutes == 1) "1 minute ago" else "$minutes minutes ago"
+                minutes < 24 * 60 -> (minutes / 60).let { if (it == 1) "1 hour ago" else "$it hours ago" }
+                else -> (minutes / (24 * 60)).let { if (it == 1) "1 day ago" else "$it days ago" }
+            }
+            return (if (p.digital) "Took " else "Developed ") + ago
+        }
+
+        /// The photo as a little print: a white border, a soft shadow, and its
+        /// own slight tilt (widgets can't turn a picture themselves).
+        private fun printBitmap(context: Context, file: File, p: Print): Bitmap? {
+            val photo = (if (file.exists()) BitmapFactory.decodeFile(file.path) else null) ?: return null
+            val d = context.resources.displayMetrics.density
+            val maxW = 120 * d
+            val maxH = 92 * d
+            val border = 4 * d
+            val scale = minOf((maxW - 2 * border) / photo.width, (maxH - 2 * border) / photo.height)
+            val w = photo.width * scale + 2 * border
+            val h = photo.height * scale + 2 * border
+            val pad = 10 * d
+            val out = Bitmap.createBitmap((w + 2 * pad).toInt(), (h + 2 * pad).toInt(), Bitmap.Config.ARGB_8888)
+            val c = Canvas(out)
+            c.rotate(p.tilt, out.width / 2f, out.height / 2f)
+            val card = RectF(pad, pad, pad + w, pad + h)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            paint.color = Color.rgb(244, 239, 230)
+            paint.setShadowLayer(3 * d, 0f, 2 * d, Color.argb(128, 0, 0, 0))
+            c.drawRoundRect(card, 3 * d, 3 * d, paint)
+            paint.clearShadowLayer()
+            c.drawBitmap(photo, null, RectF(card.left + border, card.top + border, card.right - border, card.bottom - border), paint)
+            photo.recycle()
+            return out
+        }
+
+        /// Redraw when the next print is ready (the count goes down then), or
+        /// in half an hour (the latest print's "2 hours ago").
         private fun schedule(context: Context) {
-            val next = load(context).ready.filter { it > System.currentTimeMillis() }.minOrNull()
+            val now = System.currentTimeMillis()
+            val next = load(context).ready.filter { it > now }.minOrNull() ?: (now + 30 * 60 * 1000L)
             val alarms = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
             val intent = PendingIntent.getBroadcast(
                 context, 0,
@@ -162,7 +237,7 @@ class DarkroomWidget : AppWidgetProvider() {
             )
             alarms.cancel(intent)
             // (inexact: Android may batch it by a minute or so, which is fine)
-            if (next != null) alarms.set(AlarmManager.RTC, next + 1000, intent)
+            alarms.set(AlarmManager.RTC, next + 1000, intent)
         }
     }
 

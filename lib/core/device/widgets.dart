@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -9,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/cameras/domain/camera_catalog.dart';
 import '../brand/app_look.dart';
+import '../db/media_repository.dart';
 import '../../features/camera/application/camera_ui_state.dart' show appModeProvider, selectedCameraProvider;
 import '../providers.dart';
 
@@ -29,6 +31,39 @@ abstract final class WidgetBridge {
 
   static Timer? _debounce;
   static String? _sentImages;
+  static String? _sentPrints;
+
+  /// A print's slight tilt, its own for good: from its id, -5.7..5.7
+  /// degrees, never nearly straight (digital pictures sit straight).
+  @visibleForTesting
+  static double tiltOf(String id) {
+    var h = 0;
+    for (final c in id.codeUnits) {
+      h = (h * 31 + c) & 0x7fffffff;
+    }
+    final a = (h % 900) / 100 - 4.5;
+    return a.abs() < 1.2 ? (a < 0 ? a - 1.2 : a + 1.2) : a;
+  }
+
+  static String? _pictureOf(MediaItem m) {
+    for (final p in [m.thumbPath, if (m.kind == MediaKind.photo) m.outputPath]) {
+      if (p != null && File(p).existsSync()) return p;
+    }
+    return null;
+  }
+
+  /// A picture file as a ~360 px PNG for the widget's print.
+  static Future<Uint8List?> _fileThumbnail(String path) async {
+    try {
+      final codec = await ui.instantiateImageCodec(await File(path).readAsBytes(), targetWidth: 360);
+      final frame = await codec.getNextFrame();
+      final png = await frame.image.toByteData(format: ui.ImageByteFormat.png);
+      frame.image.dispose();
+      return png?.buffer.asUint8List();
+    } catch (_) {
+      return null;
+    }
+  }
 
   static void start(ProviderContainer container) {
     if (defaultTargetPlatform != TargetPlatform.iOS && defaultTargetPlatform != TargetPlatform.android) {
@@ -123,14 +158,47 @@ abstract final class WidgetBridge {
           if (png != null) images[id] = png;
         }
       }
+      // The latest print, shown while nothing is developing: the newest
+      // finished picture now, and the last one still in the developer (the
+      // widget shows that one itself once it's out, app closed or not).
+      final shownFilm = await film.latestReady(now);
+      final shownSd = await sd.latestReady(now);
+      final shown = [
+        shownFilm,
+        shownSd,
+      ].nonNulls.fold<MediaItem?>(null, (a, b) => a == null || b.readyAt.isAfter(a.readyAt) ? b : a);
+      final upcoming = pending
+          .where((m) => m.status == MediaStatus.ready && _pictureOf(m) != null)
+          .lastOrNull;
+      Map<String, Object?>? printOf(MediaItem? m, {required bool digital}) => m == null
+          ? null
+          : {
+              'id': m.id,
+              'digital': digital,
+              'at': (digital ? m.capturedAt : m.readyAt).millisecondsSinceEpoch,
+              'tilt': digital ? 0 : tiltOf(m.id),
+            };
+      final printKey = '${shown?.id}:${upcoming?.id}';
+      if (printKey != _sentPrints) {
+        for (final (name, m) in [('__latest', shown), ('__upcoming', upcoming)]) {
+          final path = m == null ? null : _pictureOf(m);
+          final png = path == null ? null : await _fileThumbnail(path);
+          if (png != null) images[name] = png;
+        }
+      }
       final json = jsonEncode({
         'look': Look.current.name,
         'ready': [for (final m in pending) m.readyAt.millisecondsSinceEpoch],
         'board': board,
         'cameras': cameras,
+        'latest': printOf(shown, digital: shown != null && identical(shown, shownSd)),
+        'upcoming': printOf(upcoming, digital: false),
       });
       final ok = await _channel.invokeMethod<bool>('update', {'json': json, 'images': images});
-      if (ok == true) _sentImages = key;
+      if (ok == true) {
+        _sentImages = key;
+        _sentPrints = printKey;
+      }
     } catch (_) {
       // (no widgets here, or the app is closing)
     }

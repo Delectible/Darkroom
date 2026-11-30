@@ -362,6 +362,19 @@ class MediaRepository {
     return (rows.first['n'] as int?) ?? 0;
   }
 
+  /// The newest finished picture (by when it came out of the developer:
+  /// for digital that's when it was taken), for the widgets' "latest print".
+  Future<MediaItem?> latestReady(DateTime now) async {
+    final rows = await _sql.query(
+      table,
+      where: 'status = ? AND ready_at <= ?',
+      whereArgs: [MediaStatus.ready.name, now.millisecondsSinceEpoch],
+      orderBy: 'ready_at DESC',
+      limit: 1,
+    );
+    return rows.isEmpty ? null : _fromRow(rows.first);
+  }
+
   /// How many shots each camera took (most first): the iPhone widgets'
   /// favourite cameras.
   Future<List<(String, int)>> cameraCounts() async {

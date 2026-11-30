@@ -19,6 +19,14 @@ void main() {
     expect(r('https://example.com/camera/portra400'), isNull);
   });
 
+  test("a print's tilt is its own, slight, never straight", () {
+    for (final id in ['a', 'IMG_0001', 'f3c9e2a1-77aa-4c0e-9b1e-5d2f0c1e8a10', 'x' * 40]) {
+      final t = WidgetBridge.tiltOf(id);
+      expect(t, WidgetBridge.tiltOf(id));
+      expect(t.abs(), inInclusiveRange(1.2, 5.7));
+    }
+  });
+
   test('the widgets are built with every icon', () {
     final swift = File('ios/DarkroomWidgets/DarkroomWidgets.swift').readAsStringSync();
     for (final look in ['classic', 'eyeless', 'instant', 'lens']) {

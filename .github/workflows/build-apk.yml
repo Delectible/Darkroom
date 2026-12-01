@@ -235,10 +235,12 @@ jobs:
         if: always() && steps.asc.outputs.ok == 'true'
         run: rm -rf "$RUNNER_TEMP/asc"
 
-  # External TestFlight testers get each main build too: once Apple has
-  # processed the upload, it joins every external group with its "What to
-  # Test" (AppInfo.latest) and goes to beta review if Apple wants one
-  # (tool/appstore/testflight_external.py). Waits up to an hour.
+  # TestFlight: once Apple has processed the upload, every main build goes to
+  # the internal testers (no review) with its "What to Test" (AppInfo.latest).
+  # External testers get it only for a new middle-number version (x.y.0: it
+  # goes to beta review); in-between builds go to them by hand, when the owner
+  # says so (testflight-external.yml). tool/appstore/testflight_external.py;
+  # waits up to an hour.
   testflight:
     needs: [ios]
     if: github.ref == 'refs/heads/main' && needs.ios.result == 'success'
@@ -255,7 +257,7 @@ jobs:
           else echo "::notice::No App Store Connect key secrets: external testers not updated."; fi
       - uses: actions/checkout@v4
         if: steps.asc.outputs.ok == 'true'
-      - name: Hand the build to the external testers
+      - name: Hand the build to the testers
         if: steps.asc.outputs.ok == 'true'
         env:
           KEY: ${{ secrets.APPSTORE_KEY }}
@@ -264,7 +266,11 @@ jobs:
         run: |
           pip install --quiet pyjwt cryptography
           printf '%s\n' "$KEY" > "$RUNNER_TEMP/key.p8"
-          KEY_FILE="$RUNNER_TEMP/key.p8" python3 tool/appstore/testflight_external.py ${{ github.run_number }}
+          # (x.y.0: external too; else internal only)
+          VERSION=$(sed -n 's/^version: *\([0-9.]*\)+.*/\1/p' pubspec.yaml)
+          if [ "${VERSION##*.}" = "0" ]; then ONLY=""; else ONLY="--internal-only"; fi
+          echo "version $VERSION ${ONLY:-(external testers too)}"
+          KEY_FILE="$RUNNER_TEMP/key.p8" python3 tool/appstore/testflight_external.py ${{ github.run_number }} $ONLY
           rm -f "$RUNNER_TEMP/key.p8"
 
   release:

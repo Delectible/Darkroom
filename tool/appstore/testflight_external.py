@@ -52,7 +52,7 @@ def call(method, path, body=None, ok=(200, 201, 204)):
         return e.code, (json.loads(raw) if raw else {})
 
 
-def main(build_number):
+def main(build_number, internal_only=False):
     root = os.path.join(os.path.dirname(__file__), '..', '..')
     notes = whats_new(open(os.path.join(root, 'lib', 'core', 'app_info.dart'), encoding='utf-8').read())
 
@@ -88,8 +88,18 @@ def main(build_number):
             'relationships': {'build': {'data': {'type': 'builds', 'id': bid}}}}})
     print('what to test:', s, notes, flush=True)
 
-    # Every external group.
     s, groups = call('GET', f'/betaGroups?filter[app]={app}&limit=50')
+    # Every internal group (no review: on the team's phones in minutes;
+    # a group with automatic distribution has it already).
+    for g in [g for g in groups.get('data', []) if g['attributes'].get('isInternalGroup')]:
+        s2, r = call('POST', f"/betaGroups/{g['id']}/relationships/builds",
+                     {'data': [{'type': 'builds', 'id': bid}]}, ok=(200, 201, 204, 409, 422))
+        print('internal group', g['attributes']['name'], s2, flush=True)
+    if internal_only:
+        print('internal only: external testers keep their build', flush=True)
+        return
+
+    # Every external group.
     external = [g for g in groups.get('data', []) if not g['attributes'].get('isInternalGroup')]
     if not external:
         sys.exit(f'no external beta groups found ({s}: {json.dumps(groups)[:400]})')
@@ -106,4 +116,4 @@ def main(build_number):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1])
+    main(sys.argv[1], internal_only='--internal-only' in sys.argv[2:])

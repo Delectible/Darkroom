@@ -46,7 +46,9 @@ matching section of **`docs/NOTES.md`** before changing an area
 
 ## Stores
 
-- `main` → Play internal testing + TestFlight.
+- `main` → Play internal testing + TestFlight internal testers (no review). External
+  TestFlight testers get only x.y.0 builds automatically; for an in-between build,
+  ask him after the push whether to send it (`testflight-external.yml`, build number).
 - Android production: `promote-production.yml` on "publish" or "release
   to Android", straight from internal (no closed-testing step); leave the
   build number empty. `promote-closed.yml` after every push, once the build is on internal.

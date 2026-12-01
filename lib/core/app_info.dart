@@ -9,7 +9,7 @@ class AppInfo {
   /// What changed in this build, in plain words: Google Play's "What's new"
   /// (tool/play/whats_new.py). Replace it every build.
   static const latest =
-      'New photo widget: one of your photos on the home screen, with a film date stamp. Fixes crashes on some Android phones.';
+      'Party Roll (preview): shared cameras for a party, everyone shooting into one roll. New photo widget for your home screen. Crash fixes.';
 
   /// Help > About: the main ideas of each version, a few words each.
   static const revisions = <(String, List<String>)>[

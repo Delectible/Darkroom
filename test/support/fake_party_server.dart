@@ -4,11 +4,11 @@ import 'dart:math' as math;
 
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../camera/application/camera_ui_state.dart' show PrefKeys;
-import '../../cameras/domain/camera_catalog.dart';
-import '../domain/party_event.dart';
-import '../domain/party_invite.dart';
-import 'party_api.dart';
+import 'package:darkroom/features/camera/application/camera_ui_state.dart' show PrefKeys;
+import 'package:darkroom/features/cameras/domain/camera_catalog.dart';
+import 'package:darkroom/features/party/application/party_api.dart';
+import 'package:darkroom/features/party/domain/party_event.dart';
+import 'package:darkroom/features/party/domain/party_invite.dart';
 
 /// How the test server's network behaves (Party Roll test lab).
 enum FakeNetwork {

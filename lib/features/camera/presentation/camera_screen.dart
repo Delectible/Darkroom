@@ -1329,7 +1329,6 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
     // A Party Roll invite (a link, a QR): its join screen, or straight back
     // in when this phone already joined it.
     if (route.startsWith('party:')) {
-      if (!ref.read(partyEnabledProvider)) return;
       final code = route.substring(6);
       final party = ref.read(partyProvider);
       final joined = party.events.where((e) => e.code == code).firstOrNull;

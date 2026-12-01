@@ -173,7 +173,7 @@ class _HomeState extends ConsumerState<_Home> {
   @override
   void initState() {
     super.initState();
-    if (_tour && ref.read(partyEnabledProvider)) _invite = ref.read(partyProvider).pendingCode;
+    if (_tour) _invite = ref.read(partyProvider).pendingCode;
     CameraSessionController.held.value = _tour;
   }
 
@@ -181,7 +181,7 @@ class _HomeState extends ConsumerState<_Home> {
   Widget build(BuildContext context) {
     // (an invite that arrives while the tour is up takes its place too)
     ref.listen(partyProvider.select((p) => p.pendingCode), (_, code) {
-      if (_tour && _invite == null && code != null && ref.read(partyEnabledProvider)) {
+      if (_tour && _invite == null && code != null) {
         setState(() => _invite = code);
       }
     });

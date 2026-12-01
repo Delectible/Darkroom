@@ -2,8 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers.dart';
 import '../domain/party_event.dart';
-import '../../camera/application/camera_ui_state.dart' show PrefKeys;
-import 'fake_party_server.dart';
 import 'http_party_api.dart';
 import 'party_vault.dart';
 
@@ -52,9 +50,7 @@ class PartyUploadRequest {
   final bool video;
 }
 
-/// What the app asks the Party Roll server. The server itself (Cloudflare)
-/// comes once the app side is settled; until then [FakePartyServer] stands
-/// in, on the phone, behind the Debug preview switch (with its test lab).
+/// What the app asks the Party Roll server (darkroom-site `api/`, on Cloudflare).
 abstract class PartyApi {
   /// The event behind an invite code, for the join screen.
   Future<PartyEvent> lookup(String code);
@@ -123,29 +119,7 @@ abstract class PartyApi {
   int? liveShots(String eventId) => null;
 }
 
-/// The test server on the phone, or the real one (Debug > Party Roll: real
-/// server).
-final partyApiProvider = Provider<PartyApi>((ref) {
-  final prefs = ref.watch(sharedPrefsProvider);
-  if (ref.watch(partyRealServerProvider)) return HttpPartyApi(PartyVault(prefs));
-  return FakePartyServer(prefs);
-});
-
-/// Debug: talk to the real Party Roll server instead of the test one.
-final partyRealServerProvider = NotifierProvider<PartyRealServerNotifier, bool>(PartyRealServerNotifier.new);
-
-class PartyRealServerNotifier extends Notifier<bool> {
-  @override
-  bool build() {
-    try {
-      return ref.read(sharedPrefsProvider).getBool(PrefKeys.partyServer) ?? false;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  Future<void> set(bool real) async {
-    state = real;
-    await ref.read(sharedPrefsProvider).setBool(PrefKeys.partyServer, real);
-  }
-}
+/// The Party Roll server (darkroomcamera.app; tests stand in their own).
+final partyApiProvider = Provider<PartyApi>(
+  (ref) => HttpPartyApi(PartyVault(ref.watch(sharedPrefsProvider))),
+);

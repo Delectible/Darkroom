@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/db/party_shots.dart';
 import '../../../core/providers.dart';
-import '../../camera/application/camera_ui_state.dart' show PrefKeys;
 import 'party_api.dart';
 import 'party_upload_files.dart';
 
@@ -73,8 +72,6 @@ abstract final class PartyUploader {
       do {
         _again = false;
         final shots = c.read(partyShotsProvider);
-        // (Debug's preview switch off: nothing to send to)
-        if (c.read(sharedPrefsProvider).getBool(PrefKeys.partyEnabled) != true) break;
         for (final u in await shots.waiting(DateTime.now())) {
           await _send(c.read(partyApiProvider), shots, u);
         }

@@ -20,11 +20,12 @@ https://claude.ai/artifact/6ma2DMHEF27SkeNqnxQztN. Change log items 143-147.
 
 ## App (lib/features/party)
 
-- Behind **Debug > Party Roll (preview)**. **Debug > Party Roll: real
-  server** switches from the on-phone test server (`FakePartyServer`, with
-  the **Test lab**: pretend guests, host actions, the clock, the network) to
-  `HttpPartyApi` (darkroomcamera.app/api, every request signed with the
-  phone's Ed25519 key, `PartyIdentity` / `PartyVault`).
+- Out of Debug since 2.5.4: on for everyone, talking to the real server
+  (`HttpPartyApi`, darkroomcamera.app/api, every request signed with the
+  phone's Ed25519 key, `PartyIdentity` / `PartyVault`); labelled "(preview)"
+  on the Start a Party Roll screen. The on-phone stand-in server
+  (`FakePartyServer`) now lives in `test/support/` for the tests only; the
+  Test lab and the Debug switches are gone.
 - Events of up to 3 cameras (film or digital), start and end times, reveal
   the morning after (9am, host's time) or instant. Shots go to `party_shots`
   (kept apart from the person's own), upload queue `PartyUploader`.
@@ -47,7 +48,7 @@ see `api/README.md` (22 checks in `api/test.mjs`, plus
 ## Next steps
 
 1. ~~Go live with the server~~: done 1 Dec 2026. Next: try it from a phone
-   (Debug > Party Roll: real server, make a test event).
+   (make a test event).
 2. **App links**: `/.well-known/apple-app-site-association` (needs the
    Apple Team ID) and `/.well-known/assetlinks.json` (needs the Play app
    signing SHA-256), then Associated Domains in the app and an https

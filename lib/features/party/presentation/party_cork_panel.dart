@@ -24,7 +24,6 @@ class PartyCorkPanel extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!ref.watch(partyEnabledProvider)) return const SizedBox.shrink();
     final s = ref.watch(partyProvider);
     final e = s.active ?? s.events.firstOrNull;
     if (e == null) return const SizedBox.shrink();

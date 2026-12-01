@@ -128,7 +128,6 @@ class PrefKeys {
   static const partyPending = 'party.pending';
   static const partyOwnCamera = 'party.ownCamera';
   static const partyLocal = 'party.local';
-  static const partyServer = 'party.server';
 
   /// Parties the viewfinder has already said "your photos now go to" for.
   static const partyAnnounced = 'party.announced';
@@ -148,7 +147,6 @@ class PrefKeys {
     partyPending,
     partyOwnCamera,
     partyLocal,
-    partyServer,
     partyAnnounced,
     liveUpdate,
     'party.vault.key', // (PartyVault.prefKeys)

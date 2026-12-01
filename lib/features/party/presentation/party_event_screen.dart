@@ -18,7 +18,6 @@ import '../domain/party_event.dart';
 import '../domain/party_invite.dart';
 import 'party_board_screen.dart';
 import 'party_colors.dart';
-import 'party_lab_screen.dart';
 import 'party_qr.dart';
 import 'party_reports.dart';
 import 'party_style.dart';
@@ -147,20 +146,6 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
                     _ when e.endedAt(now) => _over(e, now),
                     _ => _open(e, s.shooting, now),
                   },
-                  if (ref.watch(partyEnabledProvider)) ...[
-                    const SizedBox(height: 28),
-                    Center(
-                      child: TextButton.icon(
-                        style: TextButton.styleFrom(foregroundColor: PartyStyle.muted),
-                        icon: const Icon(Icons.science_outlined, size: 17),
-                        label: const Text('Test lab'),
-                        onPressed: () async {
-                          await Navigator.of(context).push(PartyLabScreen.route());
-                          await _refresh();
-                        },
-                      ),
-                    ),
-                  ],
                 ],
               ),
             ),

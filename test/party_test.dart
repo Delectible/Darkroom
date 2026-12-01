@@ -5,7 +5,9 @@ import 'package:darkroom/core/providers.dart';
 import 'package:darkroom/features/camera/application/camera_ui_state.dart';
 import 'package:darkroom/features/cameras/domain/camera_catalog.dart';
 import 'package:darkroom/features/cameras/domain/camera_spec.dart';
-import 'package:darkroom/features/party/application/fake_party_server.dart';
+
+import 'support/fake_party_server.dart';
+
 import 'package:darkroom/features/party/application/party_api.dart';
 import 'package:darkroom/features/party/application/party_identity.dart';
 import 'package:darkroom/features/party/application/party_reminders.dart';
@@ -100,7 +102,12 @@ void main() {
     final prefs = await SharedPreferencesWithCache.create(
       cacheOptions: const SharedPreferencesWithCacheOptions(allowList: PrefKeys.all),
     );
-    final c = ProviderContainer(overrides: [sharedPrefsProvider.overrideWithValue(prefs)]);
+    final c = ProviderContainer(
+      overrides: [
+        sharedPrefsProvider.overrideWithValue(prefs),
+        partyApiProvider.overrideWithValue(FakePartyServer(prefs)),
+      ],
+    );
     addTearDown(c.dispose);
     final server = c.read(partyApiProvider) as FakePartyServer;
     final code = await server.inviteFromSomeoneElse(startsIn: const Duration(hours: 1));
@@ -118,8 +125,12 @@ void main() {
       final prefs = await SharedPreferencesWithCache.create(
         cacheOptions: const SharedPreferencesWithCacheOptions(allowList: PrefKeys.all),
       );
-      c = ProviderContainer(overrides: [sharedPrefsProvider.overrideWithValue(prefs)]);
-      await c.read(partyEnabledProvider.notifier).set(true);
+      c = ProviderContainer(
+        overrides: [
+          sharedPrefsProvider.overrideWithValue(prefs),
+          partyApiProvider.overrideWithValue(FakePartyServer(prefs)),
+        ],
+      );
     });
     tearDown(() => c.dispose());
 
@@ -199,7 +210,12 @@ void main() {
       expect(c.read(partyProvider).pendingCode, isNull);
 
       final prefs = c.read(sharedPrefsProvider);
-      final again = ProviderContainer(overrides: [sharedPrefsProvider.overrideWithValue(prefs)]);
+      final again = ProviderContainer(
+        overrides: [
+          sharedPrefsProvider.overrideWithValue(prefs),
+          partyApiProvider.overrideWithValue(FakePartyServer(prefs)),
+        ],
+      );
       addTearDown(again.dispose);
       expect(again.read(partyShootingProvider)?.id, e.id);
     });

@@ -27,7 +27,6 @@ class PartyViewfinderMark extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!ref.watch(partyEnabledProvider)) return const SizedBox.shrink();
     final shooting = ref.watch(partyShootingProvider);
     final rejoin = ref.watch(partyRejoinProvider);
     final upcoming = ref.watch(partyUpcomingProvider);

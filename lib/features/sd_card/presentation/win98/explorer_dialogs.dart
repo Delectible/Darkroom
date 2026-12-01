@@ -1199,7 +1199,7 @@ enum StartAction { camera, pictures, photoRoom, party, options, help, run, profi
 /// the CRT's bulge and glass take it like everything else on the screen),
 /// just above the taskbar. [onPick] gets the item.
 class StartMenuPanel extends StatelessWidget {
-  const StartMenuPanel({super.key, required this.onPick, this.party = false});
+  const StartMenuPanel({super.key, required this.onPick, this.party = true});
 
   final ValueChanged<StartAction> onPick;
 

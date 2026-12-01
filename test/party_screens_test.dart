@@ -6,13 +6,14 @@ import 'package:darkroom/core/providers.dart';
 import 'package:darkroom/core/settings/settings_repository.dart';
 import 'package:darkroom/core/theme/retro_theme.dart';
 import 'package:darkroom/features/camera/application/camera_ui_state.dart';
-import 'package:darkroom/features/party/application/fake_party_server.dart';
+
+import 'support/fake_party_server.dart';
+
 import 'package:darkroom/features/party/application/party_api.dart';
 import 'package:darkroom/features/party/application/party_state.dart';
 import 'package:darkroom/features/party/domain/party_event.dart';
 import 'package:darkroom/features/party/presentation/party_board_screen.dart';
 import 'package:darkroom/features/party/presentation/party_cork_panel.dart';
-import 'package:darkroom/features/party/presentation/party_lab_screen.dart';
 import 'package:darkroom/features/party/presentation/party_event_screen.dart';
 import 'package:darkroom/features/party/presentation/party_home_screen.dart';
 import 'package:darkroom/features/party/presentation/party_join_screen.dart';
@@ -58,11 +59,11 @@ void main() {
         sharedPrefsProvider.overrideWithValue(prefs),
         initialGlobalSettingsProvider.overrideWithValue(const GlobalSettings()),
         physicalOrientationProvider.overrideWith(_Held.new),
+        partyApiProvider.overrideWithValue(FakePartyServer(prefs)),
       ],
     );
     addTearDown(c.dispose);
     await tester.runAsync(() async {
-      await c.read(partyEnabledProvider.notifier).set(true);
       await c.read(userNameProvider.notifier).set('Maya');
     });
     final e = (await tester.runAsync(
@@ -192,9 +193,6 @@ void main() {
     expect(find.text('Info'), findsOneWidget);
     expect(find.textContaining(' of 18'), findsOneWidget);
     await save(tester, 'viewer');
-    await show(tester, c, const PartyLabScreen());
-    expect(find.text('Party Roll test lab'), findsOneWidget);
-    await save(tester, 'lab');
   });
 
   testWidgets('Darkroom 98: the Party Roll window', (tester) async {

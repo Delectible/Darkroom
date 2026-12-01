@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import '../../party/application/party_state.dart';
 import '../../party/presentation/party_colors.dart';
 import '../../party/presentation/party_cork_panel.dart';
 import '../../party/presentation/party_home_screen.dart';
@@ -1384,7 +1383,6 @@ class _Doors extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final party = ref.watch(partyEnabledProvider);
     ButtonStyle style(Color bg, Color fg) => FilledButton.styleFrom(
       backgroundColor: bg,
       foregroundColor: fg,
@@ -1416,17 +1414,15 @@ class _Doors extends ConsumerWidget {
       child: Row(
         children: [
           Expanded(child: studio),
-          if (party) ...[
-            const SizedBox(width: 10),
-            Expanded(
-              child: FilledButton.icon(
-                onPressed: () => Navigator.of(context).push(PartyHomeScreen.route()),
-                style: style(PartyColors.safelight, PartyColors.ink),
-                icon: const Icon(Icons.celebration_outlined, size: 19),
-                label: const Text('Party Roll'),
-              ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: FilledButton.icon(
+              onPressed: () => Navigator.of(context).push(PartyHomeScreen.route()),
+              style: style(PartyColors.safelight, PartyColors.ink),
+              icon: const Icon(Icons.celebration_outlined, size: 19),
+              label: const Text('Party Roll'),
             ),
-          ],
+          ),
         ],
       ),
     );

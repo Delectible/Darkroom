@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../party/application/party_state.dart';
 import '../../../../core/audio/sfx.dart';
 import '../../../../core/diagnostics/screenshot_hide.dart';
 
@@ -785,7 +784,7 @@ class _ExplorerScreenState extends ConsumerState<ExplorerScreen> with SingleTick
                 tween: Tween(begin: 12, end: 0),
                 duration: const Duration(milliseconds: 120),
                 builder: (context, dy, child) => Transform.translate(offset: Offset(0, dy), child: child),
-                child: StartMenuPanel(onPick: _closeStart, party: ref.watch(partyEnabledProvider)),
+                child: StartMenuPanel(onPick: _closeStart),
               ),
             ),
           ];
@@ -821,9 +820,7 @@ class _ExplorerScreenState extends ConsumerState<ExplorerScreen> with SingleTick
                                 onGames: () => showGamesFolder(context),
                                 onPhotoRoom: _photoRoom,
                                 onSettings: () => showExplorerOptions(context),
-                                onParty: ref.watch(partyEnabledProvider)
-                                    ? () => showPartyWindow(context)
-                                    : null,
+                                onParty: () => showPartyWindow(context),
                               ),
                             ),
                             Padding(

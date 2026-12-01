@@ -371,20 +371,6 @@ final partyUpcomingProvider = Provider<PartyEvent?>((ref) {
   return s.shooting && e != null && !e.removed && e.upcomingAt(PartyNotifier.now()) ? e : null;
 });
 
-/// Party Roll is switched on (Debug > Party Roll preview, until the server
-/// is live).
-final partyEnabledProvider = NotifierProvider<PartyEnabledNotifier, bool>(PartyEnabledNotifier.new);
-
-class PartyEnabledNotifier extends Notifier<bool> {
-  @override
-  bool build() => prefsOf(ref)?.getBool(PrefKeys.partyEnabled) ?? false;
-
-  Future<void> set(bool on) async {
-    state = on;
-    await prefsOf(ref)?.setBool(PrefKeys.partyEnabled, on);
-  }
-}
-
 /// Joins [code] as [name]: the server says yes, and the event is in hand.
 Future<PartyEvent> joinParty(WidgetRef ref, String code, {required String name}) async {
   final e = await ref.read(partyApiProvider).join(code, name: name);

@@ -531,6 +531,15 @@ final class DefaultCamera: NSObject, Camera {
   }
 
   func stop() {
+    // DARKROOM PATCH: the Camera Control lets go of this session first,
+    // waiting for a rebuild of its sliders under way: stopRunning inside
+    // that rebuild's beginConfiguration/commitConfiguration throws, and
+    // aborted the app (TestFlight crash, 2.4.17).
+    #if os(iOS)
+      if let session = videoCaptureSession as? AVCaptureSession {
+        DarkroomControls.shared.detach(session)
+      }
+    #endif
     videoCaptureSession.stopRunning()
     audioCaptureSession.stopRunning()
   }
@@ -1641,12 +1650,6 @@ final class DefaultCamera: NSObject, Camera {
   }
 
   func close() {
-    // DARKROOM PATCH: the Camera Control lets go of this session first.
-    #if os(iOS)
-      if let session = videoCaptureSession as? AVCaptureSession {
-        DarkroomControls.shared.detach(session)
-      }
-    #endif
     stop()
     for input in videoCaptureSession.inputs {
       videoCaptureSession.removeInput(input)

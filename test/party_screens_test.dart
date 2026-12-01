@@ -22,6 +22,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:darkroom/features/sd_card/presentation/win98/party_window.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
@@ -185,6 +186,37 @@ void main() {
     await show(tester, c, const PartyLabScreen());
     expect(find.text('Party Roll test lab'), findsOneWidget);
     await save(tester, 'lab');
+  });
+
+  testWidgets('Darkroom 98: the Party Roll window', (tester) async {
+    final (c, _) = await setUpEvent(tester);
+    final server = c.read(partyApiProvider) as FakePartyServer;
+    await tester.runAsync(() async {
+      final code = await server.inviteFromSomeoneElse();
+      final e = await server.join(code, name: 'Sam');
+      await c.read(partyProvider.notifier).joined(e);
+      await server.revealNow(code);
+      c.read(partyProvider.notifier).update(await server.refresh(e));
+    });
+    await show(
+      tester,
+      c,
+      Builder(
+        builder: (context) => ColoredBox(
+          color: const Color(0xFF008080),
+          child: Center(
+            child: TextButton(onPressed: () => showPartyWindow(context), child: const Text('open')),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    for (var i = 0; i < 8; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('Photos…'), findsOneWidget);
+    await save(tester, 'win98');
   });
 
   testWidgets('event info: ended (countdown) and developed', (tester) async {

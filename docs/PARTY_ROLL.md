@@ -14,8 +14,9 @@ https://claude.ai/artifact/6ma2DMHEF27SkeNqnxQztN. Change log items 143-147.
   them with the next "push" (bump to 2.4.20).
 - **darkroom-site**: `main` is live (invite + gallery pages at `/p/<code>`,
   sent on to `/party/?c=<code>` by `404.html`; `_redirects` rewrites broke
-  the deploy, so none). The **server** is on branch `party-api` (`api/`),
-  not on main: it needs the D1 database and R2 bucket first.
+  the deploy, so none). The **server** (`api/`) is on `main` and live
+  since 1 Dec 2026: Worker `darkroom-site`, D1 `party`, R2 `party-photos`,
+  daily cleanup cron. Not yet tried end to end from a phone.
 
 ## App (lib/features/party)
 
@@ -39,12 +40,8 @@ see `api/README.md` (22 checks in `api/test.mjs`, plus
 
 ## Next steps
 
-1. **Go live with the server** (owner's PC, `darkroom-site`, branch
-   `party-api`): `npx wrangler login`, `npx wrangler d1 create party`,
-   `npx wrangler r2 bucket create party-photos`,
-   `npx wrangler d1 execute party --remote --file api/schema.sql`; then put
-   the bindings, `main`, `run_worker_first` and the cron into
-   `wrangler.jsonc` (see `api/README.md`), merge to main.
+1. ~~Go live with the server~~: done 1 Dec 2026. Next: try it from a phone
+   (Debug > Party Roll: real server, make a test event).
 2. **App links**: `/.well-known/apple-app-site-association` (needs the
    Apple Team ID) and `/.well-known/assetlinks.json` (needs the Play app
    signing SHA-256), then Associated Domains in the app and an https

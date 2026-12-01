@@ -75,6 +75,18 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="darkroom" />
             </intent-filter>
+            <!-- Party Roll invite links (https://darkroomcamera.app/p/<code>)
+                 open the app when it's installed (verified App Links; the
+                 site serves /.well-known/assetlinks.json). -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="darkroomcamera.app" />
+                <data android:pathPrefix="/p/" />
+                <data android:pathPrefix="/party" />
+            </intent-filter>
             <meta-data android:name="flutter_deeplinking_enabled" android:value="true" />
         </activity>
 
@@ -125,6 +137,18 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="darkroom" />
             </intent-filter>
+            <!-- Party Roll invite links (https://darkroomcamera.app/p/<code>)
+                 open the app when it's installed (verified App Links; the
+                 site serves /.well-known/assetlinks.json). -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="darkroomcamera.app" />
+                <data android:pathPrefix="/p/" />
+                <data android:pathPrefix="/party" />
+            </intent-filter>
             <meta-data android:name="flutter_deeplinking_enabled" android:value="true" />
         </activity>
         <activity
@@ -170,6 +194,18 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="darkroom" />
             </intent-filter>
+            <!-- Party Roll invite links (https://darkroomcamera.app/p/<code>)
+                 open the app when it's installed (verified App Links; the
+                 site serves /.well-known/assetlinks.json). -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="darkroomcamera.app" />
+                <data android:pathPrefix="/p/" />
+                <data android:pathPrefix="/party" />
+            </intent-filter>
             <meta-data android:name="flutter_deeplinking_enabled" android:value="true" />
         </activity>
         <activity
@@ -214,6 +250,18 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="darkroom" />
+            </intent-filter>
+            <!-- Party Roll invite links (https://darkroomcamera.app/p/<code>)
+                 open the app when it's installed (verified App Links; the
+                 site serves /.well-known/assetlinks.json). -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="darkroomcamera.app" />
+                <data android:pathPrefix="/p/" />
+                <data android:pathPrefix="/party" />
             </intent-filter>
             <meta-data android:name="flutter_deeplinking_enabled" android:value="true" />
         </activity>

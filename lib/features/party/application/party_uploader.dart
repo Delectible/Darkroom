@@ -9,6 +9,7 @@ import '../../../core/db/party_shots.dart';
 import '../../../core/providers.dart';
 import '../../camera/application/camera_ui_state.dart' show PrefKeys;
 import 'party_api.dart';
+import 'party_upload_files.dart';
 
 /// Sends Party Roll shots to the server, and keeps at it until each one is
 /// confirmed. Nothing a guest shoots is lost:
@@ -95,21 +96,30 @@ abstract final class PartyUploader {
       return;
     }
     try {
-      final sum = u.sha256 ?? (await sha256.bind(File(path).openRead()).first).toString();
-      if (u.sha256 == null) await shots.rememberChecksum(u.item.id, sum);
+      // (photos go at 4K as JPEGs, their board copies small: party_upload_files.dart)
+      final video = u.item.kind.name == 'video';
+      final (send, thumb) = video
+          ? (path, u.item.thumbPath)
+          : await PartyUploadFiles.prepare(u.item.id, path, u.item.thumbPath);
+      // (the checksum is of what's sent; one remembered from an older build's
+      // full-size file doesn't match it)
+      final fresh = (await sha256.bind(File(send).openRead()).first).toString();
+      final sum = u.sha256 == fresh ? u.sha256! : fresh;
+      if (u.sha256 != sum) await shots.rememberChecksum(u.item.id, sum);
       await api.upload(
         PartyUploadRequest(
           eventId: u.partyId,
           shotId: u.item.id,
-          path: path,
+          path: send,
           sha256: sum,
           cameraId: u.item.cameraId,
           capturedAt: u.item.capturedAt,
-          video: u.item.kind.name == 'video',
-          thumbPath: u.item.thumbPath,
+          video: video,
+          thumbPath: thumb,
         ),
       );
       await shots.markSent(u.item.id, DateTime.now());
+      await PartyUploadFiles.done(u.item.id);
     } catch (e) {
       debugPrint('PartyUploader ${u.item.id}: $e');
       await shots.retryAt(u.item.id, DateTime.now().add(backoff(u.attempts)));

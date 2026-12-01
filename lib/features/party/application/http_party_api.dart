@@ -14,13 +14,25 @@ import 'party_vault.dart';
 ///   X-DR-Member  the public key (base64url)
 ///   X-DR-Time    ms since epoch
 ///   X-DR-Sig     Ed25519 of METHOD \n PATH \n TIME \n sha256(body) hex
+///
+/// Some networks block the new darkroomcamera.app name (seen on a managed
+/// Wi-Fi: the browser gets through, apps don't). The same Worker also
+/// answers at its workers.dev address, so when one can't be reached the
+/// other is tried, and whichever worked is used first from then on.
 class HttpPartyApi implements PartyApi {
-  HttpPartyApi(this._vault, {this.base = 'https://darkroomcamera.app'});
+  HttpPartyApi(this._vault, {String base = main, List<String> fallbacks = const [backup]})
+    : _bases = [base, ...fallbacks];
+
+  static const main = 'https://darkroomcamera.app';
+  static const backup = 'https://darkroom-site.darkroomphotoapp.workers.dev';
 
   final PartyVault _vault;
-  final String base;
+  final List<String> _bases;
+
+  /// The address in use (the one that last worked).
+  String get base => _bases.first;
   PartyIdentity? _id;
-  final _client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
+  final _client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
 
   Future<PartyIdentity> get _identity async => _id ??= await PartyIdentity.load(_vault);
 
@@ -41,12 +53,7 @@ class HttpPartyApi implements PartyApi {
   }) async {
     final body = bytes ?? (json == null ? const <int>[] : utf8.encode(jsonEncode(json)));
     try {
-      final req = await _client.openUrl(method, Uri.parse('$base$path'));
-      (await _sign(method, path, body)).forEach(req.headers.set);
-      extra?.forEach(req.headers.set);
-      if (json != null) req.headers.contentType = ContentType.json;
-      if (body.isNotEmpty) req.add(body);
-      final res = await req.close().timeout(const Duration(seconds: 60));
+      final res = await _send(method, path, body, json != null, extra);
       final text = await res.transform(utf8.decoder).join();
       Object? data;
       try {
@@ -73,6 +80,42 @@ class HttpPartyApi implements PartyApi {
       if (e is PartyApiException) rethrow;
       throw const PartyApiException("Couldn't reach the Party Roll. Try again.");
     }
+  }
+
+  /// Sends to each address in turn until one connects. Only a failure to
+  /// connect (or a connection cut before any answer) moves on: once a
+  /// server has answered, its answer stands.
+  Future<HttpClientResponse> _send(
+    String method,
+    String path,
+    List<int> body,
+    bool isJson,
+    Map<String, String>? extra,
+  ) async {
+    Object? last;
+    for (final b in List.of(_bases)) {
+      try {
+        final req = await _client.openUrl(method, Uri.parse('$b$path'));
+        (await _sign(method, path, body)).forEach(req.headers.set);
+        extra?.forEach(req.headers.set);
+        if (isJson) req.headers.contentType = ContentType.json;
+        if (body.isNotEmpty) req.add(body);
+        final res = await req.close().timeout(const Duration(seconds: 60));
+        if (b != _bases.first) {
+          _bases
+            ..remove(b)
+            ..insert(0, b);
+        }
+        return res;
+      } on SocketException catch (e) {
+        last = e;
+      } on HandshakeException catch (e) {
+        last = e;
+      }
+      // (not a timeout after sending: the server may have acted on it, and
+      // sending it again elsewhere could make a second party)
+    }
+    throw last ?? const SocketException('no address');
   }
 
   PartyEvent _event(Object? j) => PartyEvent.fromJson((j! as Map).cast<String, Object?>());

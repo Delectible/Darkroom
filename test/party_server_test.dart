@@ -18,8 +18,8 @@ void main() {
   test('host, join, upload, reveal rules, roles', () async {
     // (the test setup fakes all networking: a real connection here)
     HttpOverrides.global = null;
-    final host = HttpPartyApi(PartyVault(null), base: base!);
-    final guest = HttpPartyApi(PartyVault(null), base: base);
+    final host = HttpPartyApi(PartyVault(null), base: base!, fallbacks: const []);
+    final guest = HttpPartyApi(PartyVault(null), base: base, fallbacks: const []);
     final now = DateTime.now();
     final e = await host.create(
       name: 'Dart test',

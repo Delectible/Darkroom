@@ -325,9 +325,9 @@ class _Filters extends StatelessWidget {
             onStock(null);
             onPerson(null);
           }),
-          if (rolls.length > 1)
+          if (stock != null || counts.length > 1)
             chip(stock == null ? 'Film' : CameraCatalog.byId(stock!).name, stock != null, films, menu: true),
-          if (people.length > 1)
+          if (person != null || people.length > 1)
             chip(person ?? 'Taken by', person != null, () async {
               final picked = await showPersonPicker(context, people, current: person);
               if (picked != null) onPerson(picked.isEmpty ? null : picked);

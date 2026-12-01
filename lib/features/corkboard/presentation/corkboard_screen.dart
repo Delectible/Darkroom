@@ -1062,7 +1062,10 @@ class _BoardFilters extends StatelessWidget {
   /// Only once there's something to sort: a dozen prints, more than one
   /// film, month or source among them.
   static bool worthShowing(List<MediaItem> items, Set<String> stars) {
-    if (items.any((m) => stars.contains(m.id) || m.origin != null)) return true;
+    if (items.any((m) => stars.contains(m.id))) return true;
+    // (an Event choice: two events, or one and your own prints)
+    final events = items.map((m) => m.origin).toSet();
+    if (events.length > 1) return true;
     if (items.length < 12) return false;
     return items.map((m) => m.cameraId).toSet().length > 1 || items.map(_monthKey).toSet().length > 1;
   }
@@ -1203,7 +1206,7 @@ class _BoardFilters extends StatelessWidget {
             onStarred(false);
           }),
           if (hasStars) chip('Favourites', starred, () => onStarred(!starred), icon: Icons.star),
-          if (stocks.length > 1)
+          if (stock != null || stocks.length > 1)
             chip(
               stock == null ? 'Film' : CameraCatalog.byId(stock!).name,
               stock != null,
@@ -1218,7 +1221,7 @@ class _BoardFilters extends StatelessWidget {
                 onStock,
               ),
             ),
-          if (months.length > 1)
+          if (month != null || months.length > 1)
             chip(
               month == null ? 'Month' : monthLabel(month!),
               month != null,
@@ -1230,7 +1233,10 @@ class _BoardFilters extends StatelessWidget {
                 onMonth,
               ),
             ),
-          if (origins.isNotEmpty)
+          // (only when there's a choice: two events, or one and your own)
+          if (origin != null ||
+              origins.length > 1 ||
+              origins.isNotEmpty && items.any((m) => m.origin == null))
             chip(
               origin == null ? 'Event' : (origin!.isEmpty ? 'Not from an event' : origin!),
               origin != null,

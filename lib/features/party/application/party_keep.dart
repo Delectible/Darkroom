@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
@@ -8,6 +7,7 @@ import 'package:path/path.dart' as p;
 
 import '../../../core/providers.dart';
 import '../domain/party_event.dart';
+import 'party_http.dart';
 
 /// "Save to my Corkboard": Party Roll photos pinned to the person's own
 /// board, as prints of their own (they remember the event: "Taken by").
@@ -68,21 +68,7 @@ abstract final class PartyKeep {
       return f.existsSync() ? f.readAsBytes() : null;
     }
     if (photo.asset != null) return (await rootBundle.load(photo.asset!)).buffer.asUint8List();
-    if (photo.url != null) {
-      final client = HttpClient();
-      try {
-        final req = await client.getUrl(Uri.parse(photo.url!));
-        photo.headers?.forEach(req.headers.set);
-        final res = await req.close();
-        final b = BytesBuilder();
-        await for (final chunk in res) {
-          b.add(chunk);
-        }
-        return b.takeBytes();
-      } finally {
-        client.close();
-      }
-    }
+    if (photo.url != null) return PartyHttp.bytes(photo.url!, photo.headers);
     return null;
   }
 }

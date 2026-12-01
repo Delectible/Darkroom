@@ -12,6 +12,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../cameras/domain/camera_catalog.dart';
 import '../application/party_api.dart';
 import '../application/party_data.dart';
+import '../application/party_http.dart';
 import '../application/party_keep.dart';
 import '../application/party_state.dart';
 import '../domain/party_event.dart';
@@ -541,7 +542,7 @@ class PartyPicture extends StatelessWidget {
         ? FileImage(File(photo.path!))
         : photo.asset != null
         ? AssetImage(photo.asset!)
-        : NetworkImage((thumb ? photo.thumbUrl : null) ?? photo.url ?? '', headers: photo.headers)
+        : PartyNetworkImage((thumb ? photo.thumbUrl : null) ?? photo.url ?? '', headers: photo.headers)
               as ImageProvider;
     return thumb ? ResizeImage(base, width: 360, policy: ResizeImagePolicy.fit) : base;
   }
@@ -589,16 +590,8 @@ Future<String?> _fileOf(PartyPhoto p) async {
     return f.path;
   }
   if (p.url != null) {
-    final client = HttpClient();
-    try {
-      final req = await client.getUrl(Uri.parse(p.url!));
-      p.headers?.forEach(req.headers.set);
-      final res = await req.close();
-      await res.pipe(f.openWrite());
-      return f.path;
-    } finally {
-      client.close();
-    }
+    await f.writeAsBytes(await PartyHttp.bytes(p.url!, p.headers));
+    return f.path;
   }
   return null;
 }

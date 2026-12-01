@@ -66,6 +66,9 @@ dependencies:
   material_ui: ^1.11.0
   cryptography: ^2.9.0
   qr: ^4.0.1
+  http: ^1.6.0
+  cronet_http: ^1.10.2
+  cupertino_http: ^3.2.0
 
 # Held: shared_preferences_android 2.5.0 hung the app at launch in release
 # builds (its JNI calls stripped by R8). Move up only after a phone test.

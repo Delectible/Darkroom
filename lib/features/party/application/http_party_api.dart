@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart' as c;
+import 'package:http/http.dart' as http;
 
 import '../domain/party_event.dart';
 import 'party_api.dart';
+import 'party_http.dart';
 import 'party_identity.dart';
 import 'party_vault.dart';
 
@@ -32,7 +35,7 @@ class HttpPartyApi implements PartyApi {
   /// The address in use (the one that last worked).
   String get base => _bases.first;
   PartyIdentity? _id;
-  final _client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+  http.Client get _client => PartyHttp.client;
 
   Future<PartyIdentity> get _identity async => _id ??= await PartyIdentity.load(_vault);
 
@@ -54,7 +57,7 @@ class HttpPartyApi implements PartyApi {
     final body = bytes ?? (json == null ? const <int>[] : utf8.encode(jsonEncode(json)));
     try {
       final res = await _send(method, path, body, json != null, extra);
-      final text = await res.transform(utf8.decoder).join();
+      final text = utf8.decode(res.bodyBytes, allowMalformed: true);
       Object? data;
       try {
         data = text.isEmpty ? null : jsonDecode(text);
@@ -74,6 +77,10 @@ class HttpPartyApi implements PartyApi {
       rethrow;
     } on SocketException {
       throw const PartyApiException('No signal. Check your connection and try again.');
+    } on http.ClientException {
+      throw const PartyApiException('No signal. Check your connection and try again.');
+    } on TimeoutException {
+      throw const PartyApiException('No signal. Check your connection and try again.');
     } on HttpException {
       throw const PartyApiException("Couldn't reach the Party Roll. Try again.");
     } catch (e) {
@@ -82,25 +89,29 @@ class HttpPartyApi implements PartyApi {
     }
   }
 
-  /// Sends to each address in turn until one connects. Only a failure to
-  /// connect (or a connection cut before any answer) moves on: once a
-  /// server has answered, its answer stands.
-  Future<HttpClientResponse> _send(
+  /// Sends to each address in turn until one answers. Once a server has
+  /// answered, its answer stands. A request with no body that hears nothing
+  /// for 15 s moves on too (a held-up connection); one with a body waits
+  /// longer and doesn't: the server may have acted on it, and sending it
+  /// again elsewhere could make a second party.
+  Future<http.Response> _send(
     String method,
     String path,
     List<int> body,
     bool isJson,
     Map<String, String>? extra,
   ) async {
+    if (body.isNotEmpty) await _probe();
     Object? last;
     for (final b in List.of(_bases)) {
       try {
-        final req = await _client.openUrl(method, Uri.parse('$b$path'));
-        (await _sign(method, path, body)).forEach(req.headers.set);
-        extra?.forEach(req.headers.set);
-        if (isJson) req.headers.contentType = ContentType.json;
-        if (body.isNotEmpty) req.add(body);
-        final res = await req.close().timeout(const Duration(seconds: 60));
+        final req = http.Request(method, Uri.parse('$b$path'))
+          ..headers.addAll(await _sign(method, path, body))
+          ..headers.addAll(extra ?? const {});
+        if (isJson) req.headers['content-type'] = 'application/json';
+        if (body.isNotEmpty) req.bodyBytes = body;
+        final wait = Duration(seconds: body.isEmpty ? 15 : 90);
+        final res = await http.Response.fromStream(await _client.send(req).timeout(wait));
         if (b != _bases.first) {
           _bases
             ..remove(b)
@@ -109,14 +120,37 @@ class HttpPartyApi implements PartyApi {
         return res;
       } on SocketException catch (e) {
         last = e;
-      } on HandshakeException catch (e) {
+      } on http.ClientException catch (e) {
+        last = e;
+      } on TimeoutException catch (e) {
+        if (body.isNotEmpty) rethrow;
         last = e;
       }
-      // (not a timeout after sending: the server may have acted on it, and
-      // sending it again elsewhere could make a second party)
     }
     throw last ?? const SocketException('no address');
   }
+
+  Future<void>? _probed;
+
+  /// Before the first request that can't be sent twice: finds an address
+  /// that answers at all (an unsigned GET, turned away at once with "Not
+  /// signed") and puts it first. Once per session; nothing found, the
+  /// order stays and the request goes out as usual.
+  Future<void> _probe() => _probed ??= () async {
+    if (_bases.length < 2) return;
+    for (final b in List.of(_bases)) {
+      try {
+        await _client.get(Uri.parse('$b/api/events')).timeout(const Duration(seconds: 8));
+        if (b != _bases.first) {
+          _bases
+            ..remove(b)
+            ..insert(0, b);
+        }
+        return;
+      } catch (_) {}
+    }
+    _probed = null; // (none answered: look again next time)
+  }();
 
   PartyEvent _event(Object? j) => PartyEvent.fromJson((j! as Map).cast<String, Object?>());
 

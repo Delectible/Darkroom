@@ -47,7 +47,7 @@ class HowItWorksScreen extends StatelessWidget {
               const _Fact(
                 icon: Icons.celebration_outlined,
                 title: 'At a Party Roll, everyone shoots with the same cameras',
-                body: 'Your shots go to the event for free, and don\'t use up your own roll. Step out any time to shoot for yourself.',
+                body: 'Your photos go to the party for free, and don\'t use up your own roll. Step out any time to shoot for yourself.',
               ),
             const SizedBox(height: 18),
             const _Fact(

@@ -120,7 +120,7 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
         foregroundColor: PartyStyle.ink,
         elevation: 0,
         scrolledUnderElevation: 0,
-        title: const Text('Event Info', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
+        title: const Text('Party Info', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
         actions: [
           IconButton(
             tooltip: 'Refresh',
@@ -183,7 +183,7 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
       ),
       const SizedBox(height: 18),
       if (e.removed)
-        const _Banner(text: 'A host took you out of this event.')
+        const _Banner(text: 'A host took you out of this party.')
       else
         _InOut(event: e, shooting: shooting, upcoming: upcoming),
       const SizedBox(height: 22),
@@ -222,7 +222,7 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
       OutlinedButton(
         style: PartyStyle.red,
         onPressed: () => _leaveEvent(e),
-        child: const Text('Leave Event'),
+        child: const Text('Leave party'),
       ),
     ];
   }
@@ -231,7 +231,7 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
     final api = ref.read(partyApiProvider);
     final party = ref.read(partyProvider.notifier);
     return _Section(
-      title: 'Event controls',
+      title: 'Host controls',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -264,7 +264,7 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
             onPressed: () async {
               final yes = await _confirm(
                 title: 'End the party now?',
-                body: 'No more shots go in. The photos develop as planned.',
+                body: 'No more photos go in. They develop as planned.',
                 yes: 'End it',
               );
               if (yes != true) return;
@@ -288,7 +288,7 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
     return [
       const Align(alignment: Alignment.centerLeft, child: PartyChip('Ended', lit: false)),
       const SizedBox(height: 16),
-      const Text('Photos available in', style: TextStyle(color: PartyStyle.muted, fontSize: 16)),
+      const Text('Photos ready in', style: TextStyle(color: PartyStyle.muted, fontSize: 16)),
       PartyCountdown(
         to: e.revealAt,
         builder: (left) => Text(
@@ -311,7 +311,7 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
       OutlinedButton(
         style: PartyStyle.red,
         onPressed: () => _leaveGroup(e),
-        child: const Text('Leave Group'),
+        child: const Text('Leave party'),
       ),
     ];
   }
@@ -349,12 +349,12 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
       const SizedBox(height: 22),
       _Stats(event: e, mine: mine),
       const SizedBox(height: 12),
-      Text('Kept here until ${PartyText.when(e.keptUntil)}.', style: PartyStyle.body),
+      Text('The photos stay here until ${PartyText.when(e.keptUntil)}.', style: PartyStyle.body),
       const SizedBox(height: 30),
       OutlinedButton(
         style: PartyStyle.red,
         onPressed: () => _leaveGroup(e),
-        child: const Text('Leave Group'),
+        child: const Text('Leave party'),
       ),
     ];
   }
@@ -418,7 +418,7 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
         final yes = await _confirm(
           title: 'Remove ${g.name}?',
           body:
-              "They're taken out of the event and can't join again with the link. "
+              "They're taken out of the party and can't join again with the link. "
               'Photos they\'ve already taken stay in the Party Roll unless you delete them separately.',
           yes: 'Remove',
           danger: true,
@@ -499,7 +499,7 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
       builder: (c) => AlertDialog(
         title: Text('Leave ${e.name}?'),
         content: const Text(
-          'The event and its photos go from this phone. '
+          'The party and its photos go from this phone. '
           'Want to keep them? Save them all to your Corkboard first.',
         ),
         actionsOverflowDirection: VerticalDirection.down,
@@ -524,7 +524,7 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
         final photos = await ref.read(partyApiProvider).photos(e);
         if (!mounted) return;
         final n = await PartyKeep.save(ref, e, photos);
-        if (mounted) _note('$n ${n == 1 ? 'photo' : 'photos'} pinned to your Corkboard.');
+        if (mounted) _note('$n ${n == 1 ? 'photo' : 'photos'} saved to your Corkboard.');
       } catch (_) {
         if (mounted) _note("Couldn't fetch the photos, so nothing was removed. Try again.");
         return;
@@ -658,8 +658,8 @@ class _InOut extends ConsumerWidget {
         children: [
           _Banner(
             text: upcoming
-                ? "You're in. Your shots go to the event once it opens."
-                : "You're in: your shots go to this event.",
+                ? "You're in. Your photos go to the party once it opens."
+                : "You're in. Your photos go to this party.",
             lit: true,
           ),
           const SizedBox(height: 10),
@@ -674,12 +674,12 @@ class _InOut extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const _Banner(text: "You've stepped out: your shots are your own."),
+        const _Banner(text: "You've stepped out. Your photos are your own."),
         const SizedBox(height: 10),
         FilledButton(
           style: PartyStyle.yellow,
           onPressed: () => unawaited(party.shootIn()),
-          child: const Text('Rejoin'),
+          child: const Text('Step back in'),
         ),
       ],
     );
@@ -851,7 +851,7 @@ class _GuestRow extends StatelessWidget {
                       switch (a) {
                         _GuestAction.cohost => 'Make co-host',
                         _GuestAction.uncohost => 'Not a co-host',
-                        _GuestAction.remove => 'Remove from event',
+                        _GuestAction.remove => 'Remove from party',
                       },
                       style: TextStyle(color: a == _GuestAction.remove ? PartyStyle.danger : PartyStyle.ink),
                     ),

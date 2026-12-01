@@ -141,7 +141,7 @@ class _PartyBoardScreenState extends ConsumerState<PartyBoardScreen> {
                     child: TextButton.icon(
                       style: TextButton.styleFrom(foregroundColor: PartyColors.safelight),
                       icon: const Icon(Icons.push_pin_outlined, size: 18),
-                      label: Text(_stock == null && _person == null ? 'Pin all' : 'Pin these'),
+                      label: Text(_stock == null && _person == null ? 'Save all' : 'Save these'),
                       onPressed: shown.isEmpty ? null : () => _saveAllToCorkboard(e, shown),
                     ),
                   ),
@@ -216,11 +216,11 @@ class _PartyBoardScreenState extends ConsumerState<PartyBoardScreen> {
 
   Future<void> _saveAllToCorkboard(PartyEvent e, List<PartyPhoto> photos) async {
     final m = ScaffoldMessenger.of(context);
-    m.showSnackBar(SnackBar(content: Text('Pinning ${photos.length} to your Corkboard…')));
+    m.showSnackBar(SnackBar(content: Text('Saving ${photos.length} to your Corkboard…')));
     final n = await PartyKeep.save(ref, e, photos, all: ref.read(partyPhotosProvider(e.id)).value);
     m.hideCurrentSnackBar();
     m.showSnackBar(
-      SnackBar(content: Text(n == 0 ? "They're on your Corkboard already." : '$n pinned to your Corkboard.')),
+      SnackBar(content: Text(n == 0 ? "They're on your Corkboard already." : '$n saved to your Corkboard.')),
     );
   }
 }

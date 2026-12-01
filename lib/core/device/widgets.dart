@@ -190,7 +190,7 @@ abstract final class WidgetBridge {
           'id': party.id,
           'name': party.name,
           'shots': party.shots,
-          'label': '${party.shots == 1 ? 'party shot' : 'party shots'}${mine > 0 ? ' · $mine yours' : ''}',
+          'label': '${party.shots == 1 ? 'party photo' : 'party photos'}${mine > 0 ? ' · $mine yours' : ''}',
           'opens': 'Opens ${PartyText.when(party.startsAt, now)}',
           'live': 'Open till ${PartyText.clock(party.endsAt)}',
           'starts': party.startsAt.millisecondsSinceEpoch,

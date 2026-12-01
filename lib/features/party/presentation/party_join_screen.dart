@@ -177,7 +177,7 @@ class _PartyJoinScreenState extends ConsumerState<PartyJoinScreen> {
                     ? 'Opens in ${PartyText.countdown(e.startsAt.difference(now))}'
                     : open
                     ? 'Party open for ${PartyText.countdown(e.endsAt.difference(now))}'
-                    : 'Photos available in ${PartyText.countdown(e.revealAt.difference(now))}',
+                    : 'Photos ready in ${PartyText.countdown(e.revealAt.difference(now))}',
                 style: const TextStyle(
                   color: PartyStyle.ink,
                   fontSize: 19,
@@ -189,7 +189,7 @@ class _PartyJoinScreenState extends ConsumerState<PartyJoinScreen> {
           ],
         ),
         const SizedBox(height: 22),
-        const Text('The host picked these for the event:', style: PartyStyle.line16),
+        const Text('Everyone shoots with these:', style: PartyStyle.line16),
         const SizedBox(height: 12),
         Row(
           children: [

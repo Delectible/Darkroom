@@ -65,12 +65,12 @@ class _PartyHomeScreenState extends ConsumerState<PartyHomeScreen> {
           const Text('Party Roll', style: PartyStyle.title),
           const SizedBox(height: 6),
           const Text(
-            'Everyone at an event shoots with the same cameras. The photos appear together.',
+            'Everyone at the party shoots with the same cameras, and the photos come out together.',
             style: PartyStyle.body,
           ),
           const SizedBox(height: 22),
           if (s.events.isNotEmpty) ...[
-            const Text('Your events', style: PartyStyle.label),
+            const Text('Your parties', style: PartyStyle.label),
             const SizedBox(height: 8),
             for (final e in s.events)
               _EventRow(
@@ -418,8 +418,8 @@ class _PartyCreateScreenState extends ConsumerState<PartyCreateScreen> {
                     activeColor: PartyColors.safelight,
                     title: Text(
                       r == PartyReveal.morningAfter
-                          ? 'All together, the next morning at 9am'
-                          : 'Each one once it has developed',
+                          ? 'All at once, the next morning at 9am'
+                          : 'One by one, as each develops',
                       style: const TextStyle(color: PartyStyle.ink, fontSize: 15),
                     ),
                   ),

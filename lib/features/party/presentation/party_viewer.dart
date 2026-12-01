@@ -237,7 +237,7 @@ class _PartyPhotoViewerState extends ConsumerState<PartyPhotoViewer> {
                             ),
                             const SizedBox(width: 10),
                             Tooltip(
-                              message: 'Event Info',
+                              message: 'Party Info',
                               child: Material(
                                 color: const Color(0x33F2C14E),
                                 shape: const CircleBorder(side: BorderSide(color: Color(0x99F2C14E))),

@@ -146,12 +146,12 @@ class _PartyWindowState extends ConsumerState<_PartyWindow> {
                   Expanded(
                     child: Text(
                       picked.upcomingAt(now)
-                          ? "It hasn't started. Your shots are your own until it does."
+                          ? "It hasn't started. Your photos are your own until it does."
                           : !picked.liveAt(now)
-                          ? 'The party is over. Your shots are your own.'
+                          ? 'The party is over. Your photos are your own.'
                           : inIt
-                          ? 'Your shots go to this party.'
-                          : 'You stepped out. Your shots are your own.',
+                          ? 'Your photos go to this party.'
+                          : 'You stepped out. Your photos are your own.',
                       style: W98.text,
                     ),
                   ),
@@ -168,7 +168,7 @@ class _PartyWindowState extends ConsumerState<_PartyWindow> {
                           unawaited(party.shootIn());
                         }
                       },
-                      child: Text(inIt ? 'Step out' : 'Rejoin'),
+                      child: Text(inIt ? 'Step out' : 'Step back in'),
                     ),
                   ],
                 ],
@@ -216,7 +216,7 @@ class _PartyWindowState extends ConsumerState<_PartyWindow> {
                     select(picked);
                     open(PartyEventScreen.route());
                   },
-                  child: const Text('Event info'),
+                  child: const Text('Party info'),
                 ),
               Win98Button(
                 minWidth: 74,

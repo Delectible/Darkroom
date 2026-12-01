@@ -439,7 +439,7 @@ class _StockSelectorScreenState extends ConsumerState<StockSelectorScreen> {
                         unawaited(party.stepOut());
                       },
                       child: Text(
-                        "The event's ${_film ? 'films' : 'cameras'} · Step out to use your own",
+                        "The party's ${_film ? 'films' : 'cameras'} · Step out to use your own",
                         style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
                       ),
                     ),

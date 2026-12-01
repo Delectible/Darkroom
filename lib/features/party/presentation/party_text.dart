@@ -14,8 +14,8 @@ abstract final class PartyText {
 
   /// "142 shots taken so far among 41 people"
   static String shots(PartyEvent e) =>
-      '${_n(e.shots, 'shot', 'shots')} taken ${e.endedAt(DateTime.now()) ? '' : 'so far '}'
-      'among ${_n(e.guests, 'person', 'people')}';
+      '${_n(e.shots, 'photo', 'photos')} ${e.endedAt(DateTime.now()) ? '' : 'so far '}'
+      'from ${_n(e.guests, 'person', 'people')}';
 
   /// "Party is open until 2:00 tonight" (or opens, or ended)
   static String open(PartyEvent e, [DateTime? at]) {
@@ -40,14 +40,14 @@ abstract final class PartyText {
 
   /// "You've taken 12 shots for the event"
   static String mine(int n) =>
-      n == 0 ? "You haven't taken any shots yet" : "You've taken ${_n(n, 'shot', 'shots')} for the event";
+      n == 0 ? "You haven't taken any yet" : "You've taken ${_n(n, 'photo', 'photos')} for the party";
 
   /// The Corkboard panel's one line: "8 shots, 4 from you · 3 hrs left"
   /// (or "Opens in 2 hrs", "photos tomorrow at 9:00am", "photos ready").
   static String summary(PartyEvent e, int mine, [DateTime? at]) {
     final now = at ?? DateTime.now();
     if (e.upcomingAt(now)) return 'Opens ${_soon(e.startsAt, now)}';
-    final shots = '${_n(e.shots, 'shot', 'shots')}${mine > 0 ? ', $mine from you' : ''}';
+    final shots = '${_n(e.shots, 'photo', 'photos')}${mine > 0 ? ', $mine from you' : ''}';
     if (e.liveAt(now)) return '$shots · ${_left(e.endsAt.difference(now))}';
     if (e.revealedAt(now) || e.reveal == PartyReveal.instant) return '$shots · photos ready';
     return '$shots · photos ${when(e.revealAt, now)}';
@@ -101,7 +101,8 @@ abstract final class PartyText {
     if (d.isNegative) d = Duration.zero;
     final days = d.inDays, h = d.inHours % 24, m = d.inMinutes % 60, s = d.inSeconds % 60;
     if (days > 0) return '${days}d ${h}h';
-    if (h > 0) return '${h}h ${m}m ${s}s';
+    // (seconds only in the last hour: a long wait doesn't need them ticking)
+    if (h > 0) return '${h}h ${m}m';
     if (m > 0) return '${m}m ${s}s';
     return '${s}s';
   }

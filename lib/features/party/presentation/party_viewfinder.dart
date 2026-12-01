@@ -125,7 +125,7 @@ class _InChip extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: 'Shooting for ${event.name}. Tap to leave or see the event.',
+      label: 'Shooting for ${event.name}. Tap for party info or to step out.',
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () {
@@ -178,7 +178,7 @@ class _RejoinChip extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return Semantics(
       button: true,
-      label: 'Rejoin ${event.name}',
+      label: 'Step back in to ${event.name}',
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () {
@@ -210,7 +210,7 @@ class _RejoinChip extends ConsumerWidget {
                 ),
                 const SizedBox(width: 6),
                 const Text(
-                  'Rejoin',
+                  'Step back in',
                   style: TextStyle(color: PartyColors.safelight, fontWeight: FontWeight.w800, fontSize: 11.5),
                 ),
               ],
@@ -332,7 +332,7 @@ Future<void> showPartyShootingSheet(BuildContext context, PartyEvent event) {
                     : Padding(
                         padding: const EdgeInsets.only(top: 6),
                         child: Text(
-                          '$n ${n == 1 ? 'shot' : 'shots'} waiting to send. They go by themselves once there\'s signal.',
+                          '$n ${n == 1 ? 'photo' : 'photos'} waiting to send. They go by themselves once there\'s signal.',
                           style: const TextStyle(color: Color(0xFF9AA0AB), fontSize: 13.5),
                         ),
                       ),
@@ -348,7 +348,7 @@ Future<void> showPartyShootingSheet(BuildContext context, PartyEvent event) {
                   final nav = Navigator.of(context)..pop();
                   unawaited(nav.push(PartyEventScreen.route()));
                 },
-                child: const Text('Event Info'),
+                child: const Text('Party Info'),
               ),
               const SizedBox(height: 8),
               TextButton(

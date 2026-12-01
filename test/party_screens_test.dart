@@ -162,7 +162,7 @@ void main() {
     await save(tester, 'viewfinder_in');
     await tester.runAsync(() => c.read(partyProvider.notifier).stepOut());
     await show(tester, c, frame());
-    expect(find.text('Rejoin'), findsOneWidget);
+    expect(find.text('Step back in'), findsOneWidget);
     await save(tester, 'viewfinder_out');
   });
 
@@ -243,7 +243,7 @@ void main() {
       c.read(partyProvider.notifier).update(await server.refresh(e));
     });
     await show(tester, c, const PartyEventScreen());
-    expect(find.text('Photos available in'), findsOneWidget);
+    expect(find.text('Photos ready in'), findsOneWidget);
     await save(tester, 'event_ended');
     await tester.runAsync(() async {
       await server.revealNow(e.code);

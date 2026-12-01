@@ -71,6 +71,11 @@ matching section of **`docs/NOTES.md`** before changing an area
 - Opacity layers inside an `OnTop` on the 3D face; `Colors.white/black` in
   Win98 UI (use `W98.*`); `HapticFeedback` (use `Haptics`).
 
+## Party Roll
+
+Shared event cameras, in progress: read **`docs/PARTY_ROLL.md`** first
+(state, branches, server, next steps, before-launch list).
+
 ## Our copy of flutter_scene
 
 `packages/flutter_scene` is flutter_scene 0.24.3 with four patches (half-size

@@ -1,0 +1,60 @@
+# Darkroom Party Roll: where it stands
+
+Shared event cameras (was "Group Rolls"). Plan and **guiding principles**: the
+Group Rolls doc, https://claude.ai/artifact/FYhgFx4TNx9zkQsU2GGVaP (principles
+win over anything else in it). App mockups:
+https://claude.ai/artifact/6ma2DMHEF27SkeNqnxQztN. Change log items 143-147.
+
+## Branches (as of 1 Dec 2026)
+
+- **Darkroom**: everything up to 2.4.19 (build 191) is on `main`. Three more
+  commits sit on `claude/modest-wright-irf4ji`, not yet on main: Debug
+  password remembered per phone, the real-server client (`HttpPartyApi`) and
+  its Debug switch, and `test/party_server_test.dart`. Merge (fast-forward)
+  them with the next "push" (bump to 2.4.20).
+- **darkroom-site**: `main` is live (invite + gallery pages at `/p/<code>`,
+  sent on to `/party/?c=<code>` by `404.html`; `_redirects` rewrites broke
+  the deploy, so none). The **server** is on branch `party-api` (`api/`),
+  not on main: it needs the D1 database and R2 bucket first.
+
+## App (lib/features/party)
+
+- Behind **Debug > Party Roll (preview)**. **Debug > Party Roll: real
+  server** switches from the on-phone test server (`FakePartyServer`, with
+  the **Test lab**: pretend guests, host actions, the clock, the network) to
+  `HttpPartyApi` (darkroomcamera.app/api, every request signed with the
+  phone's Ed25519 key, `PartyIdentity` / `PartyVault`).
+- Events of up to 3 cameras (film or digital), start and end times, reveal
+  the morning after (9am, host's time) or instant. Shots go to `party_shots`
+  (kept apart from the person's own), upload queue `PartyUploader`.
+- Wording in one place: `PartyText`. Reminders on the phone:
+  `PartyReminders` (opens, over, photos ready).
+
+## Server (darkroom-site `api/`)
+
+`api/worker.js` (runs in the site Worker for `/api/*`), `api/schema.sql`
+(D1), R2 for photos, daily cron cleanup 30 days after the reveal. Local test:
+see `api/README.md` (22 checks in `api/test.mjs`, plus
+`PARTY_API=http://localhost:8788 flutter test test/party_server_test.dart`).
+
+## Next steps
+
+1. **Go live with the server** (owner's PC, `darkroom-site`, branch
+   `party-api`): `npx wrangler login`, `npx wrangler d1 create party`,
+   `npx wrangler r2 bucket create party-photos`,
+   `npx wrangler d1 execute party --remote --file api/schema.sql`; then put
+   the bindings, `main`, `run_worker_first` and the cron into
+   `wrangler.jsonc` (see `api/README.md`), merge to main.
+2. **App links**: `/.well-known/apple-app-site-association` (needs the
+   Apple Team ID) and `/.well-known/assetlinks.json` (needs the Play app
+   signing SHA-256), then Associated Domains in the app and an https
+   intent filter with autoVerify.
+3. Push from the server (APNs key .p8, Firebase for Android), the install
+   referrer / iPhone clipboard hand-off of an invite, "Is this you?" claim.
+
+## Before launch (also on the Roadmap checklist)
+
+- **Block a person** (Apple's rules for shared photos).
+- **Privacy policy + store answers**: a Party Roll section; nothing changes
+  for anyone who never uses Party Roll (no accounts, a per-phone key and a
+  name, event photos for 30 days, no analytics).

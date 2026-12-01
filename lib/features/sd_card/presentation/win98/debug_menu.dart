@@ -597,7 +597,8 @@ Future<void> _done(BuildContext context, String text) =>
 /// The Debug password comes from the build (CI secret `DEBUG_PASSWORD`),
 /// never from the source, and only as a salted hash (`--dart-define
 /// DEBUG_KEY`), so the app itself doesn't hold it. Without one the window
-/// stays shut. Asked for once per app run.
+/// stays shut. Asked for once on a phone: after that it opens straight
+/// away (until the password changes).
 class DebugGate {
   const DebugGate._();
 
@@ -610,6 +611,11 @@ class DebugGate {
 }
 
 Future<void> showDebugMenu(BuildContext context) async {
+  final prefs = ProviderScope.containerOf(context).read(sharedPrefsProvider);
+  // (remembered as the key it was opened with: a new password asks again)
+  if (DebugGate.key.isNotEmpty && prefs.getString(PrefKeys.debugUnlocked) == DebugGate.key) {
+    DebugGate.unlocked = true;
+  }
   if (!DebugGate.unlocked) {
     final typed = await _askPassword(context);
     if (typed == null || !context.mounted) return;
@@ -623,6 +629,7 @@ Future<void> showDebugMenu(BuildContext context) async {
       return;
     }
     DebugGate.unlocked = true;
+    await prefs.setString(PrefKeys.debugUnlocked, DebugGate.key);
   }
   if (!context.mounted) return;
   await showWin98Window<void>(

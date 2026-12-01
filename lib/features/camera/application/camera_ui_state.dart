@@ -129,7 +129,11 @@ class PrefKeys {
   static const partyOwnCamera = 'party.ownCamera';
   static const partyLocal = 'party.local';
 
+  /// The Debug window was opened with the password on this phone (its key).
+  static const debugUnlocked = 'debug.unlocked';
+
   static const all = <String>{
+    debugUnlocked,
     partyEnabled,
     partyEvents,
     partyActive,

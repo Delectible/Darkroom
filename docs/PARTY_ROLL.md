@@ -38,9 +38,9 @@ https://claude.ai/artifact/6ma2DMHEF27SkeNqnxQztN. Change log items 143-147.
 see `api/README.md` (22 checks in `api/test.mjs`, plus
 `PARTY_API=http://localhost:8788 flutter test test/party_server_test.dart`).
 
-## Server migration waiting
+## Server migrations
 
-- `api/migrations_0002_rev.sql` (darkroom-site branch `claude/hopeful-hopper-g5svof`): the photo list's ETag and stored counts. On the owner's PC: merge to main, `npx wrangler d1 execute party --remote --file api/migrations_0002_rev.sql`, deploy. The Worker copes in either order; the app works with the old server too (no 304s).
+- 0002 (photo list ETag, stored counts): run on the live database (owner, 1 Dec 2026).
 
 ## Next steps
 

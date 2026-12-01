@@ -9,7 +9,7 @@ class AppInfo {
   /// What changed in this build, in plain words: Google Play's "What's new"
   /// (tool/play/whats_new.py). Replace it every build.
   static const latest =
-      'Groundwork for something new you can shoot with friends, plus small fixes.';
+      'Smoother screens over the camera, tidier Corkboard filters, and more groundwork for shooting with friends.';
 
   /// Help > About: the main ideas of each version, a few words each.
   static const revisions = <(String, List<String>)>[

@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/navigation/back_to_camera.dart';
+
 import '../../../core/providers.dart';
 import '../../camera/application/camera_ui_state.dart' show PrefKeys;
 import '../application/fake_party_server.dart';
@@ -128,7 +130,7 @@ class _PartyLabScreenState extends ConsumerState<PartyLabScreen> {
                 final code = _invite!;
                 await ref.read(partyProvider.notifier).remember(code);
                 if (!context.mounted) return;
-                Navigator.of(context).popUntil((r) => r.isFirst);
+                backToCamera(context);
                 ref.read(pendingRouteProvider.notifier).request('party:$code');
               }),
               _Btn('Type the code (copied: paste it on the Party Roll page)', () async {

@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/navigation/back_to_camera.dart';
+
 import '../../../core/providers.dart';
 import '../../camera/application/camera_ui_state.dart';
 import '../../help/how_it_works_screen.dart';
@@ -74,7 +76,7 @@ class _PartyJoinScreenState extends ConsumerState<PartyJoinScreen> {
       if (widget.onDone != null) {
         widget.onDone!(joined: true);
       } else {
-        Navigator.of(context).popUntil((r) => r.isFirst);
+        backToCamera(context);
       }
     } on PartyApiException catch (e) {
       if (mounted) setState(() => _error = e.message);

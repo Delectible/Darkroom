@@ -20,6 +20,7 @@ import 'core/theme/retro_theme.dart';
 import 'features/party/application/party_state.dart';
 import 'features/party/presentation/party_join_screen.dart';
 import 'features/camera/application/camera_ui_state.dart';
+import 'core/navigation/back_to_camera.dart';
 import 'features/camera/presentation/camera_screen.dart';
 import 'features/camera/presentation/launch_picture.dart';
 import 'features/camera/presentation/whole_body.dart';
@@ -110,7 +111,7 @@ class _DarkroomAppState extends ConsumerState<DarkroomApp> {
         ),
       ],
       // The corkboard and Win98 turn to landscape with the phone.
-      navigatorObservers: [UprightApp.observer],
+      navigatorObservers: [UprightApp.observer, CameraScreen.pages, RouteStack.observer],
       // Bigger system text is honoured up to 1.3x: past that the camera's
       // printed labels and the sheets' layouts break.
       // The launch screen stays up (with a line of chatter) until the camera

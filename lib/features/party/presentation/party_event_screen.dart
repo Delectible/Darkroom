@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../../../core/navigation/back_to_camera.dart';
+
 import 'package:share_plus/share_plus.dart';
 
 import '../application/party_api.dart';
@@ -468,7 +471,7 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
     final party = ref.read(partyProvider.notifier);
     await party.stepOut();
     await party.forget(e.id);
-    if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+    if (mounted) backToCamera(context);
   }
 
   Future<void> _leaveGroup(PartyEvent e) async {
@@ -641,8 +644,8 @@ class _InOut extends ConsumerWidget {
             lit: true,
           ),
           const SizedBox(height: 10),
-          OutlinedButton(
-            style: PartyStyle.outline,
+          FilledButton(
+            style: PartyStyle.yellow,
             onPressed: () => unawaited(party.stepOut()),
             child: const Text('Step out and shoot your own photos'),
           ),

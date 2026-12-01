@@ -53,6 +53,7 @@ import 'widgets/camera_controls.dart';
 import '../../../core/device/device_memory.dart';
 import '../../../core/device/camera_control.dart';
 import '../../../core/device/haptics.dart';
+import '../../../core/navigation/back_to_camera.dart';
 import '../../../core/startup/launch_curtain.dart';
 import '../../../core/diagnostics/launch_timer.dart';
 import '../../../core/diagnostics/perf_recorder.dart';
@@ -65,11 +66,16 @@ import '../../party/presentation/party_join_screen.dart';
 class CameraScreen extends ConsumerStatefulWidget {
   const CameraScreen({super.key});
 
+  /// Pages pushed over the camera (MaterialApp's observers): one the camera
+  /// screen didn't open itself (Event Info from the Party chip, say) still
+  /// stops the camera while it's up, or a Pixel holds it at 60 Hz.
+  static final pages = RouteObserver<PageRoute<dynamic>>();
+
   @override
   ConsumerState<CameraScreen> createState() => _CameraScreenState();
 }
 
-class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProviderStateMixin {
+class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProviderStateMixin, RouteAware {
   // ---- Film <-> Digital: toss one camera aside, grab the other -------------
   //
   // Drag the body sideways (or tap the other camera peeking in from the
@@ -492,7 +498,46 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route is PageRoute<dynamic>) CameraScreen.pages.subscribe(this, route);
+  }
+
+  /// The camera was stopped for a page someone else pushed over it.
+  bool _coveredByPage = false;
+
+  /// In [_push] (it stops and starts the camera itself).
+  bool _pushing = false;
+
+  @override
+  void didPushNext() {
+    if (_pushing || _selectorOpen || _coveredByPage) return;
+    if (ref.read(captureControllerProvider).isRecording) return;
+    _coveredByPage = true;
+    _snapMoving();
+    ref.read(cameraSessionProvider.notifier).setScreenVisible(false);
+    _releaseEdges();
+  }
+
+  @override
+  void didPopNext() {
+    if (!_coveredByPage) return;
+    _coveredByPage = false;
+    _claimEdges();
+    // (once the page has finished going, as after the Corkboard)
+    unawaited(
+      Future<void>.delayed(const Duration(milliseconds: 300), () {
+        if (!mounted || _coveredByPage || ModalRoute.of(context)?.isCurrent != true) return;
+        ref.read(cameraSessionProvider.notifier).setScreenVisible(true);
+        _dropWhenLive();
+      }),
+    );
+  }
+
+  @override
   void dispose() {
+    CameraScreen.pages.unsubscribe(this);
     _cover?.dispose();
     _earlyCamera?.cancel();
     _stuckTimer?.cancel();
@@ -1045,6 +1090,15 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
   /// (saves battery and lets the gallery's video player own the media
   /// pipeline), then re-acquires on return.
   Future<void> _push(Widget page) async {
+    _pushing = true;
+    try {
+      await _pushPage(page);
+    } finally {
+      _pushing = false;
+    }
+  }
+
+  Future<void> _pushPage(Widget page) async {
     final cork = page is CorkboardScreen;
     // The corkboard and the PC monitor both slide in on a whoosh and land
     // with a soft knock.
@@ -1090,11 +1144,18 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
     await done;
     PerfRecorder.mark('$name slide out', hold: const Duration(milliseconds: 1100));
     PerfRecorder.screen = 'camera';
-    if (slides) Sfx.corkSwoosh.play();
+    // Taken away under another screen (backToCamera): no slide of its own,
+    // so no whoosh; the screen on top goes in about 300 ms.
+    final removed = RouteStack.observer.takeQuiet(route);
+    if (slides && !removed) Sfx.corkSwoosh.play();
     _claimEdges();
     // Reopen the camera once the panel has finished sliding away: starting
     // it mid-slide made the animation stutter on slower phones.
-    await _settled(route);
+    if (removed) {
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+    } else {
+      await _settled(route);
+    }
     if (!mounted) return;
     PerfRecorder.mark('camera reopen', hold: const Duration(milliseconds: 1500));
     session.setScreenVisible(true);

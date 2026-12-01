@@ -1,8 +1,8 @@
 # Darkroom privacy policy
 
-_Last updated: 28 November 2026_
+_Last updated: 1 December 2026_
 
-**In short:** Darkroom does not collect, send or sell any personal data. It has no accounts, no ads, no analytics and no servers of its own. Everything you make stays on your phone unless you choose to share it.
+**In short:** Darkroom does not collect, send or sell any personal data. It has no accounts, no ads, no analytics and no servers of its own, except for Party Roll photos you choose to share with a party. Everything else you make stays on your phone unless you choose to share it.
 
 ## Camera and microphone
 
@@ -15,6 +15,10 @@ Your photos, videos, and anything you make in the Studio or Photo Room (strips, 
 ## Saved copies
 
 To notice when you delete a saved print from your phone's photos (so the app can offer to save it again), Darkroom checks the file names in its own albums ("Darkroom Film", "Darkroom"). On iPhone this needs photo library access, which it asks for once. It only looks at its own albums and never uploads anything.
+
+## Party Roll
+
+If you join or start a Party Roll, the photos you take for it, the name you give and a random key made on your phone are sent to our server (run on Cloudflare) so the other guests can see them. There is no account and no email. Anyone with the party's link can see its photos once they're revealed. A party's photos and names are deleted 30 days after its photos are revealed, or sooner if the host deletes them. If you report a photo it is hidden for you at once, and it is kept until we've looked at it, even past those 30 days; we remove anything that breaks the rules. If you never use Party Roll, nothing is sent.
 
 ## Darkroom Pro
 
@@ -54,7 +58,7 @@ Throwing away a print or deleting a file removes it from the app. Uninstalling t
 
 ## Children
 
-The app is not directed at children and collects nothing from anyone.
+The app is not directed at children and collects nothing from anyone beyond the Party Roll photos and name described above.
 
 ## Changes
 

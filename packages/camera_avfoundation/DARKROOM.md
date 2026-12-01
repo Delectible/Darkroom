@@ -31,3 +31,5 @@ channel.
 - New version: copy `lib`, `darwin`, `LICENSE`, `pubspec.yaml` here, drop the
   dev dependencies, re-add `DarkroomControls.swift` and the two
   `DARKROOM PATCH` lines (`test/camera_control_patch_test.dart` checks).
+
+Also (2.5.3): `close()` first calls `DarkroomControls.shared.detach(session)` (waits for a rebuild under way, then lets go), and `rebuild()` only touches a running session. A second, short-lived session (the welcome tour's permission check) crashed the app when it closed mid-rebuild.

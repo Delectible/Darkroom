@@ -1641,6 +1641,12 @@ final class DefaultCamera: NSObject, Camera {
   }
 
   func close() {
+    // DARKROOM PATCH: the Camera Control lets go of this session first.
+    #if os(iOS)
+      if let session = videoCaptureSession as? AVCaptureSession {
+        DarkroomControls.shared.detach(session)
+      }
+    #endif
     stop()
     for input in videoCaptureSession.inputs {
       videoCaptureSession.removeInput(input)

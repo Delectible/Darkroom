@@ -103,6 +103,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     // Camera + microphone: opening the camera once is what makes Android /
     // iOS ask (the camera plugin has no separate request).
     var camera = false, mic = false;
+    // (never two camera sessions at once: the camera behind the tour lets go
+    // while this one asks, then carries on as it was)
+    final session = ref.read(cameraSessionProvider.notifier);
+    final wasOpen = session.screenVisible;
+    session.setScreenVisible(false);
     try {
       final cams = await availableCameras();
       if (cams.isNotEmpty) {
@@ -127,7 +132,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           // Left false.
         }
       }
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      session.setScreenVisible(wasOpen);
+    }
     var notify = false, photos = false;
     try {
       notify = await ref.read(notificationServiceProvider).requestPermission();

@@ -198,12 +198,26 @@ class CameraSessionController extends Notifier<CameraSessionState> {
     switch (s) {
       case AppLifecycleState.resumed:
         _appVisible = true;
+        // iPhone: a system prompt over a running camera (a permission ask)
+        // can leave its picture frozen with no error, and the frame check
+        // can't always tell. Covered for a second or more: open it afresh.
+        final covered = _inactiveAt == null ? Duration.zero : DateTime.now().difference(_inactiveAt!);
+        _inactiveAt = null;
+        if (defaultTargetPlatform == TargetPlatform.iOS &&
+            !_wasBackgrounded &&
+            covered >= const Duration(seconds: 1) &&
+            _controller != null &&
+            !(_controller!.value.isRecordingVideo)) {
+          CameraLog.add('reopening after a ${covered.inMilliseconds} ms interruption');
+          _controllerConfig = null;
+        }
         // Coming back from the background (e.g. from the Settings app) is
         // the moment to try again after a permission denial. A mere
         // inactive->resumed blip (the permission dialog itself) is not.
         if (_wasBackgrounded) _permissionBlocked = false;
         _wasBackgrounded = false;
       case AppLifecycleState.inactive:
+        _inactiveAt ??= DateTime.now();
         // Not a reason to close the camera: Android reports "inactive" for
         // any focus blip (notification shade, system dialogs, the camera
         // privacy chip...), and closing/reopening on each one made the
@@ -219,6 +233,9 @@ class CameraSessionController extends Notifier<CameraSessionState> {
     }
     _kick();
   }
+
+  /// When the app last went inactive (a system prompt, Control Center).
+  DateTime? _inactiveAt;
 
   bool _askedTele = false;
 

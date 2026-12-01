@@ -50,6 +50,19 @@ import Foundation
       }
     }
 
+    /// The plugin's session is closing (DefaultCamera.close): let go of it
+    /// first, waiting for any rebuild under way, so its controls are never
+    /// touched while its inputs come out (a short-lived second session,
+    /// like the welcome tour's permission check, crashed the app).
+    func detach(_ session: AVCaptureSession) {
+      queue.sync {
+        guard self.session === session else { return }
+        self.session = nil
+        self.delegateSet = false
+        self.log("session closed")
+      }
+    }
+
     /// The plugin's session started running (DefaultCamera.start).
     func attach(_ session: AVCaptureSession) {
       lastShape = nil
@@ -76,7 +89,9 @@ import Foundation
     }
 
     private func rebuild() {
-      guard #available(iOS 18.0, *), let session = session, Self.supports(session) else { return }
+      guard #available(iOS 18.0, *), let session = session, session.isRunning, Self.supports(session) else {
+        return
+      }
       session.beginConfiguration()
       defer { session.commitConfiguration() }
       for c in session.controls { session.removeControl(c) }

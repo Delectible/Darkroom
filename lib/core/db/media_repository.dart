@@ -42,7 +42,34 @@ class MediaItem {
     this.location = MediaLocation.sd,
     this.savedAt,
     this.note,
+    this.origin,
   });
+
+  /// Where it came from when not shot here: the Party Roll event it was
+  /// saved from (the Corkboard's "Taken by").
+  final String? origin;
+
+  /// The same item with a different develop time (Party Roll's panel shows
+  /// a party shot developing on the event's clock).
+  MediaItem withDevelop({required DateTime readyAt, required MediaStatus status}) => MediaItem(
+    id: id,
+    cameraId: cameraId,
+    kind: kind,
+    status: status,
+    fileName: fileName,
+    capturedAt: capturedAt,
+    readyAt: readyAt,
+    rawPath: rawPath,
+    outputPath: outputPath,
+    thumbPath: thumbPath,
+    width: width,
+    height: height,
+    bytes: bytes,
+    durationMs: durationMs,
+    location: location,
+    note: note,
+    origin: origin,
+  );
 
   final String id;
   final String cameraId;
@@ -131,6 +158,7 @@ class MediaRepository {
     location: (r['location'] as String?) == 'c' ? MediaLocation.c : MediaLocation.sd,
     savedAt: r['saved_at'] == null ? null : DateTime.fromMillisecondsSinceEpoch(r['saved_at']! as int),
     note: r['note'] as String?,
+    origin: r['origin'] as String?,
   );
 
   Future<void> insertProcessing({
@@ -239,8 +267,11 @@ class MediaRepository {
     required int height,
     required DateTime capturedAt,
     String? note,
+    String? origin,
+    bool saved = true,
   }) async {
     await _sql.insert(table, {
+      'origin': origin,
       'id': id,
       'camera_id': cameraId,
       'kind': MediaKind.photo.name,
@@ -253,7 +284,7 @@ class MediaRepository {
       'bytes': File(outputPath).lengthSync(),
       'captured_at': capturedAt.millisecondsSinceEpoch,
       'ready_at': capturedAt.millisecondsSinceEpoch,
-      'saved_at': capturedAt.millisecondsSinceEpoch,
+      'saved_at': saved ? capturedAt.millisecondsSinceEpoch : null,
       'note': note,
     });
     notifyChanged();

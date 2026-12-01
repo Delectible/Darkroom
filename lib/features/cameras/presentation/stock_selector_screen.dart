@@ -96,8 +96,12 @@ class _StockSelectorScreenState extends ConsumerState<StockSelectorScreen> {
 
   bool get _film => widget.mode == AppMode.film;
 
-  /// In a Party Roll event: only its rolls, in its order (Pro ones open).
-  PartyEvent? get _party => _film ? ref.read(partyShootingProvider) : null;
+  /// In a Party Roll event with cameras in this mode: only those, in its
+  /// order (Pro ones open).
+  PartyEvent? get _party {
+    final e = ref.read(partyShootingProvider);
+    return e != null && e.knownRolls.any((id) => CameraCatalog.byId(id).mode == widget.mode) ? e : null;
+  }
 
   /// How far apart the pages sit, as a share of an item's drawn width.
   static const _slot = 0.67;
@@ -133,7 +137,12 @@ class _StockSelectorScreenState extends ConsumerState<StockSelectorScreen> {
 
   List<CameraSpec> _filtered() {
     final party = _party;
-    if (party != null) return [for (final id in party.knownRolls) CameraCatalog.byId(id)];
+    if (party != null) {
+      return [
+        for (final id in party.knownRolls)
+          if (CameraCatalog.byId(id).mode == widget.mode) CameraCatalog.byId(id),
+      ];
+    }
     return _all();
   }
 
@@ -429,9 +438,9 @@ class _StockSelectorScreenState extends ConsumerState<StockSelectorScreen> {
                         Navigator.of(context).pop();
                         unawaited(party.stepOut());
                       },
-                      child: const Text(
-                        "The event's rolls · Step out to use your own film",
-                        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                      child: Text(
+                        "The event's ${_film ? 'films' : 'cameras'} · Step out to use your own",
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
                       ),
                     ),
                   Expanded(

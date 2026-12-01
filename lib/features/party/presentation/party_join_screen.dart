@@ -5,14 +5,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/providers.dart';
 import '../../camera/application/camera_ui_state.dart';
-import '../../cameras/domain/camera_catalog.dart';
 import '../../help/how_it_works_screen.dart';
 import '../application/party_api.dart';
 import '../application/party_state.dart';
 import '../domain/party_event.dart';
 import 'party_colors.dart';
-import 'party_event_screen.dart' show PartyStyle;
-import 'party_viewfinder.dart' show partyStatusLine;
+import 'party_style.dart';
+import 'party_text.dart';
 
 /// The one screen a guest sees: the event, what's going on, the name they
 /// already gave, and Join. How it works opens on top and comes back here.
@@ -156,61 +155,83 @@ class _PartyJoinScreenState extends ConsumerState<PartyJoinScreen> {
   );
 
   Widget _body(PartyEvent e) {
-    final now = DateTime.now();
-    final rolls = e.knownRolls.map((id) => CameraCatalog.byId(id).name).join(', ');
-    final reveal = e.reveal == PartyReveal.instant
-        ? 'Each photo appears for everyone once it has developed.'
-        : 'Then they all develop at once, for everyone.';
+    final now = ref.watch(partyTickProvider).value ?? DateTime.now();
     final already = ref.watch(partyProvider).events.any((x) => x.id == e.id);
+    final upcoming = e.upcomingAt(now);
+    final open = e.liveAt(now) || upcoming;
     return ListView(
       padding: const EdgeInsets.fromLTRB(22, 8, 22, 24),
       children: [
         _top(),
-        const SizedBox(height: 20),
-        Text(e.name, style: PartyStyle.title.copyWith(fontSize: 30)),
-        const SizedBox(height: 6),
-        Text(
-          'Hosted by ${e.hostName}${e.guests > 1 ? ' · ${e.guests} people' : ''} · ${partyStatusLine(e, now)}',
-          style: PartyStyle.body,
+        const SizedBox(height: 18),
+        Text(e.name, style: PartyStyle.title.copyWith(fontSize: 32)),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            PartyChip(open ? (upcoming ? 'Soon' : 'Open') : 'Ended', lit: open),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                upcoming
+                    ? 'Opens in ${PartyText.countdown(e.startsAt.difference(now))}'
+                    : open
+                    ? 'Party open for ${PartyText.countdown(e.endsAt.difference(now))}'
+                    : 'Photos available in ${PartyText.countdown(e.revealAt.difference(now))}',
+                style: const TextStyle(
+                  color: PartyStyle.ink,
+                  fontSize: 19,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 22),
-        _Point(title: 'Everyone shoots one shared set of rolls.', body: '$rolls.'),
-        _Point(
-          title: e.reveal == PartyReveal.instant
-              ? 'Photos appear as they develop.'
-              : 'Nobody sees the photos until the reveal.',
-          body: reveal,
+        const Text('The host picked these for the event:', style: PartyStyle.line16),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            for (final id in e.knownRolls) Expanded(child: PartyRollTile(id: id, boxed: false)),
+            for (var i = e.knownRolls.length; i < PartyEvent.maxRolls; i++) const Expanded(child: SizedBox()),
+          ],
         ),
-        const _Point(
-          title: 'Step out any time.',
-          body: 'Your own shots stay yours. Jump back in until the event ends. It costs nothing.',
-        ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 20),
+        Text('${PartyText.available(e, now)}.', style: PartyStyle.line16),
+        const SizedBox(height: 6),
+        const Text('For now, enjoy the occasion!', style: PartyStyle.line16),
+        const SizedBox(height: 22),
         _nameField(),
         if (_error != null) ...[
           const SizedBox(height: 10),
-          Text(_error!, style: const TextStyle(color: Color(0xFFFF8A85), fontSize: 14)),
+          Text(_error!, style: const TextStyle(color: PartyStyle.danger, fontSize: 14)),
         ],
         const SizedBox(height: 16),
-        FilledButton(
-          style: PartyStyle.yellow,
-          onPressed: _joining || !e.liveAt(now) ? null : _join,
-          child: _joining
-              ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2.5, color: PartyColors.ink),
-                )
-              : Text(already ? 'Back in and shoot' : 'Join and start shooting'),
+        SizedBox(
+          height: 54,
+          child: FilledButton(
+            style: PartyStyle.yellow,
+            onPressed: _joining || !open ? null : _join,
+            child: _joining
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2.5, color: PartyColors.ink),
+                  )
+                : Text(
+                    already ? 'Back in' : 'Join and start shooting',
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                  ),
+          ),
         ),
         const SizedBox(height: 14),
         Center(
           child: TextButton(
-            style: TextButton.styleFrom(foregroundColor: PartyStyle.coral),
+            style: TextButton.styleFrom(foregroundColor: Colors.white),
             onPressed: () => Navigator.of(context).push(HowItWorksScreen.route(backTo: e.name)),
             child: const Text(
               'New to Darkroom? How it works ›',
-              style: TextStyle(fontWeight: FontWeight.w700),
+              style: TextStyle(fontWeight: FontWeight.w600),
             ),
           ),
         ),
@@ -258,31 +279,6 @@ class _PartyJoinScreenState extends ConsumerState<PartyJoinScreen> {
         filled: true,
         fillColor: PartyStyle.card,
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-      ),
-    );
-  }
-}
-
-class _Point extends StatelessWidget {
-  const _Point({required this.title, required this.body});
-
-  final String title, body;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Text.rich(
-        TextSpan(
-          text: '$title ',
-          style: const TextStyle(
-            color: PartyStyle.ink,
-            fontWeight: FontWeight.w700,
-            fontSize: 14.5,
-            height: 1.35,
-          ),
-          children: [TextSpan(text: body, style: PartyStyle.body)],
-        ),
       ),
     );
   }

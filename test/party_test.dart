@@ -92,6 +92,7 @@ void main() {
           name: "Maya & Theo's wedding",
           hostName: 'Maya',
           rolls: rolls,
+          startsAt: DateTime.now().subtract(const Duration(minutes: 1)),
           endsAt: DateTime.now().add(const Duration(hours: 6)),
           reveal: PartyReveal.morningAfter,
         );
@@ -124,6 +125,16 @@ void main() {
       await c.read(partyProvider.notifier).shootIn();
       await c.read(appModeProvider.notifier).set(AppMode.digital);
       expect(c.read(partyShootingProvider), isNull);
+    });
+
+    test('with a digital camera too, the toss to digital keeps you in on it', () async {
+      final e = await host(rolls: ['portra400', 'ccd2003']);
+      await c.read(partyProvider.notifier).joined(e);
+      expect(c.read(activeSpecProvider).id, 'portra400');
+      await c.read(appModeProvider.notifier).set(AppMode.digital);
+      c.read(activeSpecProvider);
+      expect(c.read(partyShootingProvider), isNotNull);
+      expect(c.read(activeSpecProvider).id, 'ccd2003');
     });
 
     test("the event's rolls shoot free and unlimited, Pro stocks too", () async {

@@ -10,7 +10,7 @@ class AppDatabase {
   final Database db;
 
   static const _name = 'darkroom.db';
-  static const _version = 4;
+  static const _version = 5;
 
   static const filmTable = 'film_prints';
   static const sdTable = 'sd_card';
@@ -72,6 +72,13 @@ class AppDatabase {
           _partyTable(batch);
           await batch.commit(noResult: true);
         }
+        if (from < 5) {
+          // v5: prints saved from a Party Roll remember the event (the
+          // Corkboard's "Taken by"). (A party table made just above has it.)
+          for (final table in [filmTable, sdTable, if (from >= 4) partyTable]) {
+            await db.execute('ALTER TABLE $table ADD COLUMN origin TEXT');
+          }
+        }
       },
     );
     return AppDatabase._(db);
@@ -103,7 +110,8 @@ class AppDatabase {
               error TEXT,
               location TEXT NOT NULL DEFAULT 'sd',
               saved_at INTEGER,
-              note TEXT$extra
+              note TEXT,
+              origin TEXT$extra
             )''';
 
   /// The Party Roll shots: a media table plus the event each belongs to and

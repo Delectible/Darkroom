@@ -12,6 +12,7 @@ import '../application/party_uploader.dart';
 import '../domain/party_event.dart';
 import 'party_colors.dart';
 import 'party_event_screen.dart';
+import 'party_text.dart';
 
 /// Party Roll on the viewfinder (CameraViewport, over the frame and outside
 /// the snapshot). In the event: a safelight-yellow edge round the frame and
@@ -273,10 +274,8 @@ Future<void> showPartyShootingSheet(BuildContext context, PartyEvent event) {
                 style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 22),
               ),
               const SizedBox(height: 6),
-              Text(
-                partyStatusLine(event, DateTime.now()),
-                style: const TextStyle(color: Color(0xFF9AA0AB), fontSize: 13.5),
-              ),
+              for (final l in [PartyText.open(event), PartyText.available(event)])
+                Text(l, style: const TextStyle(color: Color(0xFF9AA0AB), fontSize: 14)),
               ValueListenableBuilder<int>(
                 valueListenable: PartyUploader.unsent,
                 builder: (_, n, _) => n == 0
@@ -300,7 +299,7 @@ Future<void> showPartyShootingSheet(BuildContext context, PartyEvent event) {
                   Navigator.of(context).pop();
                   unawaited(ref.read(partyProvider.notifier).stepOut());
                 },
-                child: const Text('Step out (shoot for yourself)'),
+                child: const Text('Step out and shoot your own photos'),
               ),
               const SizedBox(height: 8),
               TextButton(
@@ -309,7 +308,7 @@ Future<void> showPartyShootingSheet(BuildContext context, PartyEvent event) {
                   final nav = Navigator.of(context)..pop();
                   unawaited(nav.push(PartyEventScreen.route()));
                 },
-                child: const Text('Event, invite and guests'),
+                child: const Text('Event Info'),
               ),
             ],
           ),
@@ -319,25 +318,8 @@ Future<void> showPartyShootingSheet(BuildContext context, PartyEvent event) {
   );
 }
 
-/// "Shots go in until 2:00 · reveals Sat 9:00", in plain words.
+/// One line for an event in a list (Darkroom 98, Party Roll home).
 String partyStatusLine(PartyEvent e, DateTime now) {
-  String when(DateTime t) {
-    final today = DateTime(now.year, now.month, now.day);
-    final day = DateTime(t.year, t.month, t.day);
-    final hm = '${t.hour}:${t.minute.toString().padLeft(2, '0')}';
-    final diff = day.difference(today).inDays;
-    if (diff == 0) return 'today $hm';
-    if (diff == 1) return 'tomorrow $hm';
-    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    return '${days[t.weekday - 1]} ${t.day}/${t.month} $hm';
-  }
-
-  if (e.liveAt(now)) {
-    final reveal = e.reveal == PartyReveal.instant
-        ? 'each photo appears once developed'
-        : 'photos appear ${when(e.revealAt)}';
-    return 'Shots go in until ${when(e.endsAt)} · $reveal';
-  }
-  if (!e.revealedAt(now)) return 'Ended · photos appear ${when(e.revealAt)}';
-  return 'Developed · kept until ${when(e.keptUntil)}';
+  if (e.upcomingAt(now) || e.liveAt(now)) return PartyText.open(e, now);
+  return PartyText.available(e, now);
 }

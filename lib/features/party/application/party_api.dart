@@ -61,6 +61,7 @@ abstract class PartyApi {
     required String name,
     required String hostName,
     required List<String> rolls,
+    required DateTime startsAt,
     required DateTime endsAt,
     required PartyReveal reveal,
   });

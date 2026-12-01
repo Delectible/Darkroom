@@ -71,6 +71,7 @@ void main() {
             name: "Maya & Theo's wedding",
             hostName: 'Maya',
             rolls: const ['gold200', 'cinestill800t', 'hp5plus400'],
+            startsAt: DateTime.now().subtract(const Duration(minutes: 1)),
             endsAt: DateTime.now().add(const Duration(hours: 6)),
             reveal: PartyReveal.morningAfter,
           ),
@@ -150,7 +151,7 @@ void main() {
               child: const PartyViewfinderMark(),
             ),
             const SizedBox(height: 24),
-            const SizedBox(width: 340, child: PartyCorkPanel()),
+            SizedBox(width: 340, child: PartyCorkPanel(tray: (m, now) => const SizedBox())),
           ],
         ),
       ),
@@ -184,6 +185,31 @@ void main() {
     await show(tester, c, const PartyLabScreen());
     expect(find.text('Party Roll test lab'), findsOneWidget);
     await save(tester, 'lab');
+  });
+
+  testWidgets('event info: ended (countdown) and developed', (tester) async {
+    final (c, _) = await setUpEvent(tester);
+    final server = c.read(partyApiProvider) as FakePartyServer;
+    late PartyEvent e;
+    await tester.runAsync(() async {
+      final code = await server.inviteFromSomeoneElse();
+      e = await server.join(code, name: 'Sam');
+      await c.read(partyProvider.notifier).joined(e);
+      await server.endNow(code);
+      c.read(partyProvider.notifier).update(await server.refresh(e));
+    });
+    await show(tester, c, const PartyEventScreen());
+    expect(find.text('Photos available in'), findsOneWidget);
+    await save(tester, 'event_ended');
+    await tester.runAsync(() async {
+      await server.revealNow(e.code);
+      c.read(partyProvider.notifier).update(await server.refresh(e));
+    });
+    await show(tester, c, const PartyEventScreen());
+    expect(find.text('Congrats! The photos are ready.'), findsOneWidget);
+    await save(tester, 'event_developed');
+    await show(tester, c, const PartyCreateScreen());
+    await save(tester, 'create2');
   });
 }
 

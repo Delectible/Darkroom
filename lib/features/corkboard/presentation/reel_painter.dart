@@ -95,9 +95,8 @@ class ReelPainter extends CustomPainter {
       Offset.zero,
       r * 0.22,
       Paint()
-        ..shader = const RadialGradient(
-          colors: [Color(0xFFF2F2F2), Color(0xFF8E9398)],
-        ).createShader(Rect.fromCircle(center: Offset.zero, radius: r * 0.22)),
+        ..shader = const RadialGradient(colors: [Color(0xFFF2F2F2), Color(0xFF8E9398)])
+            .createShader(Rect.fromCircle(center: Offset.zero, radius: r * 0.22)),
     );
     canvas.drawCircle(Offset.zero, r * 0.085, Paint()..color = const Color(0xFF111111));
     for (var i = 0; i < 3; i++) {

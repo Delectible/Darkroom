@@ -112,7 +112,10 @@ class PartyNotifier extends Notifier<PartyState> {
 
   void _set(PartyState s, {bool restoring = false}) {
     if (!restoring) _touched = true;
-    final ended = s.active != null && s.shooting && !s.active!.canShootAt(now());
+    // (shots stop at the end, or when a host removed this phone; before the
+    // start, "shooting" is the wish, and the camera loads at the start)
+    final a = s.active;
+    final ended = a != null && s.shooting && (a.endedAt(now()) || a.removed || a.knownRolls.isEmpty);
     if (ended) s = s.copyWith(shooting: false);
     final eventsChanged = !identical(s.events, state.events);
     state = s;
@@ -134,12 +137,20 @@ class PartyNotifier extends Notifier<PartyState> {
     _armEnd(s);
   }
 
-  /// At the event's end, shooting stops by itself.
+  /// At the start, the event's camera goes in; at the end, shooting stops.
   void _armEnd(PartyState s) {
     _endTimer?.cancel();
     final e = s.active;
     if (e == null || !s.shooting) return;
-    final left = e.endsAt.difference(now());
+    final t = now();
+    if (e.upcomingAt(t)) {
+      _endTimer = Timer(e.startsAt.difference(t) + const Duration(milliseconds: 500), () {
+        _set(state);
+        unawaited(shootIn());
+      });
+      return;
+    }
+    final left = e.endsAt.difference(t);
     if (left.isNegative) return;
     _endTimer = Timer(left + const Duration(seconds: 1), () => _set(state));
   }
@@ -172,44 +183,76 @@ class PartyNotifier extends Notifier<PartyState> {
     await shootIn();
   }
 
-  /// Shots go to the event again: its first roll goes in the camera (the
-  /// person's own camera is remembered for stepping out).
+  /// Shots go to the event again: one of its cameras goes in (in the mode
+  /// in hand when the event has one there), and the person's own cameras
+  /// are remembered for stepping out. Before the start, it's noted, and the
+  /// camera goes in at the start.
   Future<void> shootIn() async {
     final e = state.active;
-    if (e == null || !e.canShootAt(now())) return;
-    final rolls = e.knownRolls;
-    final prefs = prefsOf(ref);
-    final film = ref.read(selectedCameraProvider)[AppMode.film]!;
-    if (!state.shooting && !rolls.contains(film)) await prefs?.setString(PrefKeys.partyOwnCamera, film);
-    // The roll first, then shooting, then the mode: no camera change along
-    // the way is taken for stepping out (followCamera).
-    if (!rolls.contains(film)) {
-      await ref.read(selectedCameraProvider.notifier).select(AppMode.film, rolls.first);
+    if (e == null || e.endedAt(now()) || e.removed || e.knownRolls.isEmpty) return;
+    if (e.upcomingAt(now())) {
+      _set(state.copyWith(shooting: true));
+      return;
+    }
+    final rolls = [for (final id in e.knownRolls) CameraCatalog.byId(id)];
+    final selected = ref.read(selectedCameraProvider);
+    final mode = ref.read(appModeProvider);
+    final target = rolls.where((r) => r.mode == mode).firstOrNull ?? rolls.first;
+    if (!state.shooting) {
+      // (their own, for stepping out: the ones in hand that aren't the event's)
+      await prefsOf(ref)?.setString(
+        PrefKeys.partyOwnCamera,
+        jsonEncode({
+          for (final m in AppMode.values)
+            if (!e.knownRolls.contains(selected[m])) m.name: selected[m],
+        }),
+      );
+    }
+    // The camera first, then shooting, then the mode: no change along the
+    // way is taken for stepping out (followCamera).
+    if (!e.knownRolls.contains(selected[target.mode])) {
+      await ref.read(selectedCameraProvider.notifier).select(target.mode, target.id);
     }
     _set(state.copyWith(shooting: true));
-    await ref.read(appModeProvider.notifier).set(AppMode.film);
+    await ref.read(appModeProvider.notifier).set(target.mode);
   }
 
-  /// Shots are the person's own again; their own film goes back in.
+  /// Shots are the person's own again; their own cameras go back in.
   Future<void> stepOut({bool restoreCamera = true}) async {
     if (!state.shooting) return;
     _set(state.copyWith(shooting: false));
-    final own = prefsOf(ref)?.getString(PrefKeys.partyOwnCamera);
-    if (restoreCamera && own != null && CameraCatalog.film.any((s) => s.id == own)) {
-      final pro = ref.read(proProvider);
-      if (!CameraCatalog.byId(own).pro || pro) {
-        await ref.read(selectedCameraProvider.notifier).select(AppMode.film, own);
-      }
+    if (!restoreCamera) return;
+    Map<String, Object?> own;
+    try {
+      own = (jsonDecode(prefsOf(ref)?.getString(PrefKeys.partyOwnCamera) ?? '{}') as Map)
+          .cast<String, Object?>();
+    } catch (_) {
+      return;
+    }
+    final pro = ref.read(proProvider);
+    for (final m in AppMode.values) {
+      final id = own[m.name];
+      if (id is! String || !CameraCatalog.all.any((s) => s.id == id && s.mode == m)) continue;
+      if (!CameraCatalog.byId(id).pro || pro) await ref.read(selectedCameraProvider.notifier).select(m, id);
     }
   }
 
-  /// The camera in hand changed (SelectedCameraNotifier, AppModeNotifier):
-  /// something other than one of the event's rolls steps out. The camera's
-  /// providers call this; the event never depends on them.
-  void followCamera(CameraSpec spec) {
+  /// The camera in hand changed (SelectedCameraNotifier, AppModeNotifier).
+  /// The other mode, when the event has a camera there: that one goes in.
+  /// Anything else that isn't the event's steps out. The camera's providers
+  /// call this; the event never depends on them.
+  ///
+  /// [modeSwitch]: the camera came with a switch of mode (the toss).
+  void followCamera(CameraSpec spec, {bool modeSwitch = false}) {
     final e = state.active;
-    if (!state.shooting || e == null) return;
-    if (spec.mode != AppMode.film || !e.knownRolls.contains(spec.id)) {
+    if (!state.shooting || e == null || !e.liveAt(now()) || e.knownRolls.contains(spec.id)) return;
+    final there = [
+      for (final id in e.knownRolls)
+        if (CameraCatalog.byId(id).mode == spec.mode) id,
+    ];
+    if (modeSwitch && there.isNotEmpty) {
+      unawaited(ref.read(selectedCameraProvider.notifier).select(spec.mode, there.first));
+    } else {
       unawaited(stepOut(restoreCamera: false));
     }
   }

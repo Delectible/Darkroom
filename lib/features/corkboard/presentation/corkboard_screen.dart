@@ -1,6 +1,9 @@
 import 'dart:convert';
 
+import '../../party/application/party_state.dart';
+import '../../party/presentation/party_colors.dart';
 import '../../party/presentation/party_cork_panel.dart';
+import '../../party/presentation/party_home_screen.dart';
 import '../../../core/ui/baked_shadow.dart';
 
 import 'dart:async';
@@ -128,6 +131,10 @@ class _CorkboardScreenState extends ConsumerState<CorkboardScreen> with TickerPr
   /// The board's filters: one film (or reels) and one month; null = all.
   String? _stockFilter;
   String? _monthFilter;
+
+  /// "Taken by": '' = this phone, else the Party Roll event a print was
+  /// saved from.
+  String? _originFilter;
   bool _starredOnly = false;
 
   /// Prints whose tiny copy has been asked for (BoardPhoto.warm).
@@ -541,6 +548,7 @@ class _CorkboardScreenState extends ConsumerState<CorkboardScreen> with TickerPr
     // (a filter whose last print is gone lets go)
     if (_stockFilter != null && !onBoard.any((m) => m.cameraId == _stockFilter)) _stockFilter = null;
     if (_monthFilter != null && !onBoard.any((m) => _monthKey(m) == _monthFilter)) _monthFilter = null;
+    if (_originFilter != null && !onBoard.any((m) => (m.origin ?? '') == _originFilter)) _originFilter = null;
     final stars = ref.watch(favouritesProvider);
     if (_starredOnly && !onBoard.any((m) => stars.contains(m.id))) _starredOnly = false;
     final developed = onBoard
@@ -548,7 +556,8 @@ class _CorkboardScreenState extends ConsumerState<CorkboardScreen> with TickerPr
         .where(
           (m) =>
               (_stockFilter == null || m.cameraId == _stockFilter) &&
-              (_monthFilter == null || _monthKey(m) == _monthFilter),
+              (_monthFilter == null || _monthKey(m) == _monthFilter) &&
+              (_originFilter == null || (m.origin ?? '') == _originFilter),
         )
         .toList();
     final inDarkroom = items.where((m) => !m.isDevelopedAt(now)).toList()
@@ -669,12 +678,25 @@ class _CorkboardScreenState extends ConsumerState<CorkboardScreen> with TickerPr
                                 SliverToBoxAdapter(
                                   child: _Header(
                                     onBack: () => Navigator.of(context).pop(),
-                                    inStudio: inStudio.length,
-                                    onStudio: () => Navigator.of(context).push(StudioScreen.route()),
                                     unsaved: unsaved,
                                     total: developed.length,
                                     saving: _saving,
                                     onSaveAll: () => _saveAll(developed),
+                                  ),
+                                ),
+                                // The Studio's door, and Party Roll's beside it.
+                                SliverToBoxAdapter(
+                                  child: _Doors(
+                                    inStudio: inStudio.length,
+                                    onStudio: () => Navigator.of(context).push(StudioScreen.route()),
+                                  ),
+                                ),
+                                // Darkroom Party Roll: the event in hand.
+                                SliverToBoxAdapter(
+                                  child: _OnScreen(
+                                    child: PartyCorkPanel(
+                                      tray: (m, now) => _Tray(item: m, now: now),
+                                    ),
                                   ),
                                 ),
                                 if (_BoardFilters.worthShowing(onBoard, stars))
@@ -686,12 +708,12 @@ class _CorkboardScreenState extends ConsumerState<CorkboardScreen> with TickerPr
                                       onStarred: (v) => setState(() => _starredOnly = v),
                                       stock: _stockFilter,
                                       month: _monthFilter,
+                                      origin: _originFilter,
                                       onStock: (v) => setState(() => _stockFilter = v),
                                       onMonth: (v) => setState(() => _monthFilter = v),
+                                      onOrigin: (v) => setState(() => _originFilter = v),
                                     ),
                                   ),
-                                // Darkroom Party Roll: the event in hand.
-                                const SliverToBoxAdapter(child: _OnScreen(child: PartyCorkPanel())),
                                 if (inDarkroom.isNotEmpty)
                                   SliverToBoxAdapter(
                                     child: Consumer(
@@ -1017,8 +1039,10 @@ class _BoardFilters extends StatelessWidget {
     required this.items,
     required this.stock,
     required this.month,
+    required this.origin,
     required this.onStock,
     required this.onMonth,
+    required this.onOrigin,
     required this.starred,
     required this.hasStars,
     required this.onStarred,
@@ -1030,13 +1054,15 @@ class _BoardFilters extends StatelessWidget {
   final List<MediaItem> items;
   final String? stock;
   final String? month;
+  final String? origin;
   final ValueChanged<String?> onStock;
   final ValueChanged<String?> onMonth;
+  final ValueChanged<String?> onOrigin;
 
   /// Only once there's something to sort: a dozen prints, more than one
-  /// film or month among them.
+  /// film, month or source among them.
   static bool worthShowing(List<MediaItem> items, Set<String> stars) {
-    if (items.any((m) => stars.contains(m.id))) return true;
+    if (items.any((m) => stars.contains(m.id) || m.origin != null)) return true;
     if (items.length < 12) return false;
     return items.map((m) => m.cameraId).toSet().length > 1 || items.map(_monthKey).toSet().length > 1;
   }
@@ -1052,13 +1078,14 @@ class _BoardFilters extends StatelessWidget {
     }
     final stocks = counts.keys.toList()..sort((a, b) => counts[b]!.compareTo(counts[a]!));
     final months = items.map(_monthKey).toSet().toList()..sort((a, b) => b.compareTo(a));
+    final origins = items.map((m) => m.origin).nonNulls.toSet().toList()..sort();
     final thisYear = DateTime.now().year;
     String monthLabel(String k) {
       final y = int.parse(k.substring(0, 4)), mo = int.parse(k.substring(5));
       return y == thisYear ? _months[mo - 1] : "${_months[mo - 1]} '${(y % 100).toString().padLeft(2, '0')}";
     }
 
-    Widget chip(String label, bool on, VoidCallback tap, {IconData? icon}) => Padding(
+    Widget chip(String label, bool on, VoidCallback tap, {IconData? icon, bool menu = false}) => Padding(
       padding: const EdgeInsets.only(right: 6),
       child: Semantics(
         button: true,
@@ -1091,39 +1118,134 @@ class _BoardFilters extends StatelessWidget {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
+                if (menu) ...[
+                  const SizedBox(width: 4),
+                  Icon(
+                    Icons.expand_more,
+                    size: 15,
+                    color: on ? const Color(0xFF3A2414) : const Color(0xFFF3E3C8),
+                  ),
+                ],
               ],
             ),
           ),
         ),
       ),
     );
-    Widget gap() => Container(
-      width: 1,
-      height: 18,
-      margin: const EdgeInsets.only(right: 8, left: 2),
-      color: const Color(0x55F3E3C8),
-    );
+
+    // One button per kind of filter: a list to pick from, "All" on top.
+    void pick(String title, List<(String?, String)> options, String? current, ValueChanged<String?> done) {
+      unawaited(
+        showUprightSheet<void>(
+          context,
+          backgroundColor: const Color(0xFF2A1A10),
+          builder: (c, {required landscape}) => SafeArea(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * .7),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+                    child: Text(
+                      title,
+                      style: const TextStyle(
+                        color: Color(0xFFF3E3C8),
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  Flexible(
+                    child: ListView(
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.only(bottom: 12),
+                      children: [
+                        for (final (value, label) in options)
+                          ListTile(
+                            title: Text(
+                              label,
+                              style: TextStyle(
+                                color: value == null ? const Color(0xFFF2C46D) : const Color(0xFFF3E3C8),
+                                fontWeight: value == current ? FontWeight.w800 : FontWeight.w500,
+                              ),
+                            ),
+                            trailing: value == current && value != null
+                                ? const Icon(Icons.check, color: Color(0xFFF2C46D))
+                                : null,
+                            onTap: () {
+                              Navigator.of(c).pop();
+                              done(value);
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return SizedBox(
       height: 44,
       child: ListView(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.fromLTRB(14, 6, 14, 4),
         children: [
-          chip('All', stock == null && month == null && !starred, () {
+          chip('All', stock == null && month == null && origin == null && !starred, () {
             onStock(null);
             onMonth(null);
+            onOrigin(null);
             onStarred(false);
           }),
           if (hasStars) chip('Favourites', starred, () => onStarred(!starred), icon: Icons.star),
-          if (stocks.length > 1) ...[
-            gap(),
-            for (final id in stocks)
-              chip(CameraCatalog.byId(id).name, stock == id, () => onStock(stock == id ? null : id)),
-          ],
-          if (months.length > 1) ...[
-            gap(),
-            for (final k in months) chip(monthLabel(k), month == k, () => onMonth(month == k ? null : k)),
-          ],
+          if (stocks.length > 1)
+            chip(
+              stock == null ? 'Film' : CameraCatalog.byId(stock!).name,
+              stock != null,
+              menu: true,
+              () => pick(
+                'Film',
+                [
+                  if (stock != null) (null, 'All films'),
+                  for (final id in stocks) (id, '${CameraCatalog.byId(id).name} (${counts[id]})'),
+                ],
+                stock,
+                onStock,
+              ),
+            ),
+          if (months.length > 1)
+            chip(
+              month == null ? 'Month' : monthLabel(month!),
+              month != null,
+              menu: true,
+              () => pick(
+                'Month',
+                [if (month != null) (null, 'All months'), for (final k in months) (k, monthLabel(k))],
+                month,
+                onMonth,
+              ),
+            ),
+          if (origins.isNotEmpty)
+            chip(
+              origin == null ? 'Taken by' : (origin!.isEmpty ? 'Me' : origin!),
+              origin != null,
+              menu: true,
+              () => pick(
+                'Taken by',
+                [
+                  if (origin != null) (null, 'Everyone'),
+                  ('', 'Me'),
+                  for (final o in origins) (o, '$o (Party Roll)'),
+                ],
+                origin,
+                onOrigin,
+              ),
+            ),
         ],
       ),
     );
@@ -1133,8 +1255,6 @@ class _BoardFilters extends StatelessWidget {
 class _Header extends StatelessWidget {
   const _Header({
     required this.onBack,
-    required this.inStudio,
-    required this.onStudio,
     required this.unsaved,
     required this.total,
     required this.saving,
@@ -1142,10 +1262,6 @@ class _Header extends StatelessWidget {
   });
 
   final VoidCallback onBack;
-
-  /// Prints in the Studio (the badge on its door).
-  final int inStudio;
-  final VoidCallback onStudio;
   final int unsaved;
   final int total;
   final bool saving;
@@ -1154,9 +1270,10 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const ink = Color(0xFFF3E3C8);
+    final allSaved = total > 0 && unsaved == 0 && !saving;
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-      padding: const EdgeInsets.fromLTRB(4, 4, 10, 4),
+      padding: const EdgeInsets.fromLTRB(4, 4, 8, 4),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(6),
         gradient: const LinearGradient(colors: [Color(0xFF6B4423), Color(0xFF8A5A33), Color(0xFF5C3A1E)]),
@@ -1182,12 +1299,11 @@ class _Header extends StatelessWidget {
                   )
                 : const SizedBox.shrink(),
           ),
-          Expanded(
+          const Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // (one line, shrunk to fit beside the Studio door)
-                const FittedBox(
+                FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Text(
@@ -1196,90 +1312,115 @@ class _Header extends StatelessWidget {
                     style: TextStyle(color: ink, fontWeight: FontWeight.w900, letterSpacing: 3, fontSize: 16),
                   ),
                 ),
-                // Save all lives here now, under the title.
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 220),
-                  layoutBuilder: (current, previous) =>
-                      Stack(alignment: Alignment.centerLeft, children: [...previous, ?current]),
-                  child: total == 0 || (unsaved == 0 && !saving)
-                      ? Row(
-                          key: const ValueKey('saved'),
-                          children: [
-                            if (total > 0) ...[
-                              const Icon(Icons.check_circle, size: 13, color: Color(0xFFB9E3A0)),
-                              const SizedBox(width: 4),
-                            ],
-                            Flexible(
-                              child: Text(
-                                total > 0 ? 'all saved · hold to share' : 'tap to inspect · hold to share',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(color: Color(0xFFD8C3A0), fontSize: 11),
-                              ),
-                            ),
-                          ],
-                        )
-                      : GestureDetector(
-                          key: const ValueKey('save'),
-                          behavior: HitTestBehavior.opaque,
-                          onTap: saving ? null : onSaveAll,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 3),
-                            child: Row(
-                              children: [
-                                if (saving)
-                                  const SizedBox(
-                                    width: 11,
-                                    height: 11,
-                                    child: CircularProgressIndicator(strokeWidth: 1.5, color: ink),
-                                  )
-                                else
-                                  const Icon(Icons.download, size: 14, color: ink),
-                                const SizedBox(width: 4),
-                                Flexible(
-                                  child: Text(
-                                    saving ? 'Saving…' : 'Save all ($unsaved) to Photos',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: ink,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
+                Text(
+                  'tap to inspect · hold to share',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: Color(0xFFD8C3A0), fontSize: 11),
                 ),
               ],
             ),
           ),
           const SizedBox(width: 6),
-          // The Studio's door (a badge: prints waiting there).
-          Badge(
-            isLabelVisible: inStudio > 0,
-            label: Text('$inStudio'),
-            // (warm amber, big enough to read at a glance)
-            backgroundColor: const Color(0xFFF2A65A),
-            textColor: const Color(0xFF3A2010),
-            largeSize: 21,
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900),
-            offset: const Offset(6, -8),
-            child: FilledButton.icon(
-              onPressed: onStudio,
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFFF3E3C8),
-                foregroundColor: const Color(0xFF4A3220),
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
-              ),
-              icon: const StudioHouseIcon(),
-              label: const Text('Studio'),
+          // Save all, on the right.
+          if (total > 0)
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              child: allSaved
+                  ? const Padding(
+                      key: ValueKey('saved'),
+                      padding: EdgeInsets.symmetric(horizontal: 8),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.check_circle, size: 15, color: Color(0xFFB9E3A0)),
+                          SizedBox(width: 5),
+                          Text('All saved', style: TextStyle(color: Color(0xFFD8C3A0), fontSize: 12.5)),
+                        ],
+                      ),
+                    )
+                  : FilledButton.icon(
+                      key: const ValueKey('save'),
+                      onPressed: saving ? null : onSaveAll,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFFF3E3C8),
+                        foregroundColor: const Color(0xFF4A3220),
+                        disabledBackgroundColor: const Color(0xAAF3E3C8),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      icon: saving
+                          ? const SizedBox(
+                              width: 13,
+                              height: 13,
+                              child: CircularProgressIndicator(strokeWidth: 1.6, color: Color(0xFF4A3220)),
+                            )
+                          : const Icon(Icons.download, size: 17),
+                      label: Text(
+                        saving ? 'Saving…' : 'Save all ($unsaved)',
+                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                      ),
+                    ),
             ),
-          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Under the header: the Studio's door, and Party Roll's beside it.
+class _Doors extends ConsumerWidget {
+  const _Doors({required this.inStudio, required this.onStudio});
+
+  /// Prints in the Studio (the badge on its door).
+  final int inStudio;
+  final VoidCallback onStudio;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final party = ref.watch(partyEnabledProvider);
+    ButtonStyle style(Color bg, Color fg) => FilledButton.styleFrom(
+      backgroundColor: bg,
+      foregroundColor: fg,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+    );
+    final studio = Badge(
+      isLabelVisible: inStudio > 0,
+      label: Text('$inStudio'),
+      backgroundColor: const Color(0xFFF2A65A),
+      textColor: const Color(0xFF3A2010),
+      largeSize: 21,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w900),
+      offset: const Offset(-2, -8),
+      child: SizedBox(
+        width: double.infinity,
+        child: FilledButton.icon(
+          onPressed: onStudio,
+          style: style(const Color(0xFFF3E3C8), const Color(0xFF4A3220)),
+          icon: const StudioHouseIcon(),
+          label: const Text('Studio'),
+        ),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 2),
+      child: Row(
+        children: [
+          Expanded(child: studio),
+          if (party) ...[
+            const SizedBox(width: 10),
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: () => Navigator.of(context).push(PartyHomeScreen.route()),
+                style: style(PartyColors.safelight, PartyColors.ink),
+                icon: const Icon(Icons.celebration_outlined, size: 19),
+                label: const Text('Party Roll'),
+              ),
+            ),
+          ],
         ],
       ),
     );

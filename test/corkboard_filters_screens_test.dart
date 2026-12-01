@@ -118,10 +118,14 @@ void main() {
     await settle();
     expect(tester.takeException(), isNull);
     expect(find.text('All'), findsOneWidget);
-    expect(find.text('Golden 200'), findsOneWidget);
+    expect(find.text('Film'), findsOneWidget);
     await shot('corkboard_filters');
-    await tester.tap(find.text('Golden 200'));
+    // one button per kind of filter: Film opens the list
+    await tester.tap(find.text('Film'));
     await settle();
+    await tester.tap(find.textContaining('Golden 200 ('));
+    await settle();
+    expect(find.text('Golden 200'), findsOneWidget, reason: 'the button shows the film picked');
     expect(tester.takeException(), isNull);
     expect(find.byType(PinnedPrint), findsNWidgets(6));
     await shot('corkboard_filters_golden');

@@ -166,7 +166,7 @@ class FakePartyServer implements PartyApi {
     if (_store['removed$code'] == true) {
       throw const PartyApiException('A host took you out of this Party Roll.', retry: false);
     }
-    if (!e.liveAt(DateTime.now())) throw const PartyApiException('This Party Roll has ended.', retry: false);
+    if (e.endedAt(DateTime.now())) throw const PartyApiException('This Party Roll has ended.', retry: false);
     if (me < 0 && !e.joiningOpen) {
       throw const PartyApiException('The host has closed joining for now.', retry: false);
     }
@@ -182,11 +182,19 @@ class FakePartyServer implements PartyApi {
     required String name,
     required String hostName,
     required List<String> rolls,
+    required DateTime startsAt,
     required DateTime endsAt,
     required PartyReveal reveal,
   }) async {
     await _trip();
-    final e = _newEvent(name: name, hostName: hostName, rolls: rolls, endsAt: endsAt, reveal: reveal);
+    final e = _newEvent(
+      name: name,
+      hostName: hostName,
+      rolls: rolls,
+      startsAt: startsAt,
+      endsAt: endsAt,
+      reveal: reveal,
+    );
     await _put(e);
     await _putRows('guests', e.code, [
       {'id': 'me', 'name': hostName, 'role': PartyRole.host.name, 'me': true},
@@ -198,10 +206,11 @@ class FakePartyServer implements PartyApi {
     required String name,
     required String hostName,
     required List<String> rolls,
+    DateTime? startsAt,
     required DateTime endsAt,
     required PartyReveal reveal,
   }) {
-    final now = DateTime.now();
+    final now = startsAt ?? DateTime.now();
     final revealAt = reveal == PartyReveal.instant ? now : PartyEvent.morningAfter(endsAt);
     final code = PartyInvite.newCode();
     return PartyEvent(

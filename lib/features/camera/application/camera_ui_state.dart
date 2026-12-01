@@ -282,7 +282,7 @@ class AppModeNotifier extends Notifier<AppMode> {
     // (a Party Roll event steps out on the digital cameras)
     ref
         .read(partyProvider.notifier)
-        .followCamera(CameraCatalog.byId(ref.read(selectedCameraProvider)[mode]!));
+        .followCamera(CameraCatalog.byId(ref.read(selectedCameraProvider)[mode]!), modeSwitch: true);
     await ref.read(sharedPrefsProvider).setString(PrefKeys.mode, mode.name);
   }
 
@@ -323,10 +323,13 @@ class SelectedCameraNotifier extends Notifier<Map<AppMode, String>> {
   /// Pro it only shuffles through the free ones (the picker shows the rest).
   Future<void> step(AppMode mode, int delta) {
     final pro = ref.read(proProvider);
-    // In a Party Roll event: through its rolls only.
-    final party = mode == AppMode.film ? ref.read(partyShootingProvider) : null;
-    final list = party != null
-        ? [for (final id in party.knownRolls) CameraCatalog.byId(id)]
+    // In a Party Roll event: through its cameras in this mode only.
+    final party = [
+      for (final id in ref.read(partyShootingProvider)?.knownRolls ?? const <String>[])
+        if (CameraCatalog.byId(id).mode == mode) CameraCatalog.byId(id),
+    ];
+    final list = party.isNotEmpty
+        ? party
         : [
             for (final c in CameraCatalog.forMode(mode))
               if (pro || !c.pro) c,

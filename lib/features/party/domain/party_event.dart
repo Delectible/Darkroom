@@ -47,7 +47,8 @@ class PartyEvent {
   final String name;
   final String hostName;
 
-  /// The film stocks guests shoot (catalog ids, film only), 1 to 3.
+  /// The cameras and film stocks guests shoot (catalog ids, film or
+  /// digital), 1 to 3.
   final List<String> rolls;
   final DateTime startsAt;
   final DateTime endsAt;
@@ -69,13 +70,19 @@ class PartyEvent {
   /// The rolls the catalog still has (an id from a newer app is skipped).
   List<String> get knownRolls => [
     for (final id in rolls)
-      if (CameraCatalog.film.any((s) => s.id == id)) id,
+      if (CameraCatalog.all.any((s) => s.id == id)) id,
   ];
 
   String get link => PartyInvite.linkFor(code);
 
-  /// Shots still go in until the end time.
-  bool liveAt(DateTime now) => now.isBefore(endsAt);
+  /// Shots go in from the start time until the end time.
+  bool liveAt(DateTime now) => !now.isBefore(startsAt) && now.isBefore(endsAt);
+
+  /// Not started yet (people can join already).
+  bool upcomingAt(DateTime now) => now.isBefore(startsAt);
+
+  /// Over: no more shots.
+  bool endedAt(DateTime now) => !now.isBefore(endsAt);
 
   /// The photos can be seen.
   bool revealedAt(DateTime now) => !now.isBefore(revealAt);

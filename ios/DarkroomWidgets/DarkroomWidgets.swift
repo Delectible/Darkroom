@@ -640,10 +640,271 @@ struct LookProvider: ControlValueProvider {
   func currentValue() async throws -> String { Shared.load().look }
 }
 
+// MARK: - Photo widget (a photo of yours, now and then)
+
+enum PhotoEvery: String, AppEnum {
+  case hour, day, random
+  static let typeDisplayRepresentation: TypeDisplayRepresentation = "New photo"
+  static let caseDisplayRepresentations: [PhotoEvery: DisplayRepresentation] = [
+    .hour: "Every hour", .day: "Every day", .random: "Random",
+  ]
+}
+
+enum PhotoSource: String, AppEnum {
+  case everything, film, digital, favourites, party
+  static let typeDisplayRepresentation: TypeDisplayRepresentation = "Photos from"
+  static let caseDisplayRepresentations: [PhotoSource: DisplayRepresentation] = [
+    .everything: "Everything", .film: "Film prints", .digital: "Digital photos",
+    .favourites: "Favourites", .party: "Party Rolls",
+  ]
+}
+
+enum PhotoStyle: String, AppEnum {
+  case stamp, print, clean
+  static let typeDisplayRepresentation: TypeDisplayRepresentation = "Style"
+  static let caseDisplayRepresentations: [PhotoStyle: DisplayRepresentation] = [
+    .stamp: "Date stamp", .print: "Print", .clean: "Clean",
+  ]
+}
+
+struct PhotoIntent: WidgetConfigurationIntent {
+  static let title: LocalizedStringResource = "Darkroom photo"
+  static let description = IntentDescription("A photo of yours, now and then.")
+  @Parameter(title: "New photo", default: .day) var every: PhotoEvery
+  @Parameter(title: "Photos from", default: .everything) var source: PhotoSource
+  @Parameter(title: "Style", default: .stamp) var style: PhotoStyle
+  @Parameter(title: "Show the date", default: true) var showDate: Bool
+}
+
+struct PoolPhoto {
+  let id: String
+  let at: Date
+  let digital: Bool
+  let cats: [String]
+  let camera: String
+
+  /// The pool the app shared ("pool" in the data item, pictures in "photos").
+  static func load() -> (list: [PoolPhoto], pictures: [String: String]) {
+    guard let prefix = Bundle.main.object(forInfoDictionaryKey: "DarkroomKeychainPrefix") as? String,
+      !prefix.isEmpty, !prefix.hasPrefix("$")
+    else { return ([], [:]) }
+    func item(_ account: String) -> [String: Any]? {
+      let query: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: "com.dingo.darkroom.widget",
+        kSecAttrAccount as String: account,
+        kSecAttrAccessGroup as String: prefix + "com.dingo.darkroom.shared",
+        kSecReturnData as String: true,
+        kSecMatchLimit as String: kSecMatchLimitOne,
+      ]
+      var out: AnyObject?
+      guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess, let data = out as? Data else {
+        return nil
+      }
+      return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+    }
+    let list = (item("data")?["pool"] as? [[String: Any]] ?? []).compactMap { p -> PoolPhoto? in
+      guard let id = p["id"] as? String, let at = p["at"] as? Double else { return nil }
+      return PoolPhoto(
+        id: id, at: Date(timeIntervalSince1970: at / 1000), digital: p["digital"] as? Bool ?? false,
+        cats: p["cats"] as? [String] ?? [], camera: p["camera"] as? String ?? "")
+    }
+    return (list, (item("photos") as? [String: String]) ?? [:])
+  }
+}
+
+struct PhotoEntry: TimelineEntry {
+  let date: Date
+  let photo: PoolPhoto?
+  let image: UIImage?
+  let style: PhotoStyle
+  let showDate: Bool
+  var sample = false
+}
+
+/// A small seeded random (the same picks for the same slot, every redraw).
+private struct Seeded: RandomNumberGenerator {
+  var state: UInt64
+  init(_ seed: UInt64) { state = seed &+ 0x9E37_79B9_7F4A_7C15 }
+  mutating func next() -> UInt64 {
+    state = state &+ 0x9E37_79B9_7F4A_7C15
+    var z = state
+    z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+    z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+    return z ^ (z >> 31)
+  }
+}
+
+struct PhotoProvider: AppIntentTimelineProvider {
+  func placeholder(in context: Context) -> PhotoEntry {
+    PhotoEntry(date: Date(), photo: nil, image: nil, style: .stamp, showDate: true, sample: true)
+  }
+
+  func snapshot(for config: PhotoIntent, in context: Context) async -> PhotoEntry {
+    let (list, pics) = PoolPhoto.load()
+    let p = list.first { pics[$0.id] != nil }
+    guard let p else {
+      return PhotoEntry(date: Date(), photo: nil, image: nil, style: config.style, showDate: config.showDate,
+        sample: context.isPreview)
+    }
+    return entry(p, pics, Date(), config)
+  }
+
+  private func entry(_ p: PoolPhoto, _ pics: [String: String], _ date: Date, _ config: PhotoIntent) -> PhotoEntry {
+    let image = pics[p.id].flatMap { Data(base64Encoded: $0) }.flatMap { UIImage(data: $0) }
+    return PhotoEntry(date: date, photo: p, image: image, style: config.style, showDate: config.showDate)
+  }
+
+  func timeline(for config: PhotoIntent, in context: Context) async -> Timeline<PhotoEntry> {
+    let (all, pics) = PoolPhoto.load()
+    let list = all.filter { p in
+      pics[p.id] != nil && (config.source == .everything || p.cats.contains(config.source.rawValue))
+    }
+    let now = Date()
+    guard !list.isEmpty else {
+      let e = PhotoEntry(date: now, photo: nil, image: nil, style: config.style, showDate: config.showDate)
+      return Timeline(entries: [e], policy: .after(now.addingTimeInterval(6 * 3600)))
+    }
+    // Change times: each hour / day from a fixed start, or random gaps of
+    // 1 to 24 hours (seeded by the day, so a redraw keeps the same plan).
+    let cal = Calendar.current
+    var times: [Date] = []
+    switch config.every {
+    case .hour:
+      let start = cal.dateInterval(of: .hour, for: now)!.start
+      times = (0..<12).map { start.addingTimeInterval(Double($0) * 3600) }
+    case .day:
+      let start = cal.startOfDay(for: now)
+      times = (0..<3).map { cal.date(byAdding: .day, value: $0, to: start)! }
+    case .random:
+      let day = cal.startOfDay(for: now)
+      var rng = Seeded(UInt64(day.timeIntervalSince1970))
+      var t = day.addingTimeInterval(-24 * 3600)
+      while t < now.addingTimeInterval(3 * 24 * 3600) {
+        times.append(t)
+        t = t.addingTimeInterval(Double(Int.random(in: 3600...(24 * 3600), using: &rng)))
+      }
+      if let i = times.lastIndex(where: { $0 <= now }) { times = Array(times[i...]) }
+    }
+    var entries: [PhotoEntry] = []
+    for t in times {
+      var rng = Seeded(UInt64(t.timeIntervalSince1970) ^ UInt64(config.source.rawValue.utf8.reduce(0) { $0 &* 31 &+ Int($1) } & 0xffff))
+      let p = list[Int.random(in: 0..<list.count, using: &rng)]
+      entries.append(entry(p, pics, max(t, now), config))
+    }
+    return Timeline(entries: entries, policy: .atEnd)
+  }
+}
+
+struct PhotoWidgetView: View {
+  let entry: PhotoEntry
+  @Environment(\.widgetFamily) var family
+
+  private var stamp: String {
+    guard let at = entry.photo?.at else { return "" }
+    let f = DateFormatter()
+    f.dateFormat = "''yy MM dd"
+    return f.string(from: at)
+  }
+
+  private var url: URL {
+    guard let p = entry.photo else { return link("camera") }
+    return link(p.digital ? "photo/\(p.id)" : "print/\(p.id)")
+  }
+
+  @ViewBuilder private var picture: some View {
+    if let image = entry.image {
+      Image(uiImage: image).resizable().scaledToFill()
+    } else {
+      LinearGradient(
+        colors: [Color(red: 0.96, green: 0.81, blue: 0.54), Color(red: 0.89, green: 0.54, blue: 0.31),
+          Color(red: 0.43, green: 0.23, blue: 0.3), Color(red: 0.12, green: 0.1, blue: 0.16)],
+        startPoint: .top, endPoint: .bottom)
+    }
+  }
+
+  var body: some View {
+    if entry.photo == nil && !entry.sample {
+      VStack(spacing: 6) {
+        Wordmark()
+        Text("Nothing taken yet.\nStart shooting now!")
+          .font(Palette.body(15)).foregroundStyle(Palette.ink).multilineTextAlignment(.center)
+      }
+      .padding(12)
+      .widgetURL(link("camera"))
+      .containerBackground(for: .widget) { Palette.paper }
+    } else {
+      content.widgetURL(url)
+    }
+  }
+
+  @ViewBuilder private var content: some View {
+    switch entry.style {
+    case .print:
+      VStack(spacing: 0) {
+        picture.frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
+          .clipShape(RoundedRectangle(cornerRadius: 3))
+        HStack {
+          if entry.showDate, let at = entry.photo?.at {
+            Text(at.formatted(.dateTime.month(.abbreviated).day().year(.twoDigits)))
+              .font(.system(size: 14, weight: .medium, design: .serif).italic())
+              .foregroundStyle(Color(red: 0.29, green: 0.25, blue: 0.21))
+          }
+          Spacer()
+        }
+        .frame(height: 24)
+      }
+      .padding(EdgeInsets(top: 9, leading: 9, bottom: 2, trailing: 9))
+      .containerBackground(for: .widget) { Color(red: 0.953, green: 0.933, blue: 0.902) }
+    case .clean:
+      ZStack(alignment: .bottomLeading) {
+        Color.clear
+        if entry.showDate, let p = entry.photo {
+          LinearGradient(colors: [.clear, .black.opacity(0.65)], startPoint: .top, endPoint: .bottom)
+            .frame(height: 58)
+          VStack(alignment: .leading, spacing: 1) {
+            Text(p.at.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
+              .font(.system(size: 13, weight: .semibold))
+            if !p.camera.isEmpty { Text(p.camera).font(.system(size: 11)).opacity(0.8) }
+          }
+          .foregroundStyle(.white)
+          .padding(.leading, 13).padding(.bottom, 10)
+        }
+      }
+      .containerBackground(for: .widget) { picture }
+    case .stamp:
+      ZStack(alignment: .bottomTrailing) {
+        Color.clear
+        if entry.showDate, entry.photo != nil {
+          Text(stamp)
+            .font(.system(size: 17, weight: .medium, design: .monospaced))
+            .foregroundStyle(Color(red: 1, green: 0.6, blue: 0.18))
+            .shadow(color: Color(red: 1, green: 0.48, blue: 0).opacity(0.7), radius: 4)
+            .padding(.trailing, 12).padding(.bottom, 9)
+        }
+      }
+      .containerBackground(for: .widget) { picture }
+    }
+  }
+}
+
+struct PhotoWidget: Widget {
+  var body: some WidgetConfiguration {
+    AppIntentConfiguration(kind: "DarkroomPhoto", intent: PhotoIntent.self, provider: PhotoProvider()) { entry in
+      PhotoWidgetView(entry: entry)
+    }
+    .configurationDisplayName("Darkroom photo")
+    .description("One of your photos, changing now and then.")
+    .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+    .contentMarginsDisabled()
+  }
+}
+
 @main
 struct DarkroomWidgets: WidgetBundle {
   var body: some Widget {
     DevelopingWidget()
+    PhotoWidget()
     if #available(iOS 18.0, *) {
       OpenDarkroomControl()
     }

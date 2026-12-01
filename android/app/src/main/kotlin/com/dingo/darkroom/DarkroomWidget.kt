@@ -41,7 +41,8 @@ class DarkroomWidget : AppWidgetProvider() {
         /// The app sent new data (MainActivity): saved, then every widget redrawn.
         fun save(context: Context, json: String, images: Map<String, ByteArray>) {
             val dir = File(context.filesDir, "widget").apply { mkdirs() }
-            for ((id, bytes) in images) File(dir, "$id.png").writeBytes(bytes)
+            for ((id, bytes) in images) if (!id.startsWith("pool_")) File(dir, "$id.png").writeBytes(bytes)
+            PhotoWidget.savePool(context, json, images)
             try {
                 val o = JSONObject(json)
                 val ids = (o.optJSONArray("cameras")?.let { a ->
@@ -63,6 +64,7 @@ class DarkroomWidget : AppWidgetProvider() {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, DarkroomWidget::class.java))
             for (id in ids) draw(context, manager, id)
+            PhotoWidget.updateAll(context)
             // the Live Update (lock screen, status bar chip) from the same data
             LiveUpdate.update(context, context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("json", null))
             schedule(context)

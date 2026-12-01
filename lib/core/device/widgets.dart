@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +12,7 @@ import 'package:image/image.dart' as img;
 
 import '../../features/cameras/domain/camera_catalog.dart';
 import '../brand/app_look.dart';
+import '../db/favourites.dart';
 import '../db/media_repository.dart';
 import '../../features/corkboard/application/sample_prints.dart';
 import '../../features/party/application/party_state.dart';
@@ -58,6 +60,7 @@ abstract final class WidgetBridge {
   static Timer? _debounce;
   static String? _sentImages;
   static String? _sentPrints;
+  static Set<String> _sentPool = const {};
 
   /// A print's slight tilt, its own for good: from its id, -5.7..5.7
   /// degrees, never nearly straight (digital pictures sit straight).
@@ -87,6 +90,72 @@ abstract final class WidgetBridge {
     try {
       final bytes = await File(path).readAsBytes();
       return await Isolate.run(() => _png(bytes, 360));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The photo widget's pool (see publish): (item, digital?, its kinds).
+  static Future<List<({MediaItem item, bool digital, List<String> cats})>> _poolOf(
+    ProviderContainer c,
+    MediaRepository film,
+    MediaRepository sd,
+    DateTime now,
+  ) async {
+    Set<String> stars;
+    try {
+      stars = c.read(favouritesProvider);
+    } catch (_) {
+      stars = const {};
+    }
+    final all = <({MediaItem item, bool digital, List<String> cats})>[];
+    for (final (repo, digital) in [(film, false), (sd, true)]) {
+      for (final m in await repo.readyItems()) {
+        if (m.kind != MediaKind.photo || m.readyAt.isAfter(now) || SamplePrints.isSample(m)) continue;
+        if (_pictureOf(m) == null) continue;
+        all.add((
+          item: m,
+          digital: digital,
+          cats: [
+            if (m.fromParty) 'party' else if (digital) 'digital' else 'film',
+            if (stars.contains(m.id)) 'favourites',
+          ],
+        ));
+      }
+    }
+    // (the same pick all day: a new one tomorrow)
+    final rnd = math.Random(now.year * 1000 + now.month * 40 + now.day);
+    final shuffled = [...all]..shuffle(rnd);
+    final picked = <String, ({MediaItem item, bool digital, List<String> cats})>{};
+    for (final cat in const ['film', 'digital', 'favourites', 'party']) {
+      for (final p in shuffled.where((p) => p.cats.contains(cat)).take(4)) {
+        picked[p.item.id] = p;
+      }
+    }
+    for (final p in shuffled) {
+      if (picked.length >= 16) break;
+      picked[p.item.id] = p;
+    }
+    return picked.values.take(16).toList();
+  }
+
+  /// A pool photo: a 360 px JPEG, made on the CPU.
+  static Future<Uint8List?> _poolPicture(String path) async {
+    try {
+      final bytes = await File(path).readAsBytes();
+      return await Isolate.run(() {
+        final d = img.decodeImage(bytes);
+        if (d == null) return null;
+        final long = math.max(d.width, d.height);
+        final small = long > 360
+            ? img.copyResize(
+                d,
+                width: d.width >= d.height ? 360 : null,
+                height: d.height > d.width ? 360 : null,
+              )
+            : d;
+        return img.encodeJpg(small, quality: 74);
+      });
     } catch (_) {
       return null;
     }
@@ -272,6 +341,16 @@ abstract final class WidgetBridge {
           if (png != null) images[name] = png;
         }
       }
+      // The photo widget's pool: up to 16 photos, a few of each kind (film,
+      // digital, favourites, Party Roll) so every choice has some, picked
+      // afresh each day; small JPEGs, only the new ones sent.
+      final pool = await _poolOf(c, film, sd, now);
+      for (final p in pool) {
+        if (_sentPool.contains(p.item.id)) continue;
+        final path = _pictureOf(p.item);
+        final jpg = path == null ? null : await _poolPicture(path);
+        if (jpg != null) images['pool_${p.item.id}'] = jpg;
+      }
       final json = jsonEncode({
         'look': Look.current.name,
         'ready': [for (final m in pending) m.readyAt.millisecondsSinceEpoch],
@@ -283,11 +362,22 @@ abstract final class WidgetBridge {
         'upcoming': printOf(upcoming, digital: false),
         'party': partyJson,
         'live': c.read(liveUpdateProvider),
+        'pool': [
+          for (final p in pool)
+            {
+              'id': p.item.id,
+              'at': p.item.capturedAt.millisecondsSinceEpoch,
+              'digital': p.digital,
+              'cats': p.cats,
+              'camera': CameraCatalog.byId(p.item.cameraId).name,
+            },
+        ],
       });
       final ok = await _channel.invokeMethod<bool>('update', {'json': json, 'images': images});
       if (ok == true) {
         _sentImages = key;
         _sentPrints = printKey;
+        _sentPool = {for (final p in pool) p.item.id};
       }
     } catch (_) {
       // (no widgets here, or the app is closing)

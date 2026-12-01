@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_description">What\'s in the developer, and your favourite cameras.</string>
+    <string name="photo_widget_description">One of your photos, changing now and then.</string>
     <string name="tile_label">Darkroom</string>
 </resources>

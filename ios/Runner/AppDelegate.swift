@@ -299,7 +299,18 @@ import os
     // each camera's picture, small, as JPEG inside the item (kept from the
     // last write when not sent again)
     var pics = (readWidgets(prefix: prefix)?["pictures"] as? [String: String]) ?? [:]
-    for (id, data) in images {
+    // the photo widget's pool: its own item (already small JPEGs), kept
+    // only for the photos still in the pool
+    let poolIds = Set(((obj["pool"] as? [[String: Any]]) ?? []).compactMap { $0["id"] as? String })
+    var poolPics = (readWidgets(prefix: prefix, account: "photos") as? [String: String]) ?? [:]
+    for (key, data) in images where key.hasPrefix("pool_") {
+      poolPics[String(key.dropFirst(5))] = data.data.base64EncodedString()
+    }
+    poolPics = poolPics.filter { poolIds.contains($0.key) }
+    if let blob = try? JSONSerialization.data(withJSONObject: poolPics) {
+      _ = saveWidgets(prefix: prefix, account: "photos", blob: blob)
+    }
+    for (id, data) in images where !id.hasPrefix("pool_") {
       if let image = UIImage(data: data.data) {
         // (the latest print bigger, as JPEG: it's a photo; cameras small PNGs)
         let print = id.hasPrefix("__")
@@ -322,10 +333,18 @@ import os
     pics = pics.filter { ids.contains($0.key) }
     obj["pictures"] = pics
     guard let blob = try? JSONSerialization.data(withJSONObject: obj) else { return false }
+    let status = saveWidgets(prefix: prefix, account: "data", blob: blob)
+    WidgetCenter.shared.reloadAllTimelines()
+    // (the lock screen / Control Center button's rabbit follows the icon)
+    if #available(iOS 18.0, *) { ControlCenter.shared.reloadAllControls() }
+    return status == errSecSuccess
+  }
+
+  private static func saveWidgets(prefix: String, account: String, blob: Data) -> OSStatus {
     let base: [String: Any] = [
       kSecClass as String: kSecClassGenericPassword,
       kSecAttrService as String: "com.dingo.darkroom.widget",
-      kSecAttrAccount as String: "data",
+      kSecAttrAccount as String: account,
       kSecAttrAccessGroup as String: prefix + "com.dingo.darkroom.shared",
     ]
     let update: [String: Any] = [
@@ -336,17 +355,14 @@ import os
     if status == errSecItemNotFound {
       status = SecItemAdd(base.merging(update) { $1 } as CFDictionary, nil)
     }
-    WidgetCenter.shared.reloadAllTimelines()
-    // (the lock screen / Control Center button's rabbit follows the icon)
-    if #available(iOS 18.0, *) { ControlCenter.shared.reloadAllControls() }
-    return status == errSecSuccess
+    return status
   }
 
-  private static func readWidgets(prefix: String) -> [String: Any]? {
+  private static func readWidgets(prefix: String, account: String = "data") -> [String: Any]? {
     let query: [String: Any] = [
       kSecClass as String: kSecClassGenericPassword,
       kSecAttrService as String: "com.dingo.darkroom.widget",
-      kSecAttrAccount as String: "data",
+      kSecAttrAccount as String: account,
       kSecAttrAccessGroup as String: prefix + "com.dingo.darkroom.shared",
       kSecReturnData as String: true,
       kSecMatchLimit as String: kSecMatchLimitOne,

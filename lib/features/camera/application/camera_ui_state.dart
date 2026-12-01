@@ -130,6 +130,9 @@ class PrefKeys {
   static const partyLocal = 'party.local';
   static const partyServer = 'party.server';
 
+  /// Parties the viewfinder has already said "your photos now go to" for.
+  static const partyAnnounced = 'party.announced';
+
   /// The Debug window was opened with the password on this phone (its key).
   static const debugUnlocked = 'debug.unlocked';
 
@@ -143,6 +146,7 @@ class PrefKeys {
     partyOwnCamera,
     partyLocal,
     partyServer,
+    partyAnnounced,
     'party.vault.key', // (PartyVault.prefKeys)
     'party.vault.invite',
     'party.vault.events',

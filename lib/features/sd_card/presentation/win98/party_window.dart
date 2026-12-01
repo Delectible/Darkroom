@@ -188,7 +188,7 @@ class _PartyWindowState extends ConsumerState<_PartyWindow> {
                             Win98Button(
                               minWidth: 74,
                               onPressed: () => openBoard(picked),
-                              child: const Text('See all'),
+                              child: const Text('See all...'),
                             ),
                           ],
                         ),
@@ -216,12 +216,12 @@ class _PartyWindowState extends ConsumerState<_PartyWindow> {
                     select(picked);
                     open(PartyEventScreen.route());
                   },
-                  child: const Text('Party info'),
+                  child: const Text('Party info...'),
                 ),
               Win98Button(
                 minWidth: 74,
                 onPressed: () => open(PartyHomeScreen.route()),
-                child: const Text('New party'),
+                child: const Text('New party...'),
               ),
               Win98Button(minWidth: 74, onPressed: () => nav.pop(), child: const Text('Close')),
             ],

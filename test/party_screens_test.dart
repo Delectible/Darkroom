@@ -236,7 +236,7 @@ void main() {
       c.read(partyProvider.notifier).update(await server.refresh(e));
     });
     await window('win98');
-    expect(find.text('See all'), findsOneWidget);
+    expect(find.text('See all...'), findsOneWidget);
     await save(tester, 'win98');
   });
 

@@ -628,7 +628,6 @@ class _ScrapbookEditorState extends ConsumerState<ScrapbookEditor> {
       resizeToAvoidBottomInset: false,
       appBar: StudioTitleBar(
         title: 'Scrapbook',
-        handwritten: true,
         actions: [
           if (_picked != null)
             TextButton(

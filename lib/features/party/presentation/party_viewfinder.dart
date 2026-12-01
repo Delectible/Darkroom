@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/device/haptics.dart';
 import '../../../core/device/physical_orientation.dart';
 import '../../../core/device/upright.dart';
+import '../../../core/providers.dart';
+import '../../camera/application/camera_ui_state.dart' show PrefKeys;
 import '../application/party_state.dart';
 import '../application/party_uploader.dart';
 import '../domain/party_event.dart';
@@ -80,11 +82,99 @@ class PartyViewfinderMark extends ConsumerWidget {
                 ),
               ),
             ),
+            if (shooting != null)
+              Positioned.fill(
+                child: RotatedBox(
+                  quarterTurns: q,
+                  child: _JoinedNote(event: shooting),
+                ),
+              ),
           ],
         );
       },
     );
   }
+}
+
+/// Once per party, the first time its photos start going to it: "Your
+/// photos now go to (the party)", in the middle of the frame for a few seconds.
+class _JoinedNote extends ConsumerStatefulWidget {
+  const _JoinedNote({required this.event});
+
+  final PartyEvent event;
+
+  @override
+  ConsumerState<_JoinedNote> createState() => _JoinedNoteState();
+}
+
+class _JoinedNoteState extends ConsumerState<_JoinedNote> {
+  bool _show = false;
+  Timer? _hide;
+
+  @override
+  void initState() {
+    super.initState();
+    _check();
+  }
+
+  @override
+  void didUpdateWidget(_JoinedNote old) {
+    super.didUpdateWidget(old);
+    if (old.event.id != widget.event.id) _check();
+  }
+
+  void _check() {
+    List<String> said;
+    try {
+      said = ref.read(sharedPrefsProvider).getStringList(PrefKeys.partyAnnounced) ?? const [];
+    } catch (_) {
+      return; // (no settings: tests)
+    }
+    if (said.contains(widget.event.id)) return;
+    unawaited(
+      ref.read(sharedPrefsProvider).setStringList(PrefKeys.partyAnnounced, [
+        ...said.length > 20 ? said.sublist(said.length - 20) : said,
+        widget.event.id,
+      ]),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _show = true);
+    });
+    _hide?.cancel();
+    _hide = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _show = false);
+    });
+  }
+
+  @override
+  void dispose() {
+    _hide?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: Center(
+      child: AnimatedOpacity(
+        opacity: _show ? 1 : 0,
+        duration: const Duration(milliseconds: 300),
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 24),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(
+            color: const Color(0xD9120E09),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0x99F2C14E)),
+          ),
+          child: Text(
+            'Your photos now go to\n${widget.event.name}',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: PartyColors.safelight, fontWeight: FontWeight.w700, fontSize: 14.5),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// Joined, not open yet: when it opens (shots are your own until then).

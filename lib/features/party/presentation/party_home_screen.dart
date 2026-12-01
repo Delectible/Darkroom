@@ -406,27 +406,20 @@ class _PartyCreateScreenState extends ConsumerState<PartyCreateScreen> {
           }),
           const SizedBox(height: 22),
           const Text('Photos appear', style: PartyStyle.label),
-          RadioGroup<PartyReveal>(
-            groupValue: _reveal,
-            onChanged: (v) => setState(() => _reveal = v!),
-            child: Column(
-              children: [
-                for (final r in PartyReveal.values)
-                  RadioListTile<PartyReveal>(
-                    contentPadding: EdgeInsets.zero,
-                    value: r,
-                    activeColor: PartyColors.safelight,
-                    title: Text(
-                      r == PartyReveal.morningAfter
-                          ? 'All at once, the next morning at 9am'
-                          : 'One by one, as each develops',
-                      style: const TextStyle(color: PartyStyle.ink, fontSize: 15),
-                    ),
-                  ),
+          const SizedBox(height: 10),
+          // Two cards, each a picture of what happens: a face-down stack
+          // turned over in the morning, or prints coming out one by one.
+          Row(
+            children: [
+              for (final r in PartyReveal.values) ...[
+                if (r != PartyReveal.values.first) const SizedBox(width: 10),
+                Expanded(
+                  child: _RevealCard(reveal: r, on: _reveal == r, onTap: () => setState(() => _reveal = r)),
+                ),
               ],
-            ),
+            ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 22),
           Text('Cameras (${_rolls.length} of ${PartyEvent.maxRolls})', style: PartyStyle.label),
           const SizedBox(height: 4),
           const Text('Everyone shoots with these. Pro ones are fine for guests.', style: PartyStyle.body),
@@ -455,6 +448,95 @@ class _PartyCreateScreenState extends ConsumerState<PartyCreateScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// One way for the photos to appear, as a card with a little picture of it.
+class _RevealCard extends StatelessWidget {
+  const _RevealCard({required this.reveal, required this.on, required this.onTap});
+
+  final PartyReveal reveal;
+  final bool on;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final morning = reveal == PartyReveal.morningAfter;
+    Widget print(double angle, {bool down = false, double dx = 0, double dy = 0}) => Transform.translate(
+      offset: Offset(dx, dy),
+      child: Transform.rotate(
+        angle: angle,
+        child: Container(
+          width: 34,
+          height: 40,
+          padding: const EdgeInsets.fromLTRB(3, 3, 3, 8),
+          decoration: BoxDecoration(
+            color: down ? const Color(0xFF3A3024) : const Color(0xFFF2EDE4),
+            borderRadius: BorderRadius.circular(2),
+            boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 4, offset: Offset(0, 2))],
+          ),
+          child: down
+              ? null
+              : const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0xFFE9A85C), Color(0xFF6D4A7A)],
+                    ),
+                  ),
+                ),
+        ),
+      ),
+    );
+    return Semantics(
+      button: true,
+      selected: on,
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
+          decoration: BoxDecoration(
+            color: on ? PartyColors.night : PartyStyle.card,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: on ? PartyColors.safelight : PartyStyle.line, width: on ? 1.5 : 1),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                height: 52,
+                child: Stack(
+                  alignment: Alignment.centerLeft,
+                  children: morning
+                      ? [
+                          print(-.12, down: true, dx: 2),
+                          print(.06, down: true, dx: 8, dy: -2),
+                          print(-.02, down: true, dx: 14, dy: -4),
+                        ]
+                      : [print(-.08), print(.05, dx: 30, dy: 2), print(-.03, dx: 60, dy: -1)],
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                morning ? 'All at once' : 'One by one',
+                style: TextStyle(
+                  color: on ? PartyColors.safelight : PartyStyle.ink,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 15,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                morning ? 'Face down until 9am the next morning' : 'Each appears as it develops',
+                style: PartyStyle.body,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

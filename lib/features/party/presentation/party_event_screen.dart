@@ -49,8 +49,14 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
   void initState() {
     super.initState();
     unawaited(_refresh());
-    // (what others do shows within a few seconds: guests, roles, the reveal)
-    _poll = Timer.periodic(const Duration(seconds: 8), (_) => unawaited(_refresh()));
+    // While it's open and the app is in front: the event every 30 s (the
+    // count, the end, being made co-host); the guest list too for hosts,
+    // who manage it. Pull down or the refresh button for now.
+    _poll = Timer.periodic(const Duration(seconds: 30), (_) {
+      final front = WidgetsBinding.instance.lifecycleState;
+      if (front != null && front != AppLifecycleState.resumed) return;
+      unawaited(_refresh(guests: ref.read(partyProvider).active?.role.moderates ?? false));
+    });
   }
 
   @override
@@ -59,12 +65,13 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
     super.dispose();
   }
 
-  Future<void> _refresh() async {
+  Future<void> _refresh({bool guests = true}) async {
     final e = ref.read(partyProvider).active;
     if (e == null) return;
     final api = ref.read(partyApiProvider);
     try {
       ref.read(partyProvider.notifier).update(await api.refresh(e));
+      if (!guests) return;
       final g = await api.guests(e);
       if (mounted) setState(() => _guests = g);
     } catch (_) {
@@ -104,7 +111,8 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
   Widget build(BuildContext context) {
     final s = ref.watch(partyProvider);
     final e = s.active;
-    final now = ref.watch(partyTickProvider).value ?? DateTime.now();
+    ref.watch(partyMinuteProvider); // (built again each minute)
+    final now = DateTime.now();
     return Scaffold(
       backgroundColor: PartyStyle.bg,
       appBar: AppBar(
@@ -113,6 +121,13 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
         elevation: 0,
         scrolledUnderElevation: 0,
         title: const Text('Event Info', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh',
+            icon: const Icon(Icons.refresh),
+            onPressed: () => unawaited(_refresh()),
+          ),
+        ],
       ),
       body: e == null
           ? const Center(child: Text('No Party Roll here.', style: PartyStyle.body))
@@ -159,11 +174,12 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
     final mine = ref.watch(partyMineProvider(e.id)).value ?? 0;
     final upcoming = e.upcomingAt(now);
     return [
-      _StatusRow(
-        chip: PartyChip(upcoming ? 'Soon' : 'Open'),
-        text: upcoming
-            ? 'Opens in ${PartyText.countdown(e.startsAt.difference(now))}'
-            : 'Party open for ${PartyText.countdown(e.endsAt.difference(now))}',
+      PartyCountdown(
+        to: upcoming ? e.startsAt : e.endsAt,
+        builder: (left) => _StatusRow(
+          chip: PartyChip(upcoming ? 'Soon' : 'Open'),
+          text: upcoming ? 'Opens in $left' : 'Party open for $left',
+        ),
       ),
       const SizedBox(height: 18),
       if (e.removed)
@@ -273,14 +289,17 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
       const Align(alignment: Alignment.centerLeft, child: PartyChip('Ended', lit: false)),
       const SizedBox(height: 16),
       const Text('Photos available in', style: TextStyle(color: PartyStyle.muted, fontSize: 16)),
-      Text(
-        PartyText.countdown(e.revealAt.difference(now)),
-        style: const TextStyle(
-          color: PartyColors.safelight,
-          fontSize: 52,
-          fontWeight: FontWeight.w800,
-          height: 1.05,
-          fontFeatures: [FontFeature.tabularFigures()],
+      PartyCountdown(
+        to: e.revealAt,
+        builder: (left) => Text(
+          left,
+          style: const TextStyle(
+            color: PartyColors.safelight,
+            fontSize: 52,
+            fontWeight: FontWeight.w800,
+            height: 1.05,
+            fontFeatures: [FontFeature.tabularFigures()],
+          ),
         ),
       ),
       Text(PartyText.when(e.revealAt, now), style: PartyStyle.body),

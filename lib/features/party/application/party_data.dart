@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart' show AppLifecycleListener, AppLifecycleState, WidgetsBinding;
 
 import '../../../core/db/media_repository.dart';
 import '../../../core/providers.dart';
@@ -10,17 +11,88 @@ import '../../../core/db/party_shots.dart';
 import 'party_api.dart';
 import 'party_state.dart';
 
-/// The board's photos for an event (what its reveal lets this phone see),
-/// fetched again every 15 s while something shows them. Once the photos
-/// are out, this phone's own shots show as soon as they're developed, from
-/// the phone, even before the server has them (no signal, still sending).
+/// When the server's photo list is asked for again on its own (a refresh
+/// button and pulling down ask any time; so does opening the board, if
+/// it's been a while):
+///  * before anything can show (a party that hasn't opened, photos face
+///    down till the morning after): not at all, until that moment;
+///  * an instant party that's on: every minute;
+///  * the day after it ends (or after the reveal): every 10 minutes, for
+///    shots sent late from phones that had no signal;
+///  * after that: never (only a refresh).
+/// Each ask is a "not modified" from the server unless something changed.
+Duration? partyRefreshAfter(PartyEvent e, DateTime now) {
+  const live = Duration(minutes: 1), late = Duration(minutes: 10), day = Duration(days: 1);
+  if (e.reveal == PartyReveal.instant) {
+    if (e.upcomingAt(now)) return e.startsAt.difference(now);
+    if (e.liveAt(now)) {
+      final left = e.endsAt.difference(now);
+      return left < live ? left : live;
+    }
+    return now.difference(e.endsAt) < day ? late : null;
+  }
+  if (!e.revealedAt(now)) return e.revealAt.difference(now);
+  return now.difference(e.revealAt) < day ? late : null;
+}
+
+/// Whether the photos can be out at all yet.
+bool partyPhotosOut(PartyEvent e, DateTime now) =>
+    e.reveal == PartyReveal.instant ? !e.upcomingAt(now) : e.revealedAt(now);
+
+/// When each event's list last came from the server.
+final _fetchedAt = <String, DateTime>{};
+
+/// Asks the server for [eventId]'s photos now (the refresh button).
+void refreshPartyPhotos(WidgetRef ref, String eventId) => ref.invalidate(_serverPhotosProvider(eventId));
+
+/// The same, only if it's been more than [stale] (opening the board).
+void freshenPartyPhotos(WidgetRef ref, String eventId, {Duration stale = const Duration(seconds: 30)}) {
+  final at = _fetchedAt[eventId];
+  if (at == null || DateTime.now().difference(at) > stale) refreshPartyPhotos(ref, eventId);
+}
+
+/// The server's list, asked for again on [partyRefreshAfter]'s timetable,
+/// and only while the app is in front (back in front, at once if due).
+final _serverPhotosProvider = FutureProvider.autoDispose.family<List<PartyPhoto>, String>((
+  ref,
+  eventId,
+) async {
+  final e = ref.watch(partyProvider.select((s) => s.events.where((x) => x.id == eventId).firstOrNull));
+  if (e == null) return const [];
+  final now = DateTime.now();
+  final after = partyRefreshAfter(e, now);
+  if (after != null) {
+    var due = false;
+    final t = Timer(after + const Duration(seconds: 1), () {
+      final front = WidgetsBinding.instance.lifecycleState;
+      if (front == null || front == AppLifecycleState.resumed) {
+        ref.invalidateSelf();
+      } else {
+        due = true;
+      }
+    });
+    final life = AppLifecycleListener(onResume: () => due ? ref.invalidateSelf() : null);
+    ref.onDispose(() {
+      t.cancel();
+      life.dispose();
+    });
+  }
+  // (nothing can show yet: the server isn't asked)
+  if (!partyPhotosOut(e, now)) return const [];
+  final list = await ref.read(partyApiProvider).photos(e);
+  _fetchedAt[eventId] = DateTime.now();
+  return list;
+});
+
+/// The board's photos for an event: the server's list, and once the photos
+/// are out, this phone's own shots as soon as they're developed, from the
+/// phone, even before the server has them (no signal, still sending).
 final partyPhotosProvider = FutureProvider.autoDispose.family<List<PartyPhoto>, String>((ref, eventId) async {
-  final t = Timer(const Duration(seconds: 15), ref.invalidateSelf);
-  ref.onDispose(t.cancel);
   PartyShots? shots;
   try {
     final repo = ref.watch(partyShotsProvider);
     shots = repo;
+    // (a new shot of one's own: the phone's list again, not the server's)
     final sub = repo.changes.listen((_) => ref.invalidateSelf());
     ref.onDispose(sub.cancel);
   } catch (_) {
@@ -29,10 +101,10 @@ final partyPhotosProvider = FutureProvider.autoDispose.family<List<PartyPhoto>, 
   final e = ref.watch(partyProvider.select((s) => s.events.where((x) => x.id == eventId).firstOrNull));
   if (e == null) return const [];
   final now = DateTime.now();
-  final out = e.reveal == PartyReveal.instant || e.revealedAt(now);
+  final out = partyPhotosOut(e, now);
   List<PartyPhoto> server;
   try {
-    server = await ref.read(partyApiProvider).photos(e);
+    server = await ref.watch(_serverPhotosProvider(eventId).future);
   } catch (_) {
     if (!out) rethrow;
     server = const [];
@@ -40,11 +112,17 @@ final partyPhotosProvider = FutureProvider.autoDispose.family<List<PartyPhoto>, 
   if (!out || shots == null) return server;
   final have = {for (final p in server) p.id};
   final own = <PartyPhoto>[];
+  DateTime? next;
   try {
     for (final m in await shots.shotsFor(eventId)) {
       final path = m.outputPath;
       if (have.contains(m.id) || m.isVideo || path == null || m.status != MediaStatus.ready) continue;
-      if (m.capturedAt.add(CameraCatalog.byId(m.cameraId).developTime).isAfter(now)) continue;
+      final ready = m.capturedAt.add(CameraCatalog.byId(m.cameraId).developTime);
+      if (ready.isAfter(now)) {
+        // (in again the moment the next one is developed)
+        if (next == null || ready.isBefore(next)) next = ready;
+        continue;
+      }
       own.add(
         PartyPhoto(
           id: m.id,
@@ -58,6 +136,10 @@ final partyPhotosProvider = FutureProvider.autoDispose.family<List<PartyPhoto>, 
       );
     }
   } catch (_) {}
+  if (next != null) {
+    final t = Timer(next.difference(now) + const Duration(milliseconds: 500), ref.invalidateSelf);
+    ref.onDispose(t.cancel);
+  }
   if (own.isEmpty) return server;
   return [...server, ...own]..sort((a, b) => a.takenAt.compareTo(b.takenAt));
 });
@@ -82,16 +164,31 @@ final partyDevelopingProvider = StreamProvider.autoDispose.family<List<MediaItem
     ]..sort((a, b) => a.readyAt.compareTo(b.readyAt));
   }
 
+  // Read again when a shot changes or the next one comes out (no polling).
   final tick = StreamController<void>();
-  final timer = Timer.periodic(const Duration(seconds: 5), (_) => tick.add(null));
+  Timer? timer;
+  void arm(List<MediaItem> list) {
+    timer?.cancel();
+    if (list.isEmpty) return;
+    final wait = list.first.readyAt.difference(DateTime.now());
+    timer = Timer(
+      wait.isNegative ? Duration.zero : wait + const Duration(milliseconds: 300),
+      () => tick.add(null),
+    );
+  }
+
   final sub = shots.changes.listen((_) => tick.add(null));
   ref.onDispose(() {
-    timer.cancel();
+    timer?.cancel();
     unawaited(sub.cancel());
     unawaited(tick.close());
   });
-  yield await read();
+  var list = await read();
+  arm(list);
+  yield list;
   await for (final _ in tick.stream) {
-    yield await read();
+    list = await read();
+    arm(list);
+    yield list;
   }
 });

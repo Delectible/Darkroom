@@ -257,12 +257,34 @@ class HttpPartyApi implements PartyApi {
     }
   }
 
+  /// Each event's last photo list and its ETag: asked again, the server
+  /// answers "not modified" (no body, no photo rows read) until something
+  /// changes.
+  final _lists = <String, ({String tag, List<PartyPhoto> photos})>{};
+
   @override
   Future<List<PartyPhoto>> photos(PartyEvent event) async {
-    final list = (await _call('GET', '/api/events/${event.id}/photos'))! as List;
+    final path = '/api/events/${event.id}/photos';
+    final had = _lists[event.id];
+    final http.Response res;
+    try {
+      res = await _send('GET', path, const [], false, had == null ? null : {'if-none-match': had.tag});
+    } on PartyApiException {
+      rethrow;
+    } catch (_) {
+      throw const PartyApiException('No signal. Check your connection and try again.');
+    }
+    if (res.statusCode == 304 && had != null) return had.photos;
+    if (res.statusCode != 200) {
+      _lists.remove(event.id);
+      // (the usual errors, worded as every other call's)
+      await _call('GET', path);
+      return const [];
+    }
+    final list = jsonDecode(utf8.decode(res.bodyBytes)) as List;
     final out = <PartyPhoto>[];
     for (final p in list.cast<Map<String, Object?>>()) {
-      final path = p['url']! as String;
+      final photoPath = p['url']! as String;
       out.add(
         PartyPhoto(
           id: p['id']! as String,
@@ -270,14 +292,19 @@ class HttpPartyApi implements PartyApi {
           guestName: p['guestName']! as String,
           cameraId: p['cameraId']! as String,
           takenAt: DateTime.fromMillisecondsSinceEpoch((p['takenAt']! as num).toInt()),
-          url: '$base$path',
+          url: '$base$photoPath',
           thumbUrl: p['thumb'] == null ? null : '$base${p['thumb']}',
-          // (fetching a picture is signed too: good for a few minutes, and
-          // the list comes again every 15 s)
-          headers: await _sign('GET', path, const []),
+          // (signed when a picture is fetched: good for a few minutes)
+          sign: () => _sign('GET', photoPath, const []),
           mine: p['mine'] == true,
         ),
       );
+    }
+    final tag = res.headers['etag'];
+    if (tag == null) {
+      _lists.remove(event.id);
+    } else {
+      _lists[event.id] = (tag: tag, photos: out);
     }
     return out;
   }

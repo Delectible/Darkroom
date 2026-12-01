@@ -10,6 +10,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../domain/party_event.dart' show PartySigner;
+
 /// Party Roll's connection to the server: the phone's own network stack
 /// (Cronet, Chrome's, on Android; URLSession on iPhone) rather than Dart's.
 ///
@@ -52,11 +54,13 @@ class PartyHttp {
 
   /// The bytes at [url] (a signed picture), from the phone's copy when
   /// there is one.
-  static Future<Uint8List> bytes(String url, Map<String, String>? headers) async =>
-      (await PartyFiles.file(url, headers)).readAsBytes();
+  static Future<Uint8List> bytes(String url, PartySigner? sign) async =>
+      (await PartyFiles.file(url, sign)).readAsBytes();
 
-  static Future<Uint8List> _fetch(String url, Map<String, String>? headers) async {
-    final res = await client.get(Uri.parse(url), headers: headers).timeout(const Duration(seconds: 60));
+  static Future<Uint8List> _fetch(String url, PartySigner? sign) async {
+    final res = await client
+        .get(Uri.parse(url), headers: sign == null ? null : await sign())
+        .timeout(const Duration(seconds: 60));
     if (res.statusCode != 200) throw http.ClientException('HTTP ${res.statusCode}', Uri.parse(url));
     return res.bodyBytes;
   }
@@ -87,23 +91,53 @@ abstract final class PartyFiles {
     return _dir = await Directory('${base.path}/party').create(recursive: true);
   }
 
+  /// Lets go of copies not looked at for [age] (an event's photos are on the
+  /// server for 30 days after its reveal), and the oldest ones past
+  /// [maxBytes] in all. Once a launch, in the background.
+  static Future<void> prune({
+    Duration age = const Duration(days: 35),
+    int maxBytes = 400 * 1024 * 1024,
+  }) async {
+    try {
+      final files = [
+        for (final f in (await _folder()).listSync())
+          if (f is File) (file: f, at: f.lastModifiedSync(), size: f.lengthSync()),
+      ]..sort((a, b) => b.at.compareTo(a.at));
+      final now = DateTime.now();
+      var total = 0;
+      for (final f in files) {
+        total += f.size;
+        if (now.difference(f.at) > age || total > maxBytes || f.file.path.endsWith('.part')) {
+          await f.file.delete();
+        }
+      }
+    } catch (_) {}
+  }
+
   /// The copy's file, if it's on the phone already.
   static Future<File?> existing(String url) async {
     final f = File('${(await _folder()).path}/${_name(url)}');
-    return f.existsSync() ? f : null;
+    if (!f.existsSync()) return null;
+    // (looked at: kept by [prune] for another while)
+    if (DateTime.now().difference(f.lastModifiedSync()) > const Duration(days: 1)) {
+      try {
+        f.setLastModifiedSync(DateTime.now());
+      } catch (_) {}
+    }
+    return f;
   }
 
   static String _name(String url) => '${keyOf(url).replaceAll(RegExp('[^A-Za-z0-9]+'), '_')}.jpg';
 
   /// The picture at [url] as a file on the phone, fetched the first time
   /// (once, however many ask at the same time).
-  static Future<File> file(String url, Map<String, String>? headers) async {
+  static Future<File> file(String url, PartySigner? sign) async {
     final have = await existing(url);
     if (have != null) return have;
     final key = keyOf(url);
     return _pending[key] ??= () async {
       try {
-        final bytes = await PartyHttp._fetch(url, headers);
+        final bytes = await PartyHttp._fetch(url, sign);
         final f = File('${(await _folder()).path}/${_name(url)}');
         final tmp = File('${f.path}.part');
         await tmp.writeAsBytes(bytes, flush: true);
@@ -119,7 +153,7 @@ abstract final class PartyFiles {
 /// Dart's own connection, which some networks hold up).
 @immutable
 class PartyNetworkImage extends ImageProvider<PartyNetworkImage> {
-  const PartyNetworkImage(this.url, {this.headers});
+  const PartyNetworkImage(this.url, {this.sign});
 
   final String url;
 
@@ -127,7 +161,7 @@ class PartyNetworkImage extends ImageProvider<PartyNetworkImage> {
 
   /// The phone's signature (good for a few minutes); not part of the key,
   /// so a fresh signature doesn't load the picture again.
-  final Map<String, String>? headers;
+  final PartySigner? sign;
 
   @override
   Future<PartyNetworkImage> obtainKey(ImageConfiguration configuration) => SynchronousFuture(this);
@@ -138,7 +172,7 @@ class PartyNetworkImage extends ImageProvider<PartyNetworkImage> {
 
   Future<Codec> _load(PartyNetworkImage key, ImageDecoderCallback decode) async {
     try {
-      final f = await PartyFiles.file(key.url, key.headers);
+      final f = await PartyFiles.file(key.url, key.sign);
       return await decode(await ImmutableBuffer.fromFilePath(f.path));
     } catch (_) {
       // (let it be tried again next time it's shown)

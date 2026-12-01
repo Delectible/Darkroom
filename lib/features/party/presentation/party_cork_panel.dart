@@ -28,7 +28,8 @@ class PartyCorkPanel extends ConsumerWidget {
     final s = ref.watch(partyProvider);
     final e = s.active ?? s.events.firstOrNull;
     if (e == null) return const SizedBox.shrink();
-    final now = ref.watch(partyTickProvider).value ?? DateTime.now();
+    ref.watch(partyMinuteProvider); // (built again each minute)
+    final now = DateTime.now();
     final mine = ref.watch(partyMineProvider(e.id)).value ?? 0;
     final inIt = s.shooting && s.activeId == e.id && e.liveAt(now);
     final live = e.liveAt(now);
@@ -124,6 +125,8 @@ class _Strip extends ConsumerWidget {
     final out = ref.watch(partyPhotosProvider(event.id)).value ?? const <PartyPhoto>[];
     final total = developing.length + out.length;
     if (total == 0) return const SizedBox.shrink();
+    // (the developing trays move every second; nothing else here does)
+    final now = developing.isEmpty ? this.now : ref.watch(partyTickProvider).value ?? this.now;
     const slots = 4;
     final items = <Widget>[
       for (final m in developing.take(slots))

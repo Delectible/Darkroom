@@ -49,7 +49,10 @@ void main() {
     );
     final photos = await host.photos(e);
     expect(photos.single.guestName, 'Sam');
-    expect(photos.single.headers, isNotNull);
+    expect(photos.single.sign, isNotNull);
+    expect(await photos.single.sign!(), contains('x-dr-sig'));
+    // asked again with nothing new: the same list, from a "not modified"
+    expect((await host.photos(e)).single.id, photos.single.id);
 
     final g = (await host.guests(e)).firstWhere((x) => x.name == 'Sam');
     await host.setCohost(e, g, on: true);

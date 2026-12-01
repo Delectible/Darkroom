@@ -40,7 +40,8 @@ class _PartyWindowState extends ConsumerState<_PartyWindow> {
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(partyProvider);
-    final now = ref.watch(partyTickProvider).value ?? DateTime.now();
+    ref.watch(partyMinuteProvider); // (built again each minute)
+    final now = DateTime.now();
     final picked = s.events.where((e) => e.id == (_picked ?? s.activeId)).firstOrNull ?? s.events.firstOrNull;
     final inIt = picked != null && s.shooting && s.activeId == picked.id;
     final nav = Navigator.of(context);

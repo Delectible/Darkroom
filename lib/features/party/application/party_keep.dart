@@ -95,7 +95,7 @@ abstract final class PartyKeep {
       return f.existsSync() ? f.readAsBytes() : null;
     }
     if (photo.asset != null) return (await rootBundle.load(photo.asset!)).buffer.asUint8List();
-    if (photo.url != null) return PartyHttp.bytes(photo.url!, photo.headers);
+    if (photo.url != null) return PartyHttp.bytes(photo.url!, photo.sign);
     return null;
   }
 }

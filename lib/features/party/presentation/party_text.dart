@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart' show BuildContext, Widget;
 
 import '../../../core/providers.dart';
 import '../../cameras/domain/camera_catalog.dart';
@@ -117,6 +120,40 @@ final partyMineProvider = StreamProvider.family<int, String>((ref, eventId) asyn
     yield await shots.countFor(eventId);
   }
 });
+
+/// A clock that ticks once a minute, on the minute: enough for "3 hrs
+/// left" and for a screen's state (the screens' seconds are their own
+/// [PartyCountdown]s, so a whole screen isn't built again every second).
+final partyMinuteProvider = StreamProvider<DateTime>((ref) {
+  final out = StreamController<DateTime>();
+  Timer? t;
+  void next() {
+    final now = DateTime.now();
+    out.add(now);
+    t = Timer(Duration(seconds: 60 - now.second, milliseconds: 20 - now.millisecond), next);
+  }
+
+  next();
+  ref.onDispose(() {
+    t?.cancel();
+    unawaited(out.close());
+  });
+  return out.stream;
+});
+
+/// A live countdown to [to] ("5h 29m 12s"): only it ticks every second.
+class PartyCountdown extends ConsumerWidget {
+  const PartyCountdown({super.key, required this.to, required this.builder});
+
+  final DateTime to;
+  final Widget Function(String left) builder;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = ref.watch(partyTickProvider).value ?? DateTime.now();
+    return builder(PartyText.countdown(to.difference(now)));
+  }
+}
 
 /// A clock that ticks every second, for the countdowns.
 final partyTickProvider = StreamProvider<DateTime>((ref) async* {

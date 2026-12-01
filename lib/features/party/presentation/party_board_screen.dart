@@ -42,6 +42,23 @@ class _PartyBoardScreenState extends ConsumerState<PartyBoardScreen> {
   String? _person;
 
   @override
+  void initState() {
+    super.initState();
+    // (opened after a while: what's new, at once)
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final e = ref.read(partyProvider).active;
+      if (mounted && e != null) freshenPartyPhotos(ref, e.id);
+    });
+  }
+
+  Future<void> _refresh(PartyEvent e) async {
+    refreshPartyPhotos(ref, e.id);
+    try {
+      await ref.read(partyPhotosProvider(e.id).future);
+    } catch (_) {}
+  }
+
+  @override
   Widget build(BuildContext context) {
     final e = ref.watch(partyProvider).active;
     if (e == null) return const Scaffold(backgroundColor: PartyStyle.bg);
@@ -68,110 +85,130 @@ class _PartyBoardScreenState extends ConsumerState<PartyBoardScreen> {
             stops: [0, .55, 1],
           ),
         ),
-        child: CustomScrollView(
-          slivers: [
-            // The name beside the back arrow, its line underneath; Pin all on
-            // the right.
-            SliverAppBar(
-              pinned: true,
-              backgroundColor: const Color(0xEE120E0B),
-              surfaceTintColor: Colors.transparent,
-              foregroundColor: PartyStyle.ink,
-              titleSpacing: 0,
-              toolbarHeight: 64,
-              title: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    e.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: PartyStyle.ink, fontWeight: FontWeight.w800, fontSize: 18),
+        child: RefreshIndicator(
+          color: PartyColors.safelight,
+          onRefresh: () => _refresh(e),
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              // The name beside the back arrow, its line underneath; Pin all on
+              // the right.
+              SliverAppBar(
+                pinned: true,
+                backgroundColor: const Color(0xEE120E0B),
+                surfaceTintColor: Colors.transparent,
+                foregroundColor: PartyStyle.ink,
+                titleSpacing: 0,
+                toolbarHeight: 64,
+                title: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      e.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: PartyStyle.ink,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 18,
+                      ),
+                    ),
+                    Text(
+                      '${all.length} photos · ${people.length} ${people.length == 1 ? 'person' : 'people'}',
+                      style: const TextStyle(
+                        color: PartyStyle.muted,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+                actions: [
+                  IconButton(
+                    tooltip: 'Refresh',
+                    icon: photos.isLoading
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: PartyStyle.ink),
+                          )
+                        : const Icon(Icons.refresh),
+                    onPressed: photos.isLoading ? null : () => unawaited(_refresh(e)),
                   ),
-                  Text(
-                    '${all.length} photos · ${people.length} ${people.length == 1 ? 'person' : 'people'}',
-                    style: const TextStyle(
-                      color: PartyStyle.muted,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w500,
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: TextButton.icon(
+                      style: TextButton.styleFrom(foregroundColor: PartyColors.safelight),
+                      icon: const Icon(Icons.push_pin_outlined, size: 18),
+                      label: Text(_stock == null && _person == null ? 'Pin all' : 'Pin these'),
+                      onPressed: shown.isEmpty ? null : () => _saveAllToCorkboard(e, shown),
                     ),
                   ),
                 ],
               ),
-              actions: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: TextButton.icon(
-                    style: TextButton.styleFrom(foregroundColor: PartyColors.safelight),
-                    icon: const Icon(Icons.push_pin_outlined, size: 18),
-                    label: Text(_stock == null && _person == null ? 'Pin all' : 'Pin these'),
-                    onPressed: shown.isEmpty ? null : () => _saveAllToCorkboard(e, shown),
-                  ),
+              SliverToBoxAdapter(
+                child: _Filters(
+                  rolls: e.knownRolls,
+                  counts: counts,
+                  stock: _stock,
+                  person: _person,
+                  people: people,
+                  onStock: (s) => setState(() => _stock = s),
+                  onPerson: (p) => setState(() => _person = p),
                 ),
-              ],
-            ),
-            SliverToBoxAdapter(
-              child: _Filters(
-                rolls: e.knownRolls,
-                counts: counts,
-                stock: _stock,
-                person: _person,
-                people: people,
-                onStock: (s) => setState(() => _stock = s),
-                onPerson: (p) => setState(() => _person = p),
               ),
-            ),
-            if (photos.isLoading && all.isEmpty)
-              const SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(child: CircularProgressIndicator(color: PartyColors.safelight)),
-              )
-            else if (photos.hasError && all.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: _Message(
-                  text: photos.error is PartyApiException
-                      ? (photos.error! as PartyApiException).message
-                      : "Couldn't load the photos.",
-                  onRetry: () => ref.invalidate(partyPhotosProvider(e.id)),
-                ),
-              )
-            else if (shown.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: _Message(
-                  text: all.isEmpty
-                      ? (e.reveal == PartyReveal.morningAfter && !e.revealedAt(DateTime.now())
-                            ? 'The photos are face down until ${PartyText.when(e.revealAt)}.'
-                            : 'No photos yet.')
-                      : 'No photos match.',
-                ),
-              )
-            else
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(18, 10, 18, 40),
-                sliver: SliverAnimatedSwitch(
-                  key: ValueKey('$_stock|$_person'),
-                  sliver: SliverGrid(
-                    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                      maxCrossAxisExtent: 170,
-                      mainAxisSpacing: 22,
-                      crossAxisSpacing: 16,
-                      childAspectRatio: .8,
-                    ),
-                    delegate: SliverChildBuilderDelegate(
-                      childCount: shown.length,
-                      (context, i) => _PrintTile(
-                        photo: shown[i],
-                        index: i,
-                        onTap: () => Navigator.of(context).push(PartyPhotoViewer.route(e, shown, i)),
+              if (photos.isLoading && all.isEmpty)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(child: CircularProgressIndicator(color: PartyColors.safelight)),
+                )
+              else if (photos.hasError && all.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: _Message(
+                    text: photos.error is PartyApiException
+                        ? (photos.error! as PartyApiException).message
+                        : "Couldn't load the photos.",
+                    onRetry: () => unawaited(_refresh(e)),
+                  ),
+                )
+              else if (shown.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: _Message(
+                    text: all.isEmpty
+                        ? (e.reveal == PartyReveal.morningAfter && !e.revealedAt(DateTime.now())
+                              ? 'The photos are face down until ${PartyText.when(e.revealAt)}.'
+                              : 'No photos yet.')
+                        : 'No photos match.',
+                  ),
+                )
+              else
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(18, 10, 18, 40),
+                  sliver: SliverAnimatedSwitch(
+                    key: ValueKey('$_stock|$_person'),
+                    sliver: SliverGrid(
+                      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                        maxCrossAxisExtent: 170,
+                        mainAxisSpacing: 22,
+                        crossAxisSpacing: 16,
+                        childAspectRatio: .8,
+                      ),
+                      delegate: SliverChildBuilderDelegate(
+                        childCount: shown.length,
+                        (context, i) => _PrintTile(
+                          photo: shown[i],
+                          index: i,
+                          onTap: () => Navigator.of(context).push(PartyPhotoViewer.route(e, shown, i)),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -570,7 +607,7 @@ class PartyPicture extends StatelessWidget {
         ? FileImage(File(photo.path!))
         : photo.asset != null
         ? AssetImage(photo.asset!)
-        : PartyNetworkImage((thumb ? photo.thumbUrl : null) ?? photo.url ?? '', headers: photo.headers)
+        : PartyNetworkImage((thumb ? photo.thumbUrl : null) ?? photo.url ?? '', sign: photo.sign)
               as ImageProvider;
     if (thumb) return ResizeImage(base, width: 360, policy: ResizeImagePolicy.fit);
     if (cap != null) {
@@ -625,7 +662,7 @@ Future<String?> partyFileOf(PartyEvent e, PartyPhoto p) async {
     return f.path;
   }
   if (p.url != null) {
-    await f.writeAsBytes(await PartyHttp.bytes(p.url!, p.headers));
+    await f.writeAsBytes(await PartyHttp.bytes(p.url!, p.sign));
     return f.path;
   }
   return null;

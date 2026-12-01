@@ -191,6 +191,9 @@ class PartyGuest {
 }
 
 /// One photo on an event's shared board.
+/// Signed headers for fetching a picture, made at the moment it's fetched.
+typedef PartySigner = Future<Map<String, String>> Function();
+
 class PartyPhoto {
   const PartyPhoto({
     required this.id,
@@ -202,15 +205,16 @@ class PartyPhoto {
     this.asset,
     this.url,
     this.thumbUrl,
-    this.headers,
+    this.sign,
     this.mine = false,
   });
 
   /// The server's small copy, if the phone that shot it sent one.
   final String? thumbUrl;
 
-  /// Sent with [url] / [thumbUrl] (the phone's signature).
-  final Map<String, String>? headers;
+  /// The phone's signature for [url] / [thumbUrl], made when a picture is
+  /// actually fetched (not for every photo on every refresh).
+  final PartySigner? sign;
 
   final String id;
   final String guestId;

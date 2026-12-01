@@ -76,15 +76,21 @@ class _PartyPhotoViewerState extends ConsumerState<PartyPhotoViewer> {
     if (mounted) setState(() => _kept[p.id] = on);
   }
 
-  /// The neighbours fetched and decoded before they're swiped to.
+  /// The next one in the direction of travel, fetched and decoded before
+  /// it's swiped to (one ahead, not both sides: each is a full photo).
+  int _last = -1;
+
   void _warm(int i) {
-    final cap = _cap(context);
-    for (final j in [i - 1, i + 1]) {
-      if (j < 0 || j >= widget.photos.length) continue;
-      unawaited(
-        precacheImage(PartyPicture.providerOf(widget.photos[j], cap: cap), context, onError: (_, _) {}),
-      );
-    }
+    final ahead = i + (i < _last ? -1 : 1);
+    _last = i;
+    if (ahead < 0 || ahead >= widget.photos.length) return;
+    unawaited(
+      precacheImage(
+        PartyPicture.providerOf(widget.photos[ahead], cap: _cap(context)),
+        context,
+        onError: (_, _) {},
+      ),
+    );
   }
 
   /// The screen's size in pixels: what a photo is decoded at.
@@ -329,7 +335,7 @@ class _PartyPhotoViewerState extends ConsumerState<PartyPhotoViewer> {
     } catch (_) {
       _note("That didn't go through. Try again.");
     }
-    ref.invalidate(partyPhotosProvider(widget.event.id));
+    refreshPartyPhotos(ref, widget.event.id);
   }
 }
 

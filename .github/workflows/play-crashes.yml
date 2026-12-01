@@ -1,0 +1,26 @@
+# Crash and ANR reports from Google Play (tool/play/crashes.py), as an
+# artifact and in the log. By hand only.
+name: Play crash reports
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: 'How many days back'
+        required: false
+        default: '30'
+permissions:
+  contents: read
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet google-auth requests
+      - env:
+          PLAY_SA: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: python3 tool/play/crashes.py crashes "${{ inputs.days }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: play-crashes
+          path: crashes
+          retention-days: 7

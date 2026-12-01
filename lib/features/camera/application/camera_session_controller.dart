@@ -150,6 +150,9 @@ class CameraSessionController extends Notifier<CameraSessionState> {
         _kick();
       }
     });
+    void unheld() => _kick();
+    held.addListener(unheld);
+    ref.onDispose(() => held.removeListener(unheld));
     ref.onDispose(() {
       _screenVisible = false;
       final c = _controller;
@@ -277,7 +280,13 @@ class CameraSessionController extends Notifier<CameraSessionState> {
   bool get lensChangeRestarts =>
       defaultTargetPlatform == TargetPlatform.iOS || (ref.read(teleProvider)?.pinnable ?? false);
 
-  bool get _wantActive => _screenVisible && _appVisible && !_permissionBlocked;
+  bool get _wantActive => _screenVisible && _appVisible && !_permissionBlocked && !held.value;
+
+  /// The first-run welcome tour (or an invite's join screen) is up: the
+  /// camera stays shut, whoever reads it (the Camera Control bridge starts
+  /// at launch), so iOS asks for it on the tour's permission page, not
+  /// before the first screen, and the tour's own check is the only camera.
+  static final held = ValueNotifier<bool>(false);
 
   _Config get _wantConfig {
     final spec = ref.read(activeSpecProvider);

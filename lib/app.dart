@@ -21,6 +21,7 @@ import 'features/party/application/party_state.dart';
 import 'features/party/presentation/party_join_screen.dart';
 import 'features/camera/application/camera_ui_state.dart';
 import 'core/navigation/back_to_camera.dart';
+import 'features/camera/application/camera_session_controller.dart';
 import 'features/camera/presentation/camera_screen.dart';
 import 'features/camera/presentation/launch_picture.dart';
 import 'features/camera/presentation/whole_body.dart';
@@ -173,6 +174,7 @@ class _HomeState extends ConsumerState<_Home> {
   void initState() {
     super.initState();
     if (_tour && ref.read(partyEnabledProvider)) _invite = ref.read(partyProvider).pendingCode;
+    CameraSessionController.held.value = _tour;
   }
 
   @override
@@ -192,6 +194,7 @@ class _HomeState extends ConsumerState<_Home> {
               firstRun: true,
               onDone: ({required joined}) {
                 if (joined) {
+                  CameraSessionController.held.value = false;
                   setState(() => _tour = false);
                 } else {
                   setState(() => _invite = null);
@@ -216,6 +219,7 @@ class _HomeState extends ConsumerState<_Home> {
       }
       if (!mounted) return;
     }
+    CameraSessionController.held.value = false;
     setState(() => _tour = false);
     final prefs = ref.read(sharedPrefsProvider);
     if (prefs.getBool(PrefKeys.lowGraphicsNote) == true) {

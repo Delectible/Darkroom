@@ -14,16 +14,15 @@ import '../../../party/presentation/party_text.dart';
 import 'pixel_icons.dart';
 import 'win98_widgets.dart';
 
-/// Darkroom 98's Party Roll program: the events this phone is part of, and
-/// as on the Corkboard's panel the event in one line and its photos as they
-/// come (a click opens them all); Leave / Rejoin, Photos, the event (invite
-/// and guests) and New.
+/// Darkroom 98's Party Roll program, in plain words: which party, whether
+/// your shots are going to it (and the one button that changes that), its
+/// photos (a click opens them all), then Event Info, New Party, Close.
 Future<void> showPartyWindow(BuildContext context) {
   return showWin98Window<void>(
     context,
     title: 'Party Roll',
-    width: 330,
-    icon: const PixelIconView(PixelIcon.camera),
+    width: 340,
+    icon: const PixelIconView(PixelIcon.party),
     builder: (context) => const _PartyWindow(),
   );
 }
@@ -41,7 +40,7 @@ class _PartyWindowState extends ConsumerState<_PartyWindow> {
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(partyProvider);
-    final now = DateTime.now();
+    final now = ref.watch(partyTickProvider).value ?? DateTime.now();
     final picked = s.events.where((e) => e.id == (_picked ?? s.activeId)).firstOrNull ?? s.events.firstOrNull;
     final inIt = picked != null && s.shooting && s.activeId == picked.id;
     final nav = Navigator.of(context);
@@ -50,111 +49,180 @@ class _PartyWindowState extends ConsumerState<_PartyWindow> {
       unawaited(nav.push(route));
     }
 
-    void openBoard(PartyEvent e) {
+    void select(PartyEvent e) {
       if (s.activeId != e.id) ref.read(partyProvider.notifier).select(e);
+    }
+
+    void openBoard(PartyEvent e) {
+      select(e);
       open(PartyBoardScreen.route());
     }
 
+    final bold = W98.text.copyWith(fontWeight: FontWeight.bold);
     return Padding(
       padding: const EdgeInsets.all(10),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(s.events.isEmpty ? 'No Party Rolls yet.' : "Events you're part of:", style: W98.text),
-          const SizedBox(height: 6),
-          if (s.events.isNotEmpty)
-            Win98Bevel(
-              style: BevelStyle.sunken,
-              color: W98.window,
-              padding: const EdgeInsets.all(2),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final e in s.events)
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => setState(() => _picked = e.id),
-                      child: Container(
-                        color: e.id == picked?.id ? W98.navy : W98.window,
-                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-                        child: Text(
-                          '${e.name} · ${e.upcomingAt(now)
-                              ? 'opens soon'
-                              : e.liveAt(now)
-                              ? 'open'
-                              : (e.revealedAt(now) ? 'developed' : 'ended')}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: W98.text.copyWith(color: e.id == picked?.id ? W98.selectInk : W98.windowInk),
+          if (picked == null) ...[
+            Row(
+              children: [
+                const PixelIconView(PixelIcon.party, size: 32),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    "You're not in a Party Roll yet.\nStart one, or open an invite link a friend sent you.",
+                    style: W98.text,
+                  ),
+                ),
+              ],
+            ),
+          ] else ...[
+            // More than one: pick which.
+            if (s.events.length > 1) ...[
+              Text('Your parties:', style: W98.text),
+              const SizedBox(height: 4),
+              Win98Bevel(
+                style: BevelStyle.sunken,
+                color: W98.window,
+                padding: const EdgeInsets.all(2),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final e in s.events)
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => setState(() => _picked = e.id),
+                        child: Container(
+                          color: e.id == picked.id ? W98.navy : W98.window,
+                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+                          child: Text(
+                            e.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: W98.text.copyWith(
+                              color: e.id == picked.id ? W98.selectInk : W98.windowInk,
+                            ),
+                          ),
                         ),
                       ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+            // The party, and where your shots are going.
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const PixelIconView(PixelIcon.party, size: 32),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(picked.name, style: bold, maxLines: 2, overflow: TextOverflow.ellipsis),
+                      const SizedBox(height: 2),
+                      Text(
+                        PartyText.summary(picked, ref.watch(partyMineProvider(picked.id)).value ?? 0, now),
+                        style: W98.text,
+                      ),
+                      if (picked.role != PartyRole.guest)
+                        Text(
+                          picked.role == PartyRole.host ? 'You host it.' : "You're a co-host.",
+                          style: W98.text,
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            Win98GroupBox(
+              label: 'Your camera',
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      picked.upcomingAt(now)
+                          ? "It hasn't started. Your shots are your own until it does."
+                          : !picked.liveAt(now)
+                          ? 'The party is over. Your shots are your own.'
+                          : inIt
+                          ? 'Your shots go to this party.'
+                          : 'You stepped out. Your shots are your own.',
+                      style: W98.text,
                     ),
+                  ),
+                  if (picked.canShootAt(now)) ...[
+                    const SizedBox(width: 8),
+                    Win98Button(
+                      minWidth: 74,
+                      onPressed: () {
+                        final party = ref.read(partyProvider.notifier);
+                        if (inIt) {
+                          unawaited(party.stepOut());
+                        } else {
+                          select(picked);
+                          unawaited(party.shootIn());
+                        }
+                      },
+                      child: Text(inIt ? 'Step out' : 'Rejoin'),
+                    ),
+                  ],
                 ],
               ),
             ),
-          if (picked != null) ...[
-            const SizedBox(height: 8),
-            Win98Bevel(
-              style: BevelStyle.sunken,
-              color: W98.face,
-              padding: const EdgeInsets.all(6),
-              child: Text(
-                [
-                  'Status: ${picked.upcomingAt(now)
-                      ? 'Not open yet'
-                      : inIt
-                      ? 'In the event'
-                      : (picked.liveAt(now) ? 'Stepped out' : 'Over')}',
-                  PartyText.summary(picked, ref.watch(partyMineProvider(picked.id)).value ?? 0, now),
-                  if (picked.role != PartyRole.guest)
-                    picked.role == PartyRole.host ? 'You host it' : "You're a co-host",
-                ].join('\n'),
-                style: W98.text,
-              ),
+            Win98GroupBox(
+              label: 'Photos',
+              child: picked.reveal == PartyReveal.instant || picked.revealedAt(now)
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _Photos(event: picked, onOpen: () => openBoard(picked)),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Expanded(child: Text('Click a photo to see them all.', style: W98.text)),
+                            Win98Button(
+                              minWidth: 74,
+                              onPressed: () => openBoard(picked),
+                              child: const Text('See all'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    )
+                  : SizedBox(
+                      width: double.infinity,
+                      child: Text(
+                        'Face down until ${PartyText.when(picked.revealAt, now)}.',
+                        style: W98.text,
+                      ),
+                    ),
             ),
-            if (picked.reveal == PartyReveal.instant || picked.revealedAt(now)) ...[
-              const SizedBox(height: 8),
-              _Photos(event: picked, onOpen: () => openBoard(picked)),
-            ],
           ],
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           Wrap(
             alignment: WrapAlignment.end,
             spacing: 6,
             runSpacing: 6,
             children: [
-              if (picked != null && picked.canShootAt(now))
-                Win98Button(
-                  minWidth: 70,
-                  onPressed: () {
-                    final party = ref.read(partyProvider.notifier);
-                    if (inIt) {
-                      unawaited(party.stepOut());
-                    } else {
-                      if (s.activeId != picked.id) party.select(picked);
-                      unawaited(party.shootIn());
-                    }
-                  },
-                  child: Text(inIt ? 'Leave' : 'Rejoin'),
-                ),
-              if (picked != null && (picked.reveal == PartyReveal.instant || picked.revealedAt(now)))
-                Win98Button(minWidth: 70, onPressed: () => openBoard(picked), child: const Text('Photos…')),
               if (picked != null)
                 Win98Button(
-                  minWidth: 70,
+                  minWidth: 74,
                   onPressed: () {
-                    if (s.activeId != picked.id) ref.read(partyProvider.notifier).select(picked);
+                    select(picked);
                     open(PartyEventScreen.route());
                   },
-                  child: const Text('Event…'),
+                  child: const Text('Event info'),
                 ),
               Win98Button(
-                minWidth: 70,
+                minWidth: 74,
                 onPressed: () => open(PartyHomeScreen.route()),
-                child: const Text('New…'),
+                child: const Text('New party'),
               ),
-              Win98Button(minWidth: 70, onPressed: () => nav.pop(), child: const Text('Close')),
+              Win98Button(minWidth: 74, onPressed: () => nav.pop(), child: const Text('Close')),
             ],
           ),
         ],

@@ -1182,15 +1182,18 @@ class _DefragState extends State<_Defrag> {
 // Start menu, Run, Shut Down, and the blue screen
 // -----------------------------------------------------------------------------
 
-enum StartAction { camera, pictures, photoRoom, options, help, run, profile, shutDown }
+enum StartAction { camera, pictures, photoRoom, party, options, help, run, profile, shutDown }
 
 /// The Start menu: drawn on the explorer's own screen (in its Stack, so
 /// the CRT's bulge and glass take it like everything else on the screen),
 /// just above the taskbar. [onPick] gets the item.
 class StartMenuPanel extends StatelessWidget {
-  const StartMenuPanel({super.key, required this.onPick});
+  const StartMenuPanel({super.key, required this.onPick, this.party = false});
 
   final ValueChanged<StartAction> onPick;
+
+  /// Party Roll is on (Debug preview for now).
+  final bool party;
 
   @override
   Widget build(BuildContext context) {
@@ -1252,6 +1255,7 @@ class StartMenuPanel extends StatelessWidget {
                     item(PixelIcon.camera, 'Camera', StartAction.camera),
                     item(PixelIcon.folder, 'My Pictures', StartAction.pictures),
                     item(PixelIcon.photoRoom, 'Photo Room', StartAction.photoRoom),
+                    if (party) item(PixelIcon.party, 'Party Roll', StartAction.party),
                     item(PixelIcon.settings, 'Settings', StartAction.options),
                     item(PixelIcon.question, 'Help', StartAction.help),
                     item(PixelIcon.upFolder, 'Run...', StartAction.run),

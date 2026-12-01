@@ -629,6 +629,8 @@ class _ExplorerScreenState extends ConsumerState<ExplorerScreen> with SingleTick
         _openWindow();
       case StartAction.photoRoom:
         await _photoRoom();
+      case StartAction.party:
+        await showPartyWindow(context);
       case StartAction.options:
         await showExplorerOptions(context);
       case StartAction.help:
@@ -783,7 +785,7 @@ class _ExplorerScreenState extends ConsumerState<ExplorerScreen> with SingleTick
                 tween: Tween(begin: 12, end: 0),
                 duration: const Duration(milliseconds: 120),
                 builder: (context, dy, child) => Transform.translate(offset: Offset(0, dy), child: child),
-                child: StartMenuPanel(onPick: _closeStart),
+                child: StartMenuPanel(onPick: _closeStart, party: ref.watch(partyEnabledProvider)),
               ),
             ),
           ];
@@ -1612,7 +1614,7 @@ class _DesktopIcons extends StatelessWidget {
       (PixelIcon.photoRoom, 'Photo Room', onPhotoRoom),
       (PixelIcon.joystick, 'Games', onGames),
       (PixelIcon.settings, 'Settings', onSettings),
-      if (onParty != null) (PixelIcon.camera, 'Party Roll', onParty!),
+      if (onParty != null) (PixelIcon.party, 'Party Roll', onParty!),
     ],
     builder: (icons) => Align(
       alignment: Alignment.topLeft,

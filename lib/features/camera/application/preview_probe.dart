@@ -47,6 +47,10 @@ class PreviewProbe {
   }
 
   static Future<Uint8List?> _grab() async {
+    // (only with the app in front: a GPU readback with no screen to draw
+    // on crashed phones on OpenGL)
+    final life = WidgetsBinding.instance.lifecycleState;
+    if (life != null && life != AppLifecycleState.resumed) return null;
     final ro = key.currentContext?.findRenderObject();
     if (ro is! RenderRepaintBoundary || !ro.attached || !ro.hasSize) return null;
     final side = ro.size.longestSide;

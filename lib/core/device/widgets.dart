@@ -1,12 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' as ui;
+import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image/image.dart' as img;
 
 import '../../features/cameras/domain/camera_catalog.dart';
 import '../brand/app_look.dart';
@@ -56,17 +57,26 @@ abstract final class WidgetBridge {
     return null;
   }
 
-  /// A picture file as a ~360 px PNG for the widget's print.
+  /// A picture file as a ~360 px PNG for the widget's print. Made on the
+  /// CPU in a background isolate, never by the GPU: widgets are sent as the
+  /// app goes to the background, and reading an image back from the GPU
+  /// then (no screen to draw on) crashed phones on OpenGL (Play crash
+  /// reports, Motorola / Redmi).
   static Future<Uint8List?> _fileThumbnail(String path) async {
     try {
-      final codec = await ui.instantiateImageCodec(await File(path).readAsBytes(), targetWidth: 360);
-      final frame = await codec.getNextFrame();
-      final png = await frame.image.toByteData(format: ui.ImageByteFormat.png);
-      frame.image.dispose();
-      return png?.buffer.asUint8List();
+      final bytes = await File(path).readAsBytes();
+      return await Isolate.run(() => _png(bytes, 360));
     } catch (_) {
       return null;
     }
+  }
+
+  /// [bytes] (any picture) as a PNG [width] px wide.
+  static Uint8List? _png(Uint8List bytes, int width) {
+    final decoded = img.decodeImage(bytes);
+    if (decoded == null) return null;
+    final small = decoded.width > width ? img.copyResize(decoded, width: width) : decoded;
+    return img.encodePng(small, level: 6);
   }
 
   static void start(ProviderContainer container) {
@@ -259,15 +269,11 @@ abstract final class WidgetBridge {
     }
   }
 
-  /// [asset] as a 200 px PNG for a widget tile.
+  /// [asset] as a 200 px PNG for a widget tile (on the CPU too).
   static Future<Uint8List?> _thumbnail(String asset) async {
     try {
-      final data = await rootBundle.load(asset);
-      final codec = await ui.instantiateImageCodec(data.buffer.asUint8List(), targetWidth: 200);
-      final frame = await codec.getNextFrame();
-      final png = await frame.image.toByteData(format: ui.ImageByteFormat.png);
-      frame.image.dispose();
-      return png?.buffer.asUint8List();
+      final data = (await rootBundle.load(asset)).buffer.asUint8List();
+      return await Isolate.run(() => _png(data, 200));
     } catch (_) {
       return null;
     }

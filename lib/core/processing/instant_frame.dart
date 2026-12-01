@@ -3,6 +3,8 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import '../device/gpu_gate.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:image/image.dart' as img;
@@ -212,6 +214,8 @@ class InstantFrame {
     } else {
       sheet(canvas);
     }
+    // (never with the app in the background: GpuGate)
+    await GpuGate.whenInFront();
     final framed = await recorder.endRecording().toImage(w, h);
     picture.dispose();
     return writeJpeg(framed, outPath, takenAt: takenAt);

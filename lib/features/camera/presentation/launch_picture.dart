@@ -169,6 +169,10 @@ class LaunchPicture {
     final src = _source, png = _png, json = _json;
     if (src == null || !src.attached || png == null || json == null || _capturing) return;
     if (want.isEmpty) return;
+    // (only with the app in front: reading a picture back from the GPU with
+    // no screen to draw on crashed phones on OpenGL)
+    final life = WidgetsBinding.instance.lifecycleState;
+    if (life != null && life != AppLifecycleState.resumed) return;
     // (the quality steps as they are now: they change without the camera
     // screen building)
     final meta = {...want, 'gpu': Quality.gpu, 'poses': poses};

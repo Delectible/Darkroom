@@ -16,7 +16,8 @@ import '../../features/corkboard/application/sample_prints.dart';
 import '../../features/party/application/party_state.dart';
 import '../../features/party/domain/party_invite.dart';
 import '../../features/party/presentation/party_text.dart';
-import '../../features/camera/application/camera_ui_state.dart' show appModeProvider, selectedCameraProvider;
+import '../../features/camera/application/camera_ui_state.dart'
+    show PrefKeys, appModeProvider, selectedCameraProvider;
 import '../providers.dart';
 
 /// The home and lock screen widgets (iPhone: ios/DarkroomWidgets; Android:
@@ -31,6 +32,26 @@ import '../providers.dart';
 /// linking): `corkboard`, `camera/<id>`, or nothing (just open). They
 /// become routes the camera screen follows (pendingRouteProvider), as the
 /// app icon's shortcuts do.
+/// Android: the Live Update on the lock screen and in the status bar
+/// (LiveUpdate.kt) is on, unless switched off in Settings.
+final liveUpdateProvider = NotifierProvider<LiveUpdateNotifier, bool>(LiveUpdateNotifier.new);
+
+class LiveUpdateNotifier extends Notifier<bool> {
+  @override
+  bool build() {
+    try {
+      return ref.read(sharedPrefsProvider).getBool(PrefKeys.liveUpdate) ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  Future<void> set(bool on) async {
+    state = on;
+    await ref.read(sharedPrefsProvider).setBool(PrefKeys.liveUpdate, on);
+  }
+}
+
 abstract final class WidgetBridge {
   static const _channel = MethodChannel('darkroom/widgets');
 
@@ -97,6 +118,7 @@ abstract final class WidgetBridge {
     container.read(sdCardRepositoryProvider).changes.listen((_) => soon());
     // Party Roll: joining, stepping out, the event's numbers, your shots.
     container.listen(partyProvider, (_, _) => soon());
+    container.listen(liveUpdateProvider, (_, _) => unawaited(publish(container)));
     try {
       container.read(partyShotsProvider).changes.listen((_) => soon());
     } catch (_) {}
@@ -260,6 +282,7 @@ abstract final class WidgetBridge {
         'latest': printOf(shown, digital: shown != null && identical(shown, shownSd)),
         'upcoming': printOf(upcoming, digital: false),
         'party': partyJson,
+        'live': c.read(liveUpdateProvider),
       });
       final ok = await _channel.invokeMethod<bool>('update', {'json': json, 'images': images});
       if (ok == true) {

@@ -3,7 +3,10 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../core/device/widgets.dart';
 
 import '../../../../core/audio/sfx.dart';
 
@@ -376,6 +379,14 @@ class _OptionsBodyState extends ConsumerState<_OptionsBody> {
                         label: 'Notify me when film has developed',
                         onChanged: (v) => unawaited(g.setNotificationsEnabled(v)),
                       ),
+                      if (defaultTargetPlatform == TargetPlatform.android)
+                        Consumer(
+                          builder: (context, ref, _) => Win98Checkbox(
+                            value: ref.watch(liveUpdateProvider),
+                            label: 'Show progress on the lock screen',
+                            onChanged: (v) => unawaited(ref.read(liveUpdateProvider.notifier).set(v)),
+                          ),
+                        ),
                       Win98Checkbox(
                         value: global.saveOriginalCopy,
                         label: 'Also save an unfiltered original',

@@ -31,6 +31,7 @@ object LiveUpdate {
         if (json == null) return false
         return try {
             val o = JSONObject(json)
+            if (!o.optBoolean("live", true)) return false
             val party = o.optJSONObject("party")
             (party != null && now < party.optLong("ends")) ||
                 (o.optJSONArray("ready")?.let { a -> (0 until a.length()).any { a.getLong(it) > now } } ?: false)
@@ -95,6 +96,8 @@ object LiveUpdate {
     }
 
     private fun build(context: Context, o: JSONObject, now: Long): Notification? {
+        // (switched off in Settings)
+        if (!o.optBoolean("live", true)) return null
         val b = Notification.Builder(context, CHANNEL)
             .setSmallIcon(glyph(o.optString("look", "classic")))
             .setOngoing(true)

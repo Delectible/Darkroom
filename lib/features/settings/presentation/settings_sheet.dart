@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/app_info.dart';
@@ -9,6 +10,7 @@ import '../../../core/audio/sfx.dart';
 import '../../../core/device/camera_control.dart';
 import '../../../core/device/device_memory.dart';
 import '../../../core/device/haptics.dart';
+import '../../../core/device/widgets.dart';
 import '../../../core/device/upright.dart';
 import '../../../core/monetization/allowance.dart';
 import '../../../core/monetization/pro.dart';
@@ -291,6 +293,13 @@ class _ManualState extends ConsumerState<_Manual> with _CameraPick<_Manual> {
                   value: global.notificationsEnabled,
                   onChanged: (v) => unawaited(_notifications(context, ref, v)),
                 ),
+                if (defaultTargetPlatform == TargetPlatform.android)
+                  _ManualTick(
+                    label: 'Show progress on the lock screen',
+                    note: 'Prints developing and the Party Roll you are at, as a live notification.',
+                    value: ref.watch(liveUpdateProvider),
+                    onChanged: (v) => unawaited(ref.read(liveUpdateProvider.notifier).set(v)),
+                  ),
                 _ManualTick(
                   label: 'Save developed prints to Photos automatically',
                   note: "Into the 'Darkroom Film' album, from now on.",

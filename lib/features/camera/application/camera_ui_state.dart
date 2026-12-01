@@ -133,6 +133,9 @@ class PrefKeys {
   /// Parties the viewfinder has already said "your photos now go to" for.
   static const partyAnnounced = 'party.announced';
 
+  /// Android: the Live Update (developing, Party Roll) on the lock screen.
+  static const liveUpdate = 'live.update';
+
   /// The Debug window was opened with the password on this phone (its key).
   static const debugUnlocked = 'debug.unlocked';
 
@@ -147,6 +150,7 @@ class PrefKeys {
     partyLocal,
     partyServer,
     partyAnnounced,
+    liveUpdate,
     'party.vault.key', // (PartyVault.prefKeys)
     'party.vault.invite',
     'party.vault.events',

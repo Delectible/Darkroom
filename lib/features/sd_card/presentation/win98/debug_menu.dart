@@ -11,6 +11,7 @@ import 'package:flutter_gpu/gpu.dart' as gpu;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:flutter_scene/scene.dart' as fs show takeMemoryReport;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../party/application/party_state.dart';
 import '../../../../core/app_info.dart';
@@ -611,9 +612,15 @@ class DebugGate {
 }
 
 Future<void> showDebugMenu(BuildContext context) async {
-  final prefs = ProviderScope.containerOf(context).read(sharedPrefsProvider);
+  final container = ProviderScope.containerOf(context);
+  SharedPreferencesWithCache? prefs;
+  try {
+    prefs = container.read(sharedPrefsProvider);
+  } catch (_) {
+    // (none in widget tests: asked each time)
+  }
   // (remembered as the key it was opened with: a new password asks again)
-  if (DebugGate.key.isNotEmpty && prefs.getString(PrefKeys.debugUnlocked) == DebugGate.key) {
+  if (DebugGate.key.isNotEmpty && prefs?.getString(PrefKeys.debugUnlocked) == DebugGate.key) {
     DebugGate.unlocked = true;
   }
   if (!DebugGate.unlocked) {
@@ -629,7 +636,7 @@ Future<void> showDebugMenu(BuildContext context) async {
       return;
     }
     DebugGate.unlocked = true;
-    await prefs.setString(PrefKeys.debugUnlocked, DebugGate.key);
+    await prefs?.setString(PrefKeys.debugUnlocked, DebugGate.key);
   }
   if (!context.mounted) return;
   await showWin98Window<void>(

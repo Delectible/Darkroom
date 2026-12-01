@@ -10,7 +10,7 @@ class AppDatabase {
   final Database db;
 
   static const _name = 'darkroom.db';
-  static const _version = 5;
+  static const _version = 6;
 
   static const filmTable = 'film_prints';
   static const sdTable = 'sd_card';
@@ -79,6 +79,12 @@ class AppDatabase {
             await db.execute('ALTER TABLE $table ADD COLUMN origin TEXT');
           }
         }
+        if (from < 6) {
+          // v6: ...and who took them. (A party table made just above has it.)
+          for (final table in [filmTable, sdTable, if (from >= 4) partyTable]) {
+            await db.execute('ALTER TABLE $table ADD COLUMN taken_by TEXT');
+          }
+        }
       },
     );
     return AppDatabase._(db);
@@ -111,7 +117,8 @@ class AppDatabase {
               location TEXT NOT NULL DEFAULT 'sd',
               saved_at INTEGER,
               note TEXT,
-              origin TEXT$extra
+              origin TEXT,
+              taken_by TEXT$extra
             )''';
 
   /// The Party Roll shots: a media table plus the event each belongs to and

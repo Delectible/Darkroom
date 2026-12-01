@@ -43,11 +43,18 @@ class MediaItem {
     this.savedAt,
     this.note,
     this.origin,
+    this.takenBy,
   });
 
   /// Where it came from when not shot here: the Party Roll event it was
   /// saved from (the Corkboard's "Taken by").
   final String? origin;
+
+  /// Who took it, for a print saved from a Party Roll.
+  final String? takenBy;
+
+  /// Saved from a Party Roll.
+  bool get fromParty => origin != null;
 
   /// The same item with a different develop time (Party Roll's panel shows
   /// a party shot developing on the event's clock).
@@ -69,6 +76,7 @@ class MediaItem {
     location: location,
     note: note,
     origin: origin,
+    takenBy: takenBy,
   );
 
   final String id;
@@ -159,6 +167,7 @@ class MediaRepository {
     savedAt: r['saved_at'] == null ? null : DateTime.fromMillisecondsSinceEpoch(r['saved_at']! as int),
     note: r['note'] as String?,
     origin: r['origin'] as String?,
+    takenBy: r['taken_by'] as String?,
   );
 
   Future<void> insertProcessing({
@@ -268,10 +277,12 @@ class MediaRepository {
     required DateTime capturedAt,
     String? note,
     String? origin,
+    String? takenBy,
     bool saved = true,
   }) async {
     await _sql.insert(table, {
       'origin': origin,
+      'taken_by': takenBy,
       'id': id,
       'camera_id': cameraId,
       'kind': MediaKind.photo.name,

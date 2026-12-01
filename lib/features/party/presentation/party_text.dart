@@ -39,6 +39,32 @@ abstract final class PartyText {
   static String mine(int n) =>
       n == 0 ? "You haven't taken any shots yet" : "You've taken ${_n(n, 'shot', 'shots')} for the event";
 
+  /// The Corkboard panel's one line: "8 shots, 4 from you · 3 hrs left"
+  /// (or "Opens in 2 hrs", "photos tomorrow at 9:00am", "photos ready").
+  static String summary(PartyEvent e, int mine, [DateTime? at]) {
+    final now = at ?? DateTime.now();
+    if (e.upcomingAt(now)) return 'Opens ${_soon(e.startsAt, now)}';
+    final shots = '${_n(e.shots, 'shot', 'shots')}${mine > 0 ? ', $mine from you' : ''}';
+    if (e.liveAt(now)) return '$shots · ${_left(e.endsAt.difference(now))}';
+    if (e.revealedAt(now) || e.reveal == PartyReveal.instant) return '$shots · photos ready';
+    return '$shots · photos ${when(e.revealAt, now)}';
+  }
+
+  /// "in 40 mins", "in 2 hrs", else [when].
+  static String _soon(DateTime t, DateTime now) {
+    final d = t.difference(now);
+    if (d.inMinutes < 60) return 'in ${_n(d.inMinutes < 1 ? 1 : d.inMinutes, 'min', 'mins')}';
+    if (d.inHours < 6) return 'in ${_n(d.inHours, 'hr', 'hrs')}';
+    return when(t, now);
+  }
+
+  /// "3 hrs left", "40 mins left", "2 days left"
+  static String _left(Duration d) {
+    if (d.inDays >= 1) return '${_n(d.inDays, 'day', 'days')} left';
+    if (d.inHours >= 1) return '${_n(d.inHours, 'hr', 'hrs')} left';
+    return '${_n(d.inMinutes < 1 ? 1 : d.inMinutes, 'min', 'mins')} left';
+  }
+
   /// The longest develop time among the event's cameras, in minutes.
   static int developMinutes(PartyEvent e) {
     var m = 0;

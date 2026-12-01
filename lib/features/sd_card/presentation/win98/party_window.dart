@@ -7,12 +7,17 @@ import '../../../party/application/party_state.dart';
 import '../../../party/domain/party_event.dart';
 import '../../../party/presentation/party_event_screen.dart';
 import '../../../party/presentation/party_home_screen.dart';
-import '../../../party/presentation/party_viewfinder.dart' show partyStatusLine;
+import '../../../../core/db/media_repository.dart';
+import '../../../party/application/party_data.dart';
+import '../../../party/presentation/party_board_screen.dart';
+import '../../../party/presentation/party_text.dart';
 import 'pixel_icons.dart';
 import 'win98_widgets.dart';
 
 /// Darkroom 98's Party Roll program: the events this phone is part of, and
-/// Leave / Rejoin, the event (invite and guests) and New, as on the phone.
+/// as on the Corkboard's panel the event in one line and its photos as they
+/// come (a click opens them all); Leave / Rejoin, Photos, the event (invite
+/// and guests) and New.
 Future<void> showPartyWindow(BuildContext context) {
   return showWin98Window<void>(
     context,
@@ -43,6 +48,11 @@ class _PartyWindowState extends ConsumerState<_PartyWindow> {
     void open(Route<void> route) {
       nav.pop();
       unawaited(nav.push(route));
+    }
+
+    void openBoard(PartyEvent e) {
+      if (s.activeId != e.id) ref.read(partyProvider.notifier).select(e);
+      open(PartyBoardScreen.route());
     }
 
     return Padding(
@@ -96,13 +106,17 @@ class _PartyWindowState extends ConsumerState<_PartyWindow> {
                       : inIt
                       ? 'In the event'
                       : (picked.liveAt(now) ? 'Stepped out' : 'Over')}',
-                  partyStatusLine(picked, now),
+                  PartyText.summary(picked, ref.watch(partyMineProvider(picked.id)).value ?? 0, now),
                   if (picked.role != PartyRole.guest)
                     picked.role == PartyRole.host ? 'You host it' : "You're a co-host",
                 ].join('\n'),
                 style: W98.text,
               ),
             ),
+            if (picked.reveal == PartyReveal.instant || picked.revealedAt(now)) ...[
+              const SizedBox(height: 8),
+              _Photos(event: picked, onOpen: () => openBoard(picked)),
+            ],
           ],
           const SizedBox(height: 10),
           Wrap(
@@ -124,6 +138,8 @@ class _PartyWindowState extends ConsumerState<_PartyWindow> {
                   },
                   child: Text(inIt ? 'Leave' : 'Rejoin'),
                 ),
+              if (picked != null && (picked.reveal == PartyReveal.instant || picked.revealedAt(now)))
+                Win98Button(minWidth: 70, onPressed: () => openBoard(picked), child: const Text('Photos…')),
               if (picked != null)
                 Win98Button(
                   minWidth: 70,
@@ -142,6 +158,84 @@ class _PartyWindowState extends ConsumerState<_PartyWindow> {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The event's latest photos, small, in a sunken strip; past four the last
+/// says "+n". A click anywhere opens them all.
+class _Photos extends ConsumerWidget {
+  const _Photos({required this.event, required this.onOpen});
+
+  final PartyEvent event;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final developing = event.reveal == PartyReveal.instant
+        ? ref.watch(partyDevelopingProvider(event.id)).value ?? const <MediaItem>[]
+        : const <MediaItem>[];
+    final out = ref.watch(partyPhotosProvider(event.id)).value ?? const <PartyPhoto>[];
+    final total = developing.length + out.length;
+    const slots = 4;
+    final tiles = <Widget>[
+      for (final m in developing.take(slots))
+        ColoredBox(
+          color: W98.face,
+          child: Center(
+            child: Text(
+              'Ready\n${PartyText.clock(m.readyAt)}',
+              textAlign: TextAlign.center,
+              style: W98.text.copyWith(fontSize: 10),
+            ),
+          ),
+        ),
+      for (final p in out.reversed.take(slots - developing.length.clamp(0, slots)))
+        PartyPicture(photo: p, thumb: true),
+    ];
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onOpen,
+      child: Win98Bevel(
+        style: BevelStyle.sunken,
+        color: W98.window,
+        padding: const EdgeInsets.all(3),
+        child: SizedBox(
+          height: 64,
+          child: total == 0
+              ? Center(child: Text('No photos yet.', style: W98.text))
+              : Row(
+                  children: [
+                    for (var i = 0; i < slots; i++) ...[
+                      if (i > 0) const SizedBox(width: 3),
+                      Expanded(
+                        child: i >= tiles.length
+                            ? const SizedBox()
+                            : Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  tiles[i],
+                                  if (i == slots - 1 && total > slots)
+                                    ColoredBox(
+                                      color: W98.navy.withValues(alpha: .75),
+                                      child: Center(
+                                        child: Text(
+                                          '+${total - slots + 1}',
+                                          style: W98.text.copyWith(
+                                            color: W98.selectInk,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                      ),
+                    ],
+                  ],
+                ),
+        ),
       ),
     );
   }

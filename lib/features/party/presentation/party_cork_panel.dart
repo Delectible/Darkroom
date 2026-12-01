@@ -12,9 +12,8 @@ import 'party_colors.dart';
 import 'party_event_screen.dart';
 import 'party_text.dart';
 
-/// The Corkboard's Party Roll panel: the event in hand, in plain lines (how
-/// many shots so far, when it's open until, when the photos come, how many
-/// you took). With an instant reveal it also shows the photos as they come:
+/// The Corkboard's Party Roll panel: the event in hand in one plain line
+/// (8 shots, 4 from you · 3 hrs left). With an instant reveal it also shows the photos as they come:
 /// yours developing on the left (as the darkroom shows them), then the ones
 /// that are out; past four, the last says "+16" and opens the board.
 class PartyCorkPanel extends ConsumerWidget {
@@ -93,11 +92,8 @@ class PartyCorkPanel extends ConsumerWidget {
                   e.name,
                   style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 19),
                 ),
-                const SizedBox(height: 8),
-                Text(PartyText.shots(e), style: line),
-                Text(PartyText.open(e, now), style: line),
-                Text(PartyText.available(e, now), style: line),
-                Text(PartyText.mine(mine), style: line),
+                const SizedBox(height: 4),
+                Text(PartyText.summary(e, mine, now), style: line),
                 if (e.reveal == PartyReveal.instant || e.revealedAt(now)) ...[
                   const SizedBox(height: 12),
                   _Strip(event: e, now: now, tray: tray),
@@ -139,6 +135,9 @@ class _Strip extends ConsumerWidget {
     final more = total - slots;
     void board() => unawaited(Navigator.of(context).push(PartyBoardScreen.route()));
     return GestureDetector(
+      // (the developing trays don't take taps themselves: the whole strip
+      // opens the board)
+      behavior: HitTestBehavior.opaque,
       onTap: board,
       child: SizedBox(
         height: 112,
@@ -152,10 +151,11 @@ class _Strip extends ConsumerWidget {
                         fit: StackFit.expand,
                         children: [
                           items[i],
+                          // (square, like the print under it)
                           DecoratedBox(
                             decoration: BoxDecoration(
                               color: const Color(0x99000000),
-                              borderRadius: BorderRadius.circular(4),
+                              borderRadius: BorderRadius.circular(2),
                             ),
                             child: Center(
                               child: Text(

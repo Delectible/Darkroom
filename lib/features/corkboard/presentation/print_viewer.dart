@@ -349,10 +349,31 @@ class _PrintViewerScreenState extends ConsumerState<PrintViewerScreen> {
                                         fontWeight: FontWeight.w700,
                                       ),
                                     ),
-                                    Text(
-                                      '${spec.name} · ${MaterialLocalizations.of(context).formatMediumDate(item.capturedAt)}',
-                                      style: const TextStyle(color: Colors.white54, fontSize: 12),
-                                    ),
+                                    if (item.fromParty)
+                                      // Saved from a Party Roll: the event and who took it
+                                      Row(
+                                        children: [
+                                          const Icon(
+                                            Icons.celebration_outlined,
+                                            size: 13,
+                                            color: Color(0xFFF2C14E),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Expanded(
+                                            child: Text(
+                                              '${item.origin} · ${item.takenBy ?? 'You'} · ${spec.name}',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(color: Color(0xCCF2C14E), fontSize: 12),
+                                            ),
+                                          ),
+                                        ],
+                                      )
+                                    else
+                                      Text(
+                                        '${spec.name} · ${MaterialLocalizations.of(context).formatMediumDate(item.capturedAt)}',
+                                        style: const TextStyle(color: Colors.white54, fontSize: 12),
+                                      ),
                                   ],
                                 ),
                               ),

@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/device/haptics.dart';
 import '../../../core/device/physical_orientation.dart';
 import '../../../core/device/upright.dart';
-import '../../camera/presentation/turn_fade.dart';
 import '../application/party_state.dart';
 import '../application/party_uploader.dart';
 import '../domain/party_event.dart';
@@ -18,8 +17,9 @@ import 'party_text.dart';
 /// the snapshot). In the event: a safelight-yellow edge round the frame and
 /// a chip with the event's name at the top; the chip offers Leave. Stepped
 /// out: only a quiet dashed chip, Rejoin, in the same place, so nothing
-/// ever lands on the camera body's own controls. The top corners stay clear
-/// for the film dials and the digital readouts.
+/// ever lands on the camera body's own controls. The chip sits on whichever
+/// edge is at the top as the phone is held; the corners stay clear for the
+/// film dials and the digital readouts.
 class PartyViewfinderMark extends ConsumerWidget {
   const PartyViewfinderMark({super.key});
 
@@ -33,8 +33,17 @@ class PartyViewfinderMark extends ConsumerWidget {
     final q = uprightQuarterTurns(ref.watch(uprightOrientationProvider));
     return LayoutBuilder(
       builder: (context, box) {
+        // On the edge that's at the top for the person holding the phone,
+        // turned to read upright there; it fades across when the phone turns.
+        final side = q.isOdd;
         // (the corners keep ~56 dp each for the lens ring and the readouts)
-        final maxChip = (box.maxWidth - 112).clamp(90.0, 260.0);
+        final maxChip = ((side ? box.maxHeight : box.maxWidth) - 112).clamp(90.0, 260.0);
+        final edge = switch (q) {
+          1 => Alignment.centerRight,
+          2 => Alignment.bottomCenter,
+          3 => Alignment.centerLeft,
+          _ => Alignment.topCenter,
+        };
         return Stack(
           children: [
             if (shooting != null)
@@ -47,20 +56,26 @@ class PartyViewfinderMark extends ConsumerWidget {
                   ),
                 ),
               ),
-            Positioned(
-              top: 10,
-              left: 0,
-              right: 0,
-              child: Center(
-                child: TurnFade(
-                  quarterTurns: q,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: maxChip),
-                    child: shooting != null
-                        ? _InChip(event: shooting)
-                        : rejoin != null
-                        ? _RejoinChip(event: rejoin)
-                        : _SoonChip(event: upcoming!),
+            Positioned.fill(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 260),
+                layoutBuilder: (current, previous) => Stack(children: [...previous, ?current]),
+                child: Align(
+                  key: ValueKey(q),
+                  alignment: edge,
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: RotatedBox(
+                      quarterTurns: q,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: maxChip),
+                        child: shooting != null
+                            ? _InChip(event: shooting)
+                            : rejoin != null
+                            ? _RejoinChip(event: rejoin)
+                            : _SoonChip(event: upcoming!),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -330,19 +345,19 @@ Future<void> showPartyShootingSheet(BuildContext context, PartyEvent event) {
                   padding: const EdgeInsets.symmetric(vertical: 14),
                 ),
                 onPressed: () {
-                  Navigator.of(context).pop();
-                  unawaited(ref.read(partyProvider.notifier).stepOut());
+                  final nav = Navigator.of(context)..pop();
+                  unawaited(nav.push(PartyEventScreen.route()));
                 },
-                child: const Text('Step out and shoot your own photos'),
+                child: const Text('Event Info'),
               ),
               const SizedBox(height: 8),
               TextButton(
                 style: TextButton.styleFrom(foregroundColor: Colors.white),
                 onPressed: () {
-                  final nav = Navigator.of(context)..pop();
-                  unawaited(nav.push(PartyEventScreen.route()));
+                  Navigator.of(context).pop();
+                  unawaited(ref.read(partyProvider.notifier).stepOut());
                 },
-                child: const Text('Event Info'),
+                child: const Text('Step out and shoot your own photos'),
               ),
             ],
           ),

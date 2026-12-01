@@ -169,6 +169,16 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
         _InOut(event: e, shooting: shooting, upcoming: upcoming),
       const SizedBox(height: 22),
       _Lines([PartyText.shots(e), PartyText.open(e, now), PartyText.available(e, now), PartyText.mine(mine)]),
+      // Instant: the photos are there to see while it's on.
+      if (e.reveal == PartyReveal.instant && !upcoming) ...[
+        const SizedBox(height: 16),
+        OutlinedButton.icon(
+          style: PartyStyle.outline,
+          icon: const Icon(Icons.photo_library_outlined, size: 18),
+          label: Text(e.shots > 0 ? 'See the ${e.shots} photos' : 'See the photos'),
+          onPressed: () => unawaited(Navigator.of(context).push(PartyBoardScreen.route())),
+        ),
+      ],
       const SizedBox(height: 24),
       _Section(
         title: e.knownRolls.length == 1 ? 'The camera' : 'The cameras',

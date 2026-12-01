@@ -1,0 +1,448 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../../../core/device/upright.dart';
+import '../../cameras/domain/camera_catalog.dart';
+import '../../corkboard/presentation/instant_print.dart';
+import '../../corkboard/presentation/print_frames.dart';
+import '../../viewer/presentation/zoomable.dart';
+import '../application/party_api.dart';
+import '../application/party_data.dart';
+import '../application/party_keep.dart';
+import '../application/party_state.dart';
+import '../domain/party_event.dart';
+import 'party_board_screen.dart';
+import 'party_colors.dart';
+import 'party_event_screen.dart';
+import 'party_text.dart';
+
+/// A Party Roll photo held up like a Corkboard print: in its frame (an
+/// instant print in its paper), swipe between them, pinch to look closer,
+/// swipe up or down (or tap off it) to put it down. Save to Corkboard,
+/// Share, Download; the bin for the host and co-hosts, Report for everyone
+/// else; Event Info from the top.
+class PartyPhotoViewer extends ConsumerStatefulWidget {
+  const PartyPhotoViewer({super.key, required this.event, required this.photos, required this.start});
+
+  final PartyEvent event;
+  final List<PartyPhoto> photos;
+  final int start;
+
+  static Route<void> route(PartyEvent event, List<PartyPhoto> photos, int start) => PageRouteBuilder<void>(
+    settings: UprightApp.landscape,
+    opaque: false,
+    transitionDuration: const Duration(milliseconds: 260),
+    reverseTransitionDuration: const Duration(milliseconds: 200),
+    pageBuilder: (_, _, _) => UprightPage(
+      child: PartyPhotoViewer(event: event, photos: photos, start: start.clamp(0, photos.length - 1)),
+    ),
+    transitionsBuilder: (_, a, _, child) => FadeTransition(
+      opacity: a,
+      child: ScaleTransition(
+        scale: Tween(begin: .96, end: 1.0).chain(CurveTween(curve: Curves.easeOutCubic)).animate(a),
+        child: child,
+      ),
+    ),
+  );
+
+  @override
+  ConsumerState<PartyPhotoViewer> createState() => _PartyPhotoViewerState();
+}
+
+class _PartyPhotoViewerState extends ConsumerState<PartyPhotoViewer> {
+  late final _pages = PageController(initialPage: widget.start);
+  late int _i = widget.start;
+  final _printKeys = <String, GlobalKey>{};
+
+  /// On the person's Corkboard already (looked up as each one shows).
+  final _kept = <String, bool>{};
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_lookUp(_i));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _warm(_i);
+  }
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
+
+  Future<void> _lookUp(int i) async {
+    final p = widget.photos[i];
+    if (_kept.containsKey(p.id)) return;
+    final on = await PartyKeep.has(ref, p);
+    if (mounted) setState(() => _kept[p.id] = on);
+  }
+
+  /// The neighbours fetched and decoded before they're swiped to.
+  void _warm(int i) {
+    final cap = _cap(context);
+    for (final j in [i - 1, i + 1]) {
+      if (j < 0 || j >= widget.photos.length) continue;
+      unawaited(
+        precacheImage(PartyPicture.providerOf(widget.photos[j], cap: cap), context, onError: (_, _) {}),
+      );
+    }
+  }
+
+  /// The screen's size in pixels: what a photo is decoded at.
+  static int _cap(BuildContext context) {
+    final mq = MediaQuery.of(context);
+    return (mq.size.longestSide * mq.devicePixelRatio).round();
+  }
+
+  void _note(String text) =>
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 3)));
+
+  Future<void> _keep(PartyPhoto p) async {
+    if (_kept[p.id] == true) return;
+    setState(() => _kept[p.id] = true);
+    final all = ref.read(partyPhotosProvider(widget.event.id)).value ?? widget.photos;
+    final n = await PartyKeep.save(ref, widget.event, [p], all: all);
+    if (mounted && n == 0 && !await PartyKeep.has(ref, p)) {
+      setState(() => _kept[p.id] = false);
+      _note("Couldn't save it. Try again.");
+    }
+  }
+
+  void _info() {
+    final s = ref.read(partyProvider);
+    if (s.activeId != widget.event.id) ref.read(partyProvider.notifier).select(widget.event);
+    unawaited(Navigator.of(context).push(PartyEventScreen.route()));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.photos[_i];
+    final mq = MediaQuery.of(context);
+    final landscape = mq.size.width > mq.size.height;
+    final moderator = widget.event.role.moderates;
+    final api = ref.read(partyApiProvider);
+    final kept = _kept[p.id] ?? false;
+    final actions = Padding(
+      padding: landscape
+          ? const EdgeInsets.fromLTRB(4, 12, 16, 12)
+          : const EdgeInsets.fromLTRB(12, 4, 12, 14),
+      child: Flex(
+        direction: landscape ? Axis.vertical : Axis.horizontal,
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: [
+          _Round(
+            icon: kept ? Icons.check : Icons.push_pin_outlined,
+            label: kept ? 'On Corkboard' : 'Save to\nCorkboard',
+            primary: !kept,
+            onTap: () => _keep(p),
+          ),
+          _Round(
+            icon: Icons.ios_share,
+            label: 'Share',
+            onTap: () async {
+              final path = await partyFileOf(widget.event, p);
+              if (path != null) await SharePlus.instance.share(ShareParams(files: [XFile(path)]));
+            },
+          ),
+          _Round(
+            icon: Icons.download,
+            label: 'Download',
+            onTap: () async {
+              final err = await savePartyPhoto(widget.event, p);
+              if (mounted) _note(err ?? 'Saved to your photos');
+            },
+          ),
+          if (moderator)
+            _Round(
+              icon: Icons.delete_outline,
+              label: 'Delete',
+              onTap: () => _confirmThen(
+                'Delete this photo?',
+                "It's taken off the Party Roll for everyone.",
+                'Delete',
+                () => api.removePhoto(widget.event, p),
+                'Deleted for everyone.',
+              ),
+            )
+          else
+            _Round(
+              icon: Icons.flag_outlined,
+              label: 'Report',
+              onTap: () => _confirmThen(
+                'Report this photo?',
+                "It's hidden for you straight away and sent to us to look at.",
+                'Report',
+                () => api.reportPhoto(widget.event, p),
+                "Reported. It's hidden for you.",
+              ),
+            ),
+        ],
+      ),
+    );
+
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: Stack(
+        children: [
+          // The board behind, dimmed (a little more towards the edges).
+          const Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(radius: .9, colors: [Color(0xB3100D0B), Color(0xE6100D0B)]),
+              ),
+            ),
+          ),
+          SafeArea(
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(4, 4, 12, 0),
+                        child: Row(
+                          children: [
+                            IconButton(
+                              icon: const Icon(Icons.arrow_back, color: Colors.white70),
+                              onPressed: () => Navigator.of(context).pop(),
+                            ),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    p.mine ? 'You' : p.guestName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                                  ),
+                                  Text(
+                                    '${CameraCatalog.byId(p.cameraId).name} · ${PartyText.clock(p.takenAt)}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(color: Colors.white54, fontSize: 12),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Text(
+                              '${_i + 1} / ${widget.photos.length}',
+                              style: const TextStyle(color: Colors.white54),
+                            ),
+                            const SizedBox(width: 10),
+                            Tooltip(
+                              message: 'Event Info',
+                              child: Material(
+                                color: const Color(0x33F2C14E),
+                                shape: const CircleBorder(side: BorderSide(color: Color(0x99F2C14E))),
+                                child: InkWell(
+                                  customBorder: const CircleBorder(),
+                                  onTap: _info,
+                                  child: const SizedBox(
+                                    width: 44,
+                                    height: 44,
+                                    child: Icon(
+                                      Icons.celebration_outlined,
+                                      color: PartyColors.safelight,
+                                      size: 22,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: PhotoPager(
+                          controller: _pages,
+                          itemCount: widget.photos.length,
+                          onPageChanged: (i) {
+                            setState(() => _i = i);
+                            _warm(i);
+                            unawaited(_lookUp(i));
+                          },
+                          // A tap off the print puts it down; so does a swipe
+                          // up or down.
+                          onTap: (at) {
+                            if (ModalRoute.of(context)?.isCurrent != true) return;
+                            final box =
+                                _printKeys[widget.photos[_i].id]?.currentContext?.findRenderObject()
+                                    as RenderBox?;
+                            final on =
+                                box != null && (Offset.zero & box.size).contains(box.globalToLocal(at));
+                            if (!on) unawaited(Navigator.of(context).maybePop());
+                          },
+                          onDismiss: () => Navigator.of(context).maybePop(),
+                          itemBuilder: (context, i) => Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(22),
+                              child: KeyedSubtree(
+                                key: _printKeys.putIfAbsent(widget.photos[i].id, GlobalKey.new),
+                                child: PartyPrint(photo: widget.photos[i], cap: _cap(context)),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (!landscape) actions,
+                    ],
+                  ),
+                ),
+                if (landscape) actions,
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _confirmThen(
+    String title,
+    String body,
+    String yes,
+    Future<void> Function() action,
+    String done,
+  ) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(title),
+        content: Text(body),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: PartyStyle.danger),
+            onPressed: () => Navigator.pop(c, true),
+            child: Text(yes),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    // (gone from the screen at once; back with a note if it fails)
+    Navigator.of(context).pop();
+    _note(done);
+    try {
+      await action().timeout(const Duration(seconds: 15));
+    } catch (_) {
+      _note("That didn't go through. Try again.");
+    }
+    ref.invalidate(partyPhotosProvider(widget.event.id));
+  }
+}
+
+/// A Party Roll photo as a print: an instant camera's in its paper, the
+/// rest in the Corkboard's classic border, its shape from the picture. The
+/// small copy shows at once; the full one (at [cap] pixels) replaces it.
+class PartyPrint extends StatefulWidget {
+  const PartyPrint({super.key, required this.photo, this.cap});
+
+  final PartyPhoto photo;
+  final int? cap;
+
+  @override
+  State<PartyPrint> createState() => _PartyPrintState();
+}
+
+class _PartyPrintState extends State<PartyPrint> {
+  /// Width over height, once the small copy has told us.
+  double? _aspect;
+  ImageStream? _stream;
+  late final _listener = ImageStreamListener((info, _) {
+    final a = info.image.width / info.image.height;
+    info.dispose();
+    if (mounted && a != _aspect) setState(() => _aspect = a);
+  }, onError: (_, _) {});
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _resolve();
+  }
+
+  @override
+  void didUpdateWidget(PartyPrint old) {
+    super.didUpdateWidget(old);
+    if (old.photo.id != widget.photo.id) _resolve();
+  }
+
+  void _resolve() {
+    final s = PartyPicture.providerOf(
+      widget.photo,
+      thumb: true,
+    ).resolve(createLocalImageConfiguration(context));
+    if (s.key == _stream?.key) return;
+    _stream?.removeListener(_listener);
+    _stream = s..addListener(_listener);
+  }
+
+  @override
+  void dispose() {
+    _stream?.removeListener(_listener);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.photo;
+    final id = PartyKeep.idOf(p);
+    final picture = PartyPicture(photo: p, cap: widget.cap);
+    if (CameraCatalog.byId(p.cameraId).isInstant) {
+      return InstantPrint(style: PrintFrames.styleOf(const {}, id), picture: picture);
+    }
+    return AspectRatio(
+      aspectRatio: _aspect ?? 3 / 2,
+      child: FramedPrint(frame: PrintFrames.frameOf(const {}, id), seed: id.hashCode, photo: picture),
+    );
+  }
+}
+
+class _Round extends StatelessWidget {
+  const _Round({required this.icon, required this.label, this.onTap, this.primary = false});
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+  final bool primary;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    onTap: onTap,
+    behavior: HitTestBehavior.opaque,
+    child: SizedBox(
+      width: 78,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              color: primary ? PartyColors.safelight : const Color(0x22FFFFFF),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, color: primary ? PartyColors.ink : Colors.white, size: 23),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white70, fontSize: 11.5, height: 1.2),
+          ),
+        ],
+      ),
+    ),
+  );
+}

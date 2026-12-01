@@ -1643,6 +1643,54 @@ class _DashedSpot extends CustomPainter {
   bool shouldRepaint(_DashedSpot old) => false;
 }
 
+/// The little label on a print saved from a Party Roll (on its front: it
+/// turns over with the print).
+class PartyTag extends StatelessWidget {
+  const PartyTag({super.key});
+
+  /// [print] with the label in its bottom corner, when [item] came from a
+  /// Party Roll.
+  static Widget on(MediaItem item, Widget print) => !item.fromParty
+      ? print
+      : Stack(
+          clipBehavior: Clip.none,
+          children: [
+            print,
+            const Positioned(right: 3, bottom: 3, child: PartyTag()),
+          ],
+        );
+
+  @override
+  Widget build(BuildContext context) => Transform.rotate(
+    angle: -.06,
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 3.5, vertical: 1.5),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF2C14E),
+        borderRadius: BorderRadius.circular(1.5),
+        boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 1.5, offset: Offset(0, .5))],
+      ),
+      child: const Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.celebration, size: 7, color: Color(0xFF2A1E10)),
+          SizedBox(width: 2),
+          Text(
+            'PARTY ROLL',
+            style: TextStyle(
+              color: Color(0xFF2A1E10),
+              fontSize: 6,
+              fontWeight: FontWeight.w900,
+              letterSpacing: .6,
+              height: 1.1,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 const _pinColors = [
   Color(0xFFD32F2F),
   Color(0xFF1976D2),
@@ -1684,7 +1732,9 @@ class PinnedPrint extends StatelessWidget {
     final rnd = math.Random(item.id.hashCode);
     final angle = (rnd.nextDouble() - 0.5) * 0.14;
     final dx = (rnd.nextDouble() - 0.5) * 10;
-    final pin = _pinColors[rnd.nextInt(_pinColors.length)];
+    final pick = _pinColors[rnd.nextInt(_pinColors.length)];
+    // (Party Roll prints: the party's yellow)
+    final pin = item.fromParty ? _pinColors[2] : pick;
     final aspect = (item.width != null && item.height != null && item.height! > 0)
         ? item.width! / item.height!
         : 2 / 3;
@@ -1737,12 +1787,15 @@ class PinnedPrint extends StatelessWidget {
                               final frame = ref.watch(printFramesProvider.select((m) => m[item.id]));
                               final chosen = PrintFrame.values.asNameMap()[frame];
                               // (none chosen: the lab's white border)
-                              return FramedPrint(
-                                frame: chosen ?? PrintFrame.classic,
-                                photo: photo,
-                                seed: item.id.hashCode,
-                                shadows: _boardShadow,
-                                wear: PaperWear.of(item.id, item.readyAt),
+                              return PartyTag.on(
+                                item,
+                                FramedPrint(
+                                  frame: chosen ?? PrintFrame.classic,
+                                  photo: photo,
+                                  seed: item.id.hashCode,
+                                  shadows: _boardShadow,
+                                  wear: PaperWear.of(item.id, item.readyAt),
+                                ),
                               );
                             },
                           ),
@@ -1798,7 +1851,9 @@ class PinnedInstant extends StatelessWidget {
     final rnd = math.Random(item.id.hashCode);
     final angle = (rnd.nextDouble() - 0.5) * 0.12;
     final dx = (rnd.nextDouble() - 0.5) * 10;
-    final pin = _pinColors[rnd.nextInt(_pinColors.length)];
+    final pick = _pinColors[rnd.nextInt(_pinColors.length)];
+    // (Party Roll prints: the party's yellow)
+    final pin = item.fromParty ? _pinColors[2] : pick;
     final thumb = item.thumbPath;
     return Builder(
       builder: (anchor) => GestureDetector(
@@ -1824,13 +1879,18 @@ class PinnedInstant extends StatelessWidget {
                       instant: true,
                       back: _PrintBack(item: item, instant: true),
                       front: Consumer(
-                        builder: (context, ref, child) => InstantPrint(
-                          note: item.note,
-                          wear: PaperWear.of(item.id, item.readyAt),
-                          style:
-                              InstantStyle.named(ref.watch(printFramesProvider.select((m) => m[item.id]))) ??
-                              InstantStyle.classic,
-                          picture: child!,
+                        builder: (context, ref, child) => PartyTag.on(
+                          item,
+                          InstantPrint(
+                            note: item.note,
+                            wear: PaperWear.of(item.id, item.readyAt),
+                            style:
+                                InstantStyle.named(
+                                  ref.watch(printFramesProvider.select((m) => m[item.id])),
+                                ) ??
+                                InstantStyle.classic,
+                            picture: child!,
+                          ),
                         ),
                         child: thumb == null
                             ? const ColoredBox(color: Colors.black12)
@@ -1871,7 +1931,9 @@ class PinnedReel extends StatelessWidget {
   Widget build(BuildContext context) {
     final rnd = math.Random(item.id.hashCode);
     final angle = (rnd.nextDouble() - 0.5) * 0.6;
-    final pin = _pinColors[rnd.nextInt(_pinColors.length)];
+    final pick = _pinColors[rnd.nextInt(_pinColors.length)];
+    // (Party Roll prints: the party's yellow)
+    final pin = item.fromParty ? _pinColors[2] : pick;
     return Builder(
       builder: (anchor) => GestureDetector(
         onTap: onOpen,
@@ -3100,6 +3162,10 @@ class _PrintBack extends ConsumerWidget {
     final d = item.readyAt;
     final date = '${d.day.toString().padLeft(2, '0')} ${_months[d.month - 1]} ${d.year}';
     final frame = item.fileName.replaceAll(RegExp(r'\.[A-Za-z0-9]+$'), '');
+    // A Party Roll print: the event and who took it, instead of whose it is.
+    final party = item.fromParty
+        ? 'PARTY ROLL\n${item.origin!.toUpperCase()}\nTAKEN BY ${(item.takenBy ?? 'you').toUpperCase()}\n'
+        : null;
     if (instant) {
       return Container(
         color: const Color(0xFF151515),
@@ -3122,6 +3188,17 @@ class _PrintBack extends ConsumerWidget {
               style: TextStyle(color: Color(0xFF6A6A6A), fontSize: 7),
             ),
             const Spacer(),
+            if (party != null)
+              Text(
+                party.trim(),
+                style: const TextStyle(
+                  color: Color(0xFFF2C14E),
+                  fontSize: 7.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1,
+                  height: 1.3,
+                ),
+              ),
             Text(
               '$frame · $date',
               style: const TextStyle(color: Color(0xFF8A8A8A), fontSize: 8, letterSpacing: 1),
@@ -3168,7 +3245,7 @@ class _PrintBack extends ConsumerWidget {
                       const DarkroomMark(size: 14, color: Color(0xCC2B4C8C)),
                       const SizedBox(height: 2),
                       Text(
-                        '${owner == null ? '' : 'FOR ${owner.toUpperCase()}\n'}$frame\n${spec.name.toUpperCase()}\nDEV $date',
+                        '${party ?? (owner == null ? '' : 'FOR ${owner.toUpperCase()}\n')}$frame\n${spec.name.toUpperCase()}\nDEV $date',
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: Color(0xCC2B4C8C),

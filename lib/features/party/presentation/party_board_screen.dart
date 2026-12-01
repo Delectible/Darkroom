@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gal/gal.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../../cameras/domain/camera_catalog.dart';
 import '../application/party_api.dart';
@@ -19,6 +18,8 @@ import '../domain/party_event.dart';
 import 'party_colors.dart';
 import 'party_style.dart';
 import 'party_text.dart';
+import 'party_viewer.dart';
+import '../../../core/device/haptics.dart';
 
 /// The photos' own album in the phone's library.
 const partyAlbum = 'Darkroom Party Roll';
@@ -62,6 +63,10 @@ class _PartyBoardScreenState extends ConsumerState<PartyBoardScreen> {
     final all = photos.value ?? const <PartyPhoto>[];
     final people = {for (final p in all) p.guestName}.toList()
       ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    final counts = <String, int>{};
+    for (final p in all) {
+      counts[p.cameraId] = (counts[p.cameraId] ?? 0) + 1;
+    }
     final shown = [
       for (final p in all)
         if ((_stock == null || p.cameraId == _stock) && (_person == null || p.guestName == _person)) p,
@@ -79,51 +84,51 @@ class _PartyBoardScreenState extends ConsumerState<PartyBoardScreen> {
         ),
         child: CustomScrollView(
           slivers: [
+            // The name beside the back arrow, its line underneath; Pin all on
+            // the right.
             SliverAppBar(
               pinned: true,
               backgroundColor: const Color(0xEE120E0B),
               surfaceTintColor: Colors.transparent,
               foregroundColor: PartyStyle.ink,
-              expandedHeight: 118,
-              flexibleSpace: FlexibleSpaceBar(
-                titlePadding: const EdgeInsetsDirectional.only(start: 56, bottom: 14, end: 16),
-                title: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      e.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: PartyStyle.ink,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 18,
-                      ),
+              titleSpacing: 0,
+              toolbarHeight: 64,
+              title: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    e.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: PartyStyle.ink, fontWeight: FontWeight.w800, fontSize: 18),
+                  ),
+                  Text(
+                    '${all.length} photos · ${people.length} ${people.length == 1 ? 'person' : 'people'}',
+                    style: const TextStyle(
+                      color: PartyStyle.muted,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w500,
                     ),
-                    Text(
-                      '${all.length} photos · ${people.length} ${people.length == 1 ? 'person' : 'people'}',
-                      style: const TextStyle(
-                        color: PartyStyle.muted,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
               actions: [
-                IconButton(
-                  tooltip: 'Save all to my Corkboard',
-                  icon: const Icon(Icons.push_pin_outlined),
-                  onPressed: shown.isEmpty ? null : () => _saveAllToCorkboard(e, shown),
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: TextButton.icon(
+                    style: TextButton.styleFrom(foregroundColor: PartyColors.safelight),
+                    icon: const Icon(Icons.push_pin_outlined, size: 18),
+                    label: Text(_stock == null && _person == null ? 'Pin all' : 'Pin these'),
+                    onPressed: shown.isEmpty ? null : () => _saveAllToCorkboard(e, shown),
+                  ),
                 ),
               ],
             ),
             SliverToBoxAdapter(
               child: _Filters(
-                event: e,
-                count: all.length,
+                rolls: e.knownRolls,
+                counts: counts,
                 stock: _stock,
                 person: _person,
                 people: people,
@@ -174,7 +179,7 @@ class _PartyBoardScreenState extends ConsumerState<PartyBoardScreen> {
                       (context, i) => _PrintTile(
                         photo: shown[i],
                         index: i,
-                        onTap: () => Navigator.of(context).push(_viewer(e, shown, i)),
+                        onTap: () => Navigator.of(context).push(PartyPhotoViewer.route(e, shown, i)),
                       ),
                     ),
                   ),
@@ -186,18 +191,10 @@ class _PartyBoardScreenState extends ConsumerState<PartyBoardScreen> {
     );
   }
 
-  Route<void> _viewer(PartyEvent e, List<PartyPhoto> list, int i) => PageRouteBuilder<void>(
-    opaque: false,
-    transitionDuration: const Duration(milliseconds: 320),
-    reverseTransitionDuration: const Duration(milliseconds: 260),
-    pageBuilder: (_, _, _) => PartyPhotoViewer(event: e, photos: list, start: i),
-    transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
-  );
-
   Future<void> _saveAllToCorkboard(PartyEvent e, List<PartyPhoto> photos) async {
     final m = ScaffoldMessenger.of(context);
     m.showSnackBar(SnackBar(content: Text('Pinning ${photos.length} to your Corkboard…')));
-    final n = await PartyKeep.save(ref, e, photos);
+    final n = await PartyKeep.save(ref, e, photos, all: ref.read(partyPhotosProvider(e.id)).value);
     m.hideCurrentSnackBar();
     m.showSnackBar(
       SnackBar(content: Text(n == 0 ? "They're on your Corkboard already." : '$n pinned to your Corkboard.')),
@@ -234,8 +231,8 @@ class _SliverAnimatedSwitchState extends State<SliverAnimatedSwitch> with Single
 /// The camera chips, and one for the person (a list with search).
 class _Filters extends StatelessWidget {
   const _Filters({
-    required this.event,
-    required this.count,
+    required this.rolls,
+    required this.counts,
     required this.stock,
     required this.person,
     required this.people,
@@ -243,8 +240,9 @@ class _Filters extends StatelessWidget {
     required this.onPerson,
   });
 
-  final PartyEvent event;
-  final int count;
+  /// The event's films, and how many photos each has.
+  final List<String> rolls;
+  final Map<String, int> counts;
   final String? stock;
   final String? person;
   final List<String> people;
@@ -253,17 +251,22 @@ class _Filters extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget chip(String label, bool on, VoidCallback tap, {bool list = false}) => Padding(
-      padding: const EdgeInsets.only(right: 8),
+    // As the Corkboard's: All, then one button per kind of filter that opens
+    // a list to pick from.
+    Widget chip(String label, bool on, VoidCallback tap, {bool menu = false}) => Padding(
+      padding: const EdgeInsets.only(right: 6),
       child: GestureDetector(
-        onTap: tap,
+        onTap: () {
+          unawaited(Haptics.selectionClick());
+          tap();
+        },
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
           decoration: BoxDecoration(
             color: on ? PartyColors.safelight : const Color(0x33000000),
             borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: on ? PartyColors.safelight : const Color(0x33FFFFFF)),
+            border: Border.all(color: on ? PartyColors.safelight : const Color(0x55F2C14E)),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -272,37 +275,77 @@ class _Filters extends StatelessWidget {
                 label,
                 style: TextStyle(
                   color: on ? PartyColors.ink : PartyStyle.ink,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13.5,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
-              if (list) ...[
-                const SizedBox(width: 6),
-                Icon(Icons.sort, size: 16, color: on ? PartyColors.ink : PartyStyle.muted),
+              if (menu) ...[
+                const SizedBox(width: 4),
+                Icon(Icons.expand_more, size: 15, color: on ? PartyColors.ink : PartyStyle.ink),
               ],
             ],
           ),
         ),
       ),
     );
+
+    Future<void> films() async {
+      final picked = await showModalBottomSheet<String>(
+        context: context,
+        backgroundColor: const Color(0xFF1B1611),
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+        builder: (c) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
+                child: Text(
+                  'Film',
+                  style: TextStyle(color: PartyStyle.ink, fontSize: 18, fontWeight: FontWeight.w800),
+                ),
+              ),
+              for (final (value, label) in [
+                if (stock != null) ('', 'All films'),
+                for (final r in rolls) (r, '${CameraCatalog.byId(r).name} (${counts[r] ?? 0})'),
+              ])
+                ListTile(
+                  title: Text(
+                    label,
+                    style: TextStyle(
+                      color: value.isEmpty ? PartyColors.safelight : PartyStyle.ink,
+                      fontWeight: value == stock ? FontWeight.w800 : FontWeight.w500,
+                    ),
+                  ),
+                  trailing: value == stock ? const Icon(Icons.check, color: PartyColors.safelight) : null,
+                  onTap: () => Navigator.of(c).pop(value),
+                ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
+      );
+      if (picked != null) onStock(picked.isEmpty ? null : picked);
+    }
+
     return SizedBox(
-      height: 52,
+      height: 44,
       child: ListView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+        padding: const EdgeInsets.fromLTRB(14, 6, 14, 4),
         children: [
-          chip('All $count', stock == null && person == null, () {
+          chip('All', stock == null && person == null, () {
             onStock(null);
             onPerson(null);
           }),
-          if (event.knownRolls.length > 1)
-            for (final r in event.knownRolls)
-              chip(CameraCatalog.byId(r).name, stock == r, () => onStock(stock == r ? null : r)),
+          if (rolls.length > 1)
+            chip(stock == null ? 'Film' : CameraCatalog.byId(stock!).name, stock != null, films, menu: true),
           if (people.length > 1)
-            chip(person ?? 'Person', person != null, () async {
+            chip(person ?? 'Taken by', person != null, () async {
               final picked = await showPersonPicker(context, people, current: person);
               if (picked != null) onPerson(picked.isEmpty ? null : picked);
-            }, list: true),
+            }, menu: true),
         ],
       ),
     );
@@ -473,12 +516,7 @@ class _PrintTile extends StatelessWidget {
             child: Stack(
               clipBehavior: Clip.none,
               children: [
-                Positioned.fill(
-                  child: Hero(
-                    tag: 'party-${photo.id}',
-                    child: PartyPicture(photo: photo, thumb: true),
-                  ),
-                ),
+                Positioned.fill(child: PartyPicture(photo: photo, thumb: true)),
                 Positioned(
                   left: 0,
                   right: 0,
@@ -532,34 +570,42 @@ class _Message extends StatelessWidget {
 /// white roll). Small versions are decoded for the board and kept by
 /// Flutter's image cache, so scrolling back is instant.
 class PartyPicture extends StatelessWidget {
-  const PartyPicture({super.key, required this.photo, this.thumb = false});
+  const PartyPicture({super.key, required this.photo, this.thumb = false, this.cap});
 
   final PartyPhoto photo;
   final bool thumb;
 
-  static ImageProvider providerOf(PartyPhoto photo, {required bool thumb}) {
+  /// The full picture decoded at most this many pixels across (the
+  /// screen's size); the small copy shows until it's ready.
+  final int? cap;
+
+  static ImageProvider providerOf(PartyPhoto photo, {bool thumb = false, int? cap}) {
     final ImageProvider base = photo.path != null
         ? FileImage(File(photo.path!))
         : photo.asset != null
         ? AssetImage(photo.asset!)
         : PartyNetworkImage((thumb ? photo.thumbUrl : null) ?? photo.url ?? '', headers: photo.headers)
               as ImageProvider;
-    return thumb ? ResizeImage(base, width: 360, policy: ResizeImagePolicy.fit) : base;
+    if (thumb) return ResizeImage(base, width: 360, policy: ResizeImagePolicy.fit);
+    if (cap != null) {
+      return ResizeImage(base, width: cap, height: cap, policy: ResizeImagePolicy.fit, allowUpscaling: false);
+    }
+    return base;
   }
 
   @override
   Widget build(BuildContext context) {
+    final full = !thumb && cap != null;
     Widget img = Image(
-      image: providerOf(photo, thumb: thumb),
-      fit: thumb ? BoxFit.cover : BoxFit.contain,
+      image: providerOf(photo, thumb: thumb, cap: cap),
+      fit: thumb || full ? BoxFit.cover : BoxFit.contain,
       gaplessPlayback: true,
-      frameBuilder: (_, child, frame, sync) => sync
+      frameBuilder: (_, child, frame, sync) => sync || frame != null
           ? child
-          : AnimatedOpacity(
-              opacity: frame == null ? 0 : 1,
-              duration: const Duration(milliseconds: 220),
-              child: child,
-            ),
+          : full
+          // (the board's small copy, already in memory, until it's ready)
+          ? Image(image: providerOf(photo, thumb: true), fit: BoxFit.cover, gaplessPlayback: true)
+          : const SizedBox.expand(),
       errorBuilder: (_, _, _) => const ColoredBox(
         color: PartyStyle.card,
         child: Center(child: Icon(Icons.broken_image_outlined, color: PartyStyle.muted)),
@@ -568,7 +614,7 @@ class PartyPicture extends StatelessWidget {
     if (photo.asset != null && CameraCatalog.byId(photo.cameraId).isMono) {
       img = ColorFiltered(colorFilter: const ColorFilter.matrix(_mono), child: img);
     }
-    return thumb ? SizedBox.expand(child: img) : img;
+    return thumb || full ? SizedBox.expand(child: img) : img;
   }
 
   static const _mono = <double>[
@@ -579,11 +625,14 @@ class PartyPicture extends StatelessWidget {
   ];
 }
 
-/// The bytes of [p] in a file (for Share and the photo library).
-Future<String?> _fileOf(PartyPhoto p) async {
-  if (p.path != null) return p.path;
+/// [p] in a file named for the event (for Share and the photo library).
+Future<String?> partyFileOf(PartyEvent e, PartyPhoto p) async {
   final tmp = await getTemporaryDirectory();
-  final f = File('${tmp.path}/party_${p.id}.jpg');
+  final f = File('${tmp.path}/${PartyKeep.fileNameOf(e, p)}');
+  if (p.path != null) {
+    await File(p.path!).copy(f.path);
+    return f.path;
+  }
   if (f.existsSync()) return f.path;
   if (p.asset != null) {
     await f.writeAsBytes((await rootBundle.load(p.asset!)).buffer.asUint8List());
@@ -597,11 +646,11 @@ Future<String?> _fileOf(PartyPhoto p) async {
 }
 
 /// Saves [p] to the phone's photos; an error message, or null.
-Future<String?> savePartyPhoto(PartyPhoto p) async {
+Future<String?> savePartyPhoto(PartyEvent e, PartyPhoto p) async {
   try {
     final ok = await Gal.hasPermission(toAlbum: true) || await Gal.requestPermission(toAlbum: true);
     if (!ok) return 'Photo library access was denied';
-    final path = await _fileOf(p);
+    final path = await partyFileOf(e, p);
     if (path == null) return 'Not on this phone yet';
     await Gal.putImage(path, album: partyAlbum);
     return null;
@@ -610,295 +659,4 @@ Future<String?> savePartyPhoto(PartyPhoto p) async {
   } catch (e) {
     return '$e';
   }
-}
-
-/// Full screen: the print zooms up from the board, swipe between them,
-/// pinch to zoom in. Save to my Corkboard, Share, Download; the bin for the
-/// host and co-hosts, Report for everyone else.
-class PartyPhotoViewer extends ConsumerStatefulWidget {
-  const PartyPhotoViewer({super.key, required this.event, required this.photos, required this.start});
-
-  final PartyEvent event;
-  final List<PartyPhoto> photos;
-  final int start;
-
-  @override
-  ConsumerState<PartyPhotoViewer> createState() => _PartyPhotoViewerState();
-}
-
-class _PartyPhotoViewerState extends ConsumerState<PartyPhotoViewer> {
-  late final _pages = PageController(initialPage: widget.start);
-  late int _i = widget.start;
-  bool _chrome = true;
-  bool _zoomed = false;
-  final _pinned = <String>{};
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _warm(_i);
-  }
-
-  @override
-  void dispose() {
-    _pages.dispose();
-    super.dispose();
-  }
-
-  /// The neighbours, decoded before they're swiped to.
-  void _warm(int i) {
-    for (final j in [i - 1, i + 1]) {
-      if (j < 0 || j >= widget.photos.length) continue;
-      unawaited(precacheImage(PartyPicture.providerOf(widget.photos[j], thumb: false), context));
-    }
-  }
-
-  void _note(String text) =>
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 3)));
-
-  @override
-  Widget build(BuildContext context) {
-    final p = widget.photos[_i];
-    final moderator = widget.event.role.moderates;
-    final api = ref.read(partyApiProvider);
-    return Scaffold(
-      backgroundColor: Colors.black.withValues(alpha: .96),
-      body: Stack(
-        children: [
-          PageView.builder(
-            controller: _pages,
-            physics: _zoomed ? const NeverScrollableScrollPhysics() : null,
-            itemCount: widget.photos.length,
-            onPageChanged: (i) {
-              setState(() => _i = i);
-              _warm(i);
-            },
-            itemBuilder: (_, i) => GestureDetector(
-              onTap: () => setState(() => _chrome = !_chrome),
-              child: InteractiveViewer(
-                maxScale: 5,
-                onInteractionUpdate: (d) {
-                  final z = d.scale > 1.02;
-                  if (z != _zoomed) setState(() => _zoomed = z);
-                },
-                onInteractionEnd: (_) {},
-                child: Center(
-                  child: Hero(
-                    tag: 'party-${widget.photos[i].id}',
-                    child: PartyPicture(photo: widget.photos[i]),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          AnimatedOpacity(
-            opacity: _chrome ? 1 : 0,
-            duration: const Duration(milliseconds: 200),
-            child: IgnorePointer(
-              ignoring: !_chrome,
-              child: Column(
-                children: [
-                  Container(
-                    decoration: const BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [Color(0xCC000000), Color(0x00000000)],
-                      ),
-                    ),
-                    child: SafeArea(
-                      bottom: false,
-                      child: Row(
-                        children: [
-                          const BackButton(color: Colors.white),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  p.mine ? 'You' : p.guestName,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 16,
-                                  ),
-                                ),
-                                Text(
-                                  '${CameraCatalog.byId(p.cameraId).name} · ${PartyText.clock(p.takenAt)}',
-                                  style: const TextStyle(color: Colors.white60, fontSize: 12.5),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.only(right: 16),
-                            child: Text(
-                              '${_i + 1} / ${widget.photos.length}',
-                              style: const TextStyle(color: Colors.white60, fontSize: 13),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const Spacer(),
-                  Container(
-                    decoration: const BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.bottomCenter,
-                        end: Alignment.topCenter,
-                        colors: [Color(0xCC000000), Color(0x00000000)],
-                      ),
-                    ),
-                    child: SafeArea(
-                      top: false,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 18, 12, 12),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                          children: [
-                            _Round(
-                              icon: _pinned.contains(p.id) ? Icons.check : Icons.push_pin_outlined,
-                              label: _pinned.contains(p.id) ? 'On Corkboard' : 'Save to\nmy Corkboard',
-                              primary: !_pinned.contains(p.id),
-                              onTap: () async {
-                                if (_pinned.contains(p.id)) return;
-                                setState(() => _pinned.add(p.id));
-                                final n = await PartyKeep.save(ref, widget.event, [p]);
-                                if (mounted && n == 0 && !await PartyKeep.has(ref, p)) {
-                                  setState(() => _pinned.remove(p.id));
-                                  _note("Couldn't pin it. Try again.");
-                                }
-                              },
-                            ),
-                            _Round(
-                              icon: Icons.ios_share,
-                              label: 'Share',
-                              onTap: () async {
-                                final path = await _fileOf(p);
-                                if (path != null) {
-                                  await SharePlus.instance.share(ShareParams(files: [XFile(path)]));
-                                }
-                              },
-                            ),
-                            _Round(
-                              icon: Icons.download,
-                              label: 'Download',
-                              onTap: () async {
-                                final err = await savePartyPhoto(p);
-                                if (mounted) _note(err ?? 'Saved to your photos');
-                              },
-                            ),
-                            if (moderator)
-                              _Round(
-                                icon: Icons.delete_outline,
-                                label: 'Delete',
-                                onTap: () => _confirmThen(
-                                  'Delete this photo?',
-                                  "It's taken off the Party Roll for everyone.",
-                                  'Delete',
-                                  () => api.removePhoto(widget.event, p),
-                                  'Deleted for everyone.',
-                                ),
-                              )
-                            else
-                              _Round(
-                                icon: Icons.flag_outlined,
-                                label: 'Report',
-                                onTap: () => _confirmThen(
-                                  'Report this photo?',
-                                  "It's hidden for you straight away and sent to us to look at.",
-                                  'Report',
-                                  () => api.reportPhoto(widget.event, p),
-                                  "Reported. It's hidden for you.",
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _confirmThen(
-    String title,
-    String body,
-    String yes,
-    Future<void> Function() action,
-    String done,
-  ) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text(title),
-        content: Text(body),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-          TextButton(
-            style: TextButton.styleFrom(foregroundColor: PartyStyle.danger),
-            onPressed: () => Navigator.pop(c, true),
-            child: Text(yes),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    // (gone from the screen at once; back with a note if it fails)
-    final nav = Navigator.of(context);
-    nav.pop();
-    _note(done);
-    try {
-      await action().timeout(const Duration(seconds: 15));
-    } catch (_) {
-      _note('That didn\'t go through. Try again.');
-    }
-    ref.invalidate(partyPhotosProvider(widget.event.id));
-  }
-}
-
-class _Round extends StatelessWidget {
-  const _Round({required this.icon, required this.label, this.onTap, this.primary = false});
-
-  final IconData icon;
-  final String label;
-  final VoidCallback? onTap;
-  final bool primary;
-
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-    onTap: onTap,
-    behavior: HitTestBehavior.opaque,
-    child: SizedBox(
-      width: 78,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              color: primary ? PartyColors.safelight : const Color(0x26FFFFFF),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(icon, color: primary ? PartyColors.ink : Colors.white, size: 23),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            label,
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.white70, fontSize: 11.5, height: 1.2),
-          ),
-        ],
-      ),
-    ),
-  );
 }

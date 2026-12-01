@@ -180,7 +180,7 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(find.textContaining('All 18'), findsOneWidget);
+    expect(find.textContaining('18 photos'), findsOneWidget);
     await save(tester, 'board');
     await show(tester, c, const PartyLabScreen());
     expect(find.text('Party Roll test lab'), findsOneWidget);

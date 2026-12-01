@@ -28,7 +28,8 @@ class PartyViewfinderMark extends ConsumerWidget {
     if (!ref.watch(partyEnabledProvider)) return const SizedBox.shrink();
     final shooting = ref.watch(partyShootingProvider);
     final rejoin = ref.watch(partyRejoinProvider);
-    if (shooting == null && rejoin == null) return const SizedBox.shrink();
+    final upcoming = ref.watch(partyUpcomingProvider);
+    if (shooting == null && rejoin == null && upcoming == null) return const SizedBox.shrink();
     final q = uprightQuarterTurns(ref.watch(uprightOrientationProvider));
     return LayoutBuilder(
       builder: (context, box) {
@@ -55,7 +56,11 @@ class PartyViewfinderMark extends ConsumerWidget {
                   quarterTurns: q,
                   child: ConstrainedBox(
                     constraints: BoxConstraints(maxWidth: maxChip),
-                    child: shooting != null ? _InChip(event: shooting) : _RejoinChip(event: rejoin!),
+                    child: shooting != null
+                        ? _InChip(event: shooting)
+                        : rejoin != null
+                        ? _RejoinChip(event: rejoin)
+                        : _SoonChip(event: upcoming!),
                   ),
                 ),
               ),
@@ -63,6 +68,35 @@ class PartyViewfinderMark extends ConsumerWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// Joined, not open yet: when it opens (shots are your own until then).
+class _SoonChip extends ConsumerWidget {
+  const _SoonChip({required this.event});
+
+  final PartyEvent event;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = ref.watch(partyTickProvider).value ?? DateTime.now();
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => unawaited(Navigator.of(context).push(PartyEventScreen.route())),
+      child: CustomPaint(
+        painter: const _DashedPill(color: PartyColors.safelight),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
+          decoration: BoxDecoration(color: const Color(0xB3000000), borderRadius: BorderRadius.circular(999)),
+          child: Text(
+            '${event.name} opens in ${PartyText.countdown(event.startsAt.difference(now))}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: PartyColors.safelight, fontWeight: FontWeight.w700, fontSize: 11.5),
+          ),
+        ),
+      ),
     );
   }
 }

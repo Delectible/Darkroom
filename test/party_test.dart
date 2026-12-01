@@ -8,6 +8,7 @@ import 'package:darkroom/features/cameras/domain/camera_spec.dart';
 import 'package:darkroom/features/party/application/fake_party_server.dart';
 import 'package:darkroom/features/party/application/party_api.dart';
 import 'package:darkroom/features/party/application/party_identity.dart';
+import 'package:darkroom/features/party/application/party_reminders.dart';
 import 'package:darkroom/features/party/application/party_state.dart';
 import 'package:darkroom/features/party/application/party_uploader.dart';
 import 'package:darkroom/features/party/application/party_vault.dart';
@@ -71,6 +72,42 @@ void main() {
     expect(PartyUploader.backoff(0), const Duration(seconds: 5));
     expect(PartyUploader.backoff(3), const Duration(minutes: 5));
     expect(PartyUploader.backoff(40), const Duration(minutes: 15));
+  });
+
+  test('reminders: the opening, the end and the photos; none for a removed event', () {
+    final now = DateTime.now();
+    PartyEvent ev({bool removed = false, PartyReveal reveal = PartyReveal.morningAfter}) => PartyEvent(
+      id: 'e',
+      code: 'C',
+      name: 'Bash',
+      hostName: 'H',
+      rolls: const ['portra400'],
+      startsAt: now.add(const Duration(hours: 1)),
+      endsAt: now.add(const Duration(hours: 5)),
+      revealAt: now.add(const Duration(hours: 15)),
+      keptUntil: now.add(const Duration(days: 30)),
+      reveal: reveal,
+      removed: removed,
+    );
+    final r = PartyReminders.forEvents([ev()]);
+    expect(r.map((x) => x.title), ['Bash is open', 'Bash is over', 'The photos are ready']);
+    expect(PartyReminders.forEvents([ev(reveal: PartyReveal.instant)]).length, 2);
+    expect(PartyReminders.forEvents([ev(removed: true)]), isEmpty);
+  });
+
+  test('before the start: joined, the camera waits for the opening', () async {
+    SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty();
+    final prefs = await SharedPreferencesWithCache.create(
+      cacheOptions: const SharedPreferencesWithCacheOptions(allowList: PrefKeys.all),
+    );
+    final c = ProviderContainer(overrides: [sharedPrefsProvider.overrideWithValue(prefs)]);
+    addTearDown(c.dispose);
+    final server = c.read(partyApiProvider) as FakePartyServer;
+    final code = await server.inviteFromSomeoneElse(startsIn: const Duration(hours: 1));
+    final e = await server.join(code, name: 'Sam');
+    await c.read(partyProvider.notifier).joined(e);
+    expect(c.read(partyShootingProvider), isNull, reason: 'not open yet');
+    expect(c.read(partyUpcomingProvider)?.id, e.id);
   });
 
   group('joining and stepping out', () {

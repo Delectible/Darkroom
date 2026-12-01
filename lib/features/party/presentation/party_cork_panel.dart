@@ -77,7 +77,7 @@ class PartyCorkPanel extends ConsumerWidget {
                         ),
                       ),
                     ),
-                    if (inIt)
+                    if (inIt || s.shooting && s.activeId == e.id && e.upcomingAt(now))
                       const Text(
                         "You're in",
                         style: TextStyle(

@@ -185,4 +185,36 @@ class NotificationService {
       batch++;
     }
   }
+
+  // ---- Darkroom Party Roll -------------------------------------------------
+
+  static const _partyBase = 4300;
+  static const _partySlots = 30;
+
+  /// `route:party:<event id>`: opens that event's info.
+  static const partyPayloadPrefix = 'route:party:';
+
+  /// Party Roll's reminders (PartyReminders): replaces any set before. Each
+  /// is a time, a title and a line; the payload opens the event.
+  Future<void> scheduleParty(
+    List<({DateTime at, String title, String body, String eventId})> reminders,
+  ) async {
+    for (var i = 0; i < _partySlots; i++) {
+      await _plugin.cancel(id: _partyBase + i);
+    }
+    final now = DateTime.now();
+    var slot = 0;
+    for (final r in reminders) {
+      if (slot >= _partySlots || !r.at.isAfter(now)) continue;
+      await _plugin.zonedSchedule(
+        id: _partyBase + slot++,
+        title: r.title,
+        body: r.body,
+        scheduledDate: tz.TZDateTime.from(r.at, tz.UTC),
+        notificationDetails: _details,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        payload: '$partyPayloadPrefix${r.eventId}',
+      );
+    }
+  }
 }

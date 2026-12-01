@@ -396,12 +396,17 @@ class FakePartyServer implements PartyApi {
 
   /// A test event hosted by someone else, already running with guests and
   /// photos, that this phone hasn't joined: its code, to open as an invite.
-  Future<String> inviteFromSomeoneElse({PartyReveal reveal = PartyReveal.morningAfter}) async {
+  Future<String> inviteFromSomeoneElse({
+    PartyReveal reveal = PartyReveal.morningAfter,
+    Duration startsIn = Duration.zero,
+  }) async {
+    final start = DateTime.now().add(startsIn);
     final e = _newEvent(
       name: "Maya & Theo's wedding",
       hostName: 'Maya',
       rolls: const ['gold200', 'cinestill800t', 'hp5plus400'],
-      endsAt: DateTime.now().add(const Duration(hours: 6)),
+      startsAt: start,
+      endsAt: start.add(const Duration(hours: 6)),
       reveal: reveal,
     );
     await _put(e);
@@ -409,7 +414,7 @@ class FakePartyServer implements PartyApi {
       {'id': 'host', 'name': 'Maya', 'role': PartyRole.host.name},
     ]);
     await addGuests(e.code, 6);
-    await guestsShoot(e.code, 18, spread: const Duration(hours: 2));
+    if (startsIn == Duration.zero) await guestsShoot(e.code, 18, spread: const Duration(hours: 2));
     return e.code;
   }
 

@@ -130,6 +130,11 @@ Future<void> _start() async {
   void route(String? payload) {
     if (payload == NotificationService.corkboardPayload) {
       container.read(pendingRouteProvider.notifier).request('corkboard');
+    } else if (payload != null && payload.startsWith(NotificationService.partyPayloadPrefix)) {
+      // a Party Roll reminder: that event's info
+      container
+          .read(pendingRouteProvider.notifier)
+          .request('partyinfo:${payload.substring(NotificationService.partyPayloadPrefix.length)}');
     }
   }
 

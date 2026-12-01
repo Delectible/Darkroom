@@ -115,6 +115,11 @@ class _PartyLabScreenState extends ConsumerState<PartyLabScreen> {
               setState(() => _invite = code);
               _note('Invited. Now open it one of the ways below.');
             }),
+            _Btn('Get invited (opens in 2 minutes)', () async {
+              final code = await s.inviteFromSomeoneElse(startsIn: const Duration(minutes: 2));
+              setState(() => _invite = code);
+              _note('Invited. Join it, then wait for the opening reminder.');
+            }),
             if (_invite != null) ...[
               const SizedBox(height: 6),
               Text('Invite code ${PartyInvite.display(_invite!)}', style: PartyStyle.label),

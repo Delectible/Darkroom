@@ -59,6 +59,7 @@ import '../../../core/diagnostics/perf_recorder.dart';
 import '../../../core/diagnostics/speed_test_run.dart';
 import '../../../core/diagnostics/speed_tests.dart';
 import '../../party/application/party_state.dart';
+import '../../party/presentation/party_event_screen.dart';
 import '../../party/presentation/party_join_screen.dart';
 
 class CameraScreen extends ConsumerStatefulWidget {
@@ -1239,6 +1240,16 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
       Navigator.of(context).popUntil((r) => r.isFirst);
       unawaited(ref.read(appModeProvider.notifier).set(film ? AppMode.film : AppMode.digital));
       unawaited(_push(film ? CorkboardScreen(openId: id) : ExplorerScreen(openId: id)));
+      return;
+    }
+    // A Party Roll reminder: that event's info.
+    if (route.startsWith('partyinfo:')) {
+      final id = route.substring(10);
+      final e = ref.read(partyProvider).events.where((x) => x.id == id).firstOrNull;
+      if (e == null) return;
+      Navigator.of(context).popUntil((r) => r.isFirst);
+      if (ref.read(partyProvider).activeId != id) ref.read(partyProvider.notifier).select(e);
+      unawaited(Navigator.of(context).push(PartyEventScreen.route()));
       return;
     }
     // A Party Roll invite (a link, a QR): its join screen, or straight back

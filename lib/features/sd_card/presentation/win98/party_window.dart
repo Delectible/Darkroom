@@ -69,7 +69,11 @@ class _PartyWindowState extends ConsumerState<_PartyWindow> {
                         color: e.id == picked?.id ? W98.navy : W98.window,
                         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
                         child: Text(
-                          '${e.name} · ${e.liveAt(now) ? 'live' : (e.revealedAt(now) ? 'developed' : 'ended')}',
+                          '${e.name} · ${e.upcomingAt(now)
+                              ? 'opens soon'
+                              : e.liveAt(now)
+                              ? 'open'
+                              : (e.revealedAt(now) ? 'developed' : 'ended')}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: W98.text.copyWith(color: e.id == picked?.id ? W98.selectInk : W98.windowInk),
@@ -87,7 +91,11 @@ class _PartyWindowState extends ConsumerState<_PartyWindow> {
               padding: const EdgeInsets.all(6),
               child: Text(
                 [
-                  'Status: ${inIt ? 'In the event' : (picked.liveAt(now) ? 'Stepped out' : 'Over')}',
+                  'Status: ${picked.upcomingAt(now)
+                      ? 'Not open yet'
+                      : inIt
+                      ? 'In the event'
+                      : (picked.liveAt(now) ? 'Stepped out' : 'Over')}',
                   partyStatusLine(picked, now),
                   if (picked.role != PartyRole.guest)
                     picked.role == PartyRole.host ? 'You host it' : "You're a co-host",

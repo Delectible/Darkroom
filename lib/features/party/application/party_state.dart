@@ -9,7 +9,9 @@ import '../../camera/application/camera_ui_state.dart';
 import '../../cameras/domain/camera_catalog.dart';
 import '../../cameras/domain/camera_spec.dart';
 import '../domain/party_event.dart';
+import '../../../core/providers.dart' show notificationServiceProvider;
 import 'party_api.dart';
+import 'party_reminders.dart';
 import 'party_vault.dart';
 
 /// Where this phone stands with Darkroom Party Roll.
@@ -81,6 +83,11 @@ class PartyNotifier extends Notifier<PartyState> {
     // A reinstall: the vault still has the events and the invite.
     if (events.isEmpty) unawaited(_restore());
     _armEnd(s);
+    // Back after the phone died or the app was closed mid-party: straight
+    // back in where it was (the event's camera, if the opening passed while
+    // the app was shut).
+    final a = s.active;
+    if (s.shooting && a != null && a.liveAt(t)) Future.microtask(shootIn);
     return s;
   }
 
@@ -133,8 +140,22 @@ class PartyNotifier extends Notifier<PartyState> {
     } else {
       unawaited(prefs?.setString(PrefKeys.partyPending, s.pendingCode!));
     }
-    if (eventsChanged) unawaited(_vault.write(PartyVault.events, json));
+    if (eventsChanged) {
+      unawaited(_vault.write(PartyVault.events, json));
+      _remind(s.events);
+    }
     _armEnd(s);
+  }
+
+  /// The opening, the end and the photos, as notifications (set again with
+  /// every change; none in tests or without notifications).
+  void _remind(List<PartyEvent> events) {
+    try {
+      final service = ref.read(notificationServiceProvider);
+      unawaited(PartyReminders.schedule(service, events));
+    } catch (_) {
+      // (no notification service here)
+    }
   }
 
   /// At the start, the event's camera goes in; at the end, shooting stops.
@@ -307,6 +328,14 @@ final partyRejoinProvider = Provider<PartyEvent?>((ref) {
   final s = ref.watch(partyProvider);
   final e = s.active;
   return !s.shooting && e != null && e.canShootAt(PartyNotifier.now()) ? e : null;
+});
+
+/// The event this phone joined that hasn't opened yet (the camera says
+/// when it opens).
+final partyUpcomingProvider = Provider<PartyEvent?>((ref) {
+  final s = ref.watch(partyProvider);
+  final e = s.active;
+  return s.shooting && e != null && !e.removed && e.upcomingAt(PartyNotifier.now()) ? e : null;
 });
 
 /// Party Roll is switched on (Debug > Party Roll preview, until the server

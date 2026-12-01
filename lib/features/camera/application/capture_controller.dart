@@ -125,7 +125,10 @@ class CaptureController extends Notifier<CaptureState> {
       leak: spec.special == CameraSpecial.lightLeak && special > 0,
       colorFx: ref.read(activeColorFxProvider),
       slow: spec.special == CameraSpecial.slow && special > 0,
-      partyId: ref.read(partyShootingProvider)?.id,
+      // (only on one of the event's cameras: never a stray shot into it)
+      partyId: ref.read(partyShootingProvider)?.knownRolls.contains(spec.id) == true
+          ? ref.read(partyShootingProvider)!.id
+          : null,
       // Gravity, not c.value.deviceOrientation: with the activity locked to
       // portrait the plugin keeps reporting portraitUp.
       rotationTurns: rotationTurnsFor(

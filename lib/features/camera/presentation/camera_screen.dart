@@ -60,6 +60,7 @@ import '../../../core/diagnostics/perf_recorder.dart';
 import '../../../core/diagnostics/speed_test_run.dart';
 import '../../../core/diagnostics/speed_tests.dart';
 import '../../party/application/party_state.dart';
+import '../../party/presentation/party_board_screen.dart';
 import '../../party/presentation/party_event_screen.dart';
 import '../../party/presentation/party_join_screen.dart';
 
@@ -1303,6 +1304,16 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
       Navigator.of(context).popUntil((r) => r.isFirst);
       unawaited(ref.read(appModeProvider.notifier).set(film ? AppMode.film : AppMode.digital));
       unawaited(_push(film ? CorkboardScreen(openId: id) : ExplorerScreen(openId: id)));
+      return;
+    }
+    // The Live Update's View photos: that party's board.
+    if (route.startsWith('partyphotos:')) {
+      final id = route.substring(12);
+      final e = ref.read(partyProvider).events.where((x) => x.id == id).firstOrNull;
+      if (e == null) return;
+      backToCamera(context);
+      if (ref.read(partyProvider).activeId != id) ref.read(partyProvider.notifier).select(e);
+      unawaited(Navigator.of(context).push(PartyBoardScreen.route()));
       return;
     }
     // A Party Roll reminder: that event's info.

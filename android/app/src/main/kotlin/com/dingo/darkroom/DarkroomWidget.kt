@@ -63,6 +63,8 @@ class DarkroomWidget : AppWidgetProvider() {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, DarkroomWidget::class.java))
             for (id in ids) draw(context, manager, id)
+            // the Live Update (lock screen, status bar chip) from the same data
+            LiveUpdate.update(context, context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("json", null))
             schedule(context)
         }
 
@@ -273,7 +275,10 @@ class DarkroomWidget : AppWidgetProvider() {
             val data = load(context)
             // (and when a Party Roll opens or ends: its numbers show, then go)
             val times = data.ready + listOfNotNull(data.party?.starts, data.party?.ends)
-            val next = times.filter { it > now }.minOrNull() ?: (now + 30 * 60 * 1000L)
+            var next = times.filter { it > now }.minOrNull() ?: (now + 30 * 60 * 1000L)
+            // (a Live Update up: its bar and chip move on each minute)
+            val json = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("json", null)
+            if (LiveUpdate.active(json, now)) next = minOf(next, now + 60_000L)
             val alarms = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
             val intent = PendingIntent.getBroadcast(
                 context, 0,

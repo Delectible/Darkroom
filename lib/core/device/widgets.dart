@@ -149,6 +149,8 @@ abstract final class WidgetBridge {
         return 'open';
       case 'partyinfo':
         return parts.length > 1 && parts[1].isNotEmpty ? 'partyinfo:${parts[1]}' : 'open';
+      case 'partyphotos':
+        return parts.length > 1 && parts[1].isNotEmpty ? 'partyphotos:${parts[1]}' : 'open';
       case 'print' || 'photo':
         return parts.length > 1 && parts[1].isNotEmpty ? '${parts.first}:${parts[1]}' : 'open';
       case 'open':

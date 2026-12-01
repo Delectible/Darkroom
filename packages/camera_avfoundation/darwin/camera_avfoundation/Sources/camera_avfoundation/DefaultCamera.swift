@@ -502,15 +502,15 @@ final class DefaultCamera: NSObject, Camera {
   func start() {
     configureMaxPhotoDimensions()
 
-    videoCaptureSession.startRunning()
-    audioCaptureSession.startRunning()
-    // DARKROOM PATCH: the Camera Control's sliders on this session
-    // (DarkroomControls.swift).
+    // DARKROOM PATCH: the Camera Control's sliders on this session, before
+    // it starts running (DarkroomControls.swift).
     #if os(iOS)
       if let session = videoCaptureSession as? AVCaptureSession {
         DarkroomControls.shared.attach(session)
       }
     #endif
+    videoCaptureSession.startRunning()
+    audioCaptureSession.startRunning()
   }
 
   /// Configures `capturePhotoOutput` to allow capturing at the active format's highest supported

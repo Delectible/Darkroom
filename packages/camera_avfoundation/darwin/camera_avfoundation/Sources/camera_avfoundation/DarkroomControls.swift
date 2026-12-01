@@ -63,14 +63,17 @@ import Foundation
       }
     }
 
-    /// The plugin's session started running (DefaultCamera.start).
+    /// The plugin's session is about to start (DefaultCamera.start): its
+    /// controls and their delegate go on before it runs, as Apple's own
+    /// camera sample does (added after it started, the light press showed
+    /// no overlay at all). Waits for them, on the controls' queue.
     func attach(_ session: AVCaptureSession) {
       lastShape = nil
-      queue.async {
+      queue.sync {
         self.session = session
         self.delegateSet = false
-        self.log("session running; supportsControls=\(Self.supports(session))")
-        self.rebuild()
+        self.log("session starting; supportsControls=\(Self.supports(session))")
+        self.rebuild(starting: true)
       }
     }
 
@@ -88,8 +91,9 @@ import Foundation
       return session.supportsControls
     }
 
-    private func rebuild() {
-      guard #available(iOS 18.0, *), let session = session, session.isRunning, Self.supports(session) else {
+    private func rebuild(starting: Bool = false) {
+      guard #available(iOS 18.0, *), let session = session, starting || session.isRunning, Self.supports(session)
+      else {
         return
       }
       session.beginConfiguration()

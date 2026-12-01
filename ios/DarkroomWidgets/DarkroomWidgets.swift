@@ -621,14 +621,23 @@ struct OpenDarkroomIntent: AppIntent {
 @available(iOS 18.0, *)
 struct OpenDarkroomControl: ControlWidget {
   var body: some ControlWidgetConfiguration {
-    StaticControlConfiguration(kind: "com.dingo.darkroom.open") {
+    // The rabbit (custom symbols: controls draw only symbols), with its X
+    // eyes only for the original app icon, as everywhere else.
+    StaticControlConfiguration(kind: "com.dingo.darkroom.open", provider: LookProvider()) { look in
       ControlWidgetButton(action: OpenDarkroomIntent()) {
-        Label("Darkroom", systemImage: "camera.aperture")
+        Label("Darkroom", image: look == "classic" ? "Rabbit-classic" : "Rabbit-eyeless")
       }
     }
     .displayName("Open Darkroom")
     .description("Opens Darkroom.")
   }
+}
+
+/// The app icon picked (what the app last shared): which rabbit the button shows.
+@available(iOS 18.0, *)
+struct LookProvider: ControlValueProvider {
+  var previewValue: String { "eyeless" }
+  func currentValue() async throws -> String { Shared.load().look }
 }
 
 @main

@@ -337,6 +337,8 @@ import os
       status = SecItemAdd(base.merging(update) { $1 } as CFDictionary, nil)
     }
     WidgetCenter.shared.reloadAllTimelines()
+    // (the lock screen / Control Center button's rabbit follows the icon)
+    if #available(iOS 18.0, *) { ControlCenter.shared.reloadAllControls() }
     return status == errSecSuccess
   }
 

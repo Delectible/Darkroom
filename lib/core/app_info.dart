@@ -3,7 +3,7 @@ class AppInfo {
   const AppInfo._();
 
   static const name = 'Darkroom';
-  static const version = '2.4.21';
+  static const version = '2.5.0';
   static const build = '1998.10.05';
 
   /// What changed in this build, in plain words: Google Play's "What's new"
@@ -13,6 +13,7 @@ class AppInfo {
 
   /// Help > About: the main ideas of each version, a few words each.
   static const revisions = <(String, List<String>)>[
+    ('2.5', ['Groundwork for shooting together with friends']),
     (
       '2.4',
       [

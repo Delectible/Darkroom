@@ -40,6 +40,8 @@ struct Shared {
 
   var look = "classic"
   var ready: [Date] = []
+  /// When each print in [ready] went into the developer (same order).
+  var started: [Date] = []
   var board = 0
   var cameras: [Camera] = []
   /// The newest finished picture, and the last print still in the developer
@@ -82,6 +84,7 @@ struct Shared {
     var s = Shared()
     s.look = json["look"] as? String ?? "classic"
     s.ready = (json["ready"] as? [Double] ?? []).map { Date(timeIntervalSince1970: $0 / 1000) }
+    s.started = (json["started"] as? [Double] ?? []).map { Date(timeIntervalSince1970: $0 / 1000) }
     s.board = json["board"] as? Int ?? 0
     let pictures = json["pictures"] as? [String: String] ?? [:]
     s.cameras = (json["cameras"] as? [[String: Any]] ?? []).prefix(3).compactMap { c in
@@ -131,6 +134,14 @@ struct Entry: TimelineEntry {
 
   var developing: Int { shared.ready.filter { $0 > date }.count }
   var next: Date? { shared.ready.filter { $0 > date }.min() }
+  /// The next print's time in the developer, start to ready (the ring).
+  var nextSpan: ClosedRange<Date>? {
+    guard let i = shared.ready.indices.filter({ shared.ready[$0] > date }).min(by: { shared.ready[$0] < shared.ready[$1] })
+    else { return nil }
+    let end = shared.ready[i]
+    let start = i < shared.started.count ? shared.started[i] : end.addingTimeInterval(-300)
+    return min(start, end)...end
+  }
   var board: Int { shared.board + shared.ready.filter { $0 <= date }.count }
   /// The latest print to show at this entry's time (the last one in the
   /// developer once it's out, else the newest before it).
@@ -448,21 +459,47 @@ private struct Glyph: View {
 private struct CircularView: View {
   let entry: Entry
   var body: some View {
-    ZStack {
-      AccessoryWidgetBackground()
-      if entry.developing > 0 {
+    if let p = entry.party {
+      // A Party Roll: the popper and the party's photos; the ring is how
+      // much of the party has gone (live), so you can tell it's on.
+      ZStack {
+        if entry.date >= p.starts {
+          ProgressView(timerInterval: p.starts...p.ends, countsDown: false) { EmptyView() } currentValueLabel: {
+            EmptyView()
+          }
+          .progressViewStyle(.circular)
+          .widgetAccentable()
+        } else {
+          AccessoryWidgetBackground()
+        }
         VStack(spacing: 0) {
-          Glyph(look: entry.look).frame(width: 26, height: 26)
+          Image(systemName: "party.popper.fill").font(.system(size: 15, weight: .semibold)).widgetAccentable()
+          Text(entry.date >= p.starts ? "\(p.shots)" : "soon")
+            .font(.system(size: 12, weight: .semibold, design: .rounded))
+        }
+      }
+      .widgetURL(link("partyinfo/\(p.id)"))
+    } else if entry.developing > 0, let span = entry.nextSpan {
+      // Developing: the ring fills until the next print is out (live).
+      ZStack {
+        ProgressView(timerInterval: span, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
+          .progressViewStyle(.circular)
+          .widgetAccentable()
+        VStack(spacing: 0) {
+          Glyph(look: entry.look).frame(width: 20, height: 20)
           Text("\(entry.developing)")
-            .font(.system(size: 14, weight: .semibold, design: .rounded))
+            .font(.system(size: 13, weight: .semibold, design: .rounded))
             .contentTransition(.numericText(countsDown: true))
         }
-        .padding(.top, 2)
-      } else {
+      }
+      .widgetURL(link("corkboard"))
+    } else {
+      ZStack {
+        AccessoryWidgetBackground()
         Glyph(look: entry.look).frame(width: 34, height: 34)
       }
+      .widgetURL(link(""))
     }
-    .widgetURL(link(""))
   }
 }
 
@@ -470,41 +507,68 @@ private struct RectangularView: View {
   let entry: Entry
   var body: some View {
     HStack(spacing: 8) {
-      Glyph(look: entry.look).frame(width: 30, height: 30)
+      if entry.party != nil {
+        Image(systemName: "party.popper.fill").font(.system(size: 24, weight: .semibold)).widgetAccentable()
+          .frame(width: 30)
+      } else {
+        Glyph(look: entry.look).frame(width: 30, height: 30)
+      }
       VStack(alignment: .leading, spacing: 0) {
-        Text("DARKROOM")
-          .font(.system(size: 11, weight: .semibold))
-          .tracking(1)
-          .opacity(0.75)
-        if entry.developing > 0 {
-          Text("\(entry.developing) developing")
-            .font(.system(size: 16, weight: .semibold))
-          if let next = entry.next {
-            NextLine(next: next, prefix: "Next in ")
-              .font(.system(size: 13))
+        if let p = entry.party {
+          // the party on top, the developer underneath when there's one
+          Text("PARTY ROLL · \(p.name)")
+            .font(.system(size: 11, weight: .semibold))
+            .lineLimit(1)
+            .widgetAccentable()
+          Text(entry.date >= p.starts ? "\(p.shots) photos · \(p.live)" : p.opens)
+            .font(.system(size: 14, weight: .semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+          if entry.developing > 0, let next = entry.next {
+            (Text("\(entry.developing) developing · next in ") + Text(next, style: .relative))
+              .font(.system(size: 12))
+              .lineLimit(1)
               .opacity(0.8)
           }
         } else {
-          Text("Nothing developing")
-            .font(.system(size: 16, weight: .semibold))
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-          Text("Tap to shoot")
-            .font(.system(size: 13))
-            .opacity(0.8)
+          Text("DARKROOM")
+            .font(.system(size: 11, weight: .semibold))
+            .tracking(1)
+            .opacity(0.75)
+          if entry.developing > 0 {
+            Text("\(entry.developing) developing")
+              .font(.system(size: 16, weight: .semibold))
+            if let next = entry.next {
+              NextLine(next: next, prefix: "Next in ")
+                .font(.system(size: 13))
+                .opacity(0.8)
+            }
+          } else {
+            Text("Nothing developing")
+              .font(.system(size: 16, weight: .semibold))
+              .lineLimit(1)
+              .minimumScaleFactor(0.8)
+            Text("Tap to shoot")
+              .font(.system(size: 13))
+              .opacity(0.8)
+          }
         }
       }
       Spacer(minLength: 0)
     }
-    .widgetURL(link(""))
+    .widgetURL(entry.party.map { link("partyinfo/\($0.id)") } ?? link(entry.developing > 0 ? "corkboard" : ""))
   }
 }
 
 private struct InlineView: View {
   let entry: Entry
   var body: some View {
-    Text(entry.developing > 0 ? "Darkroom · \(entry.developing) developing" : "Darkroom")
-      .widgetURL(link(""))
+    if let p = entry.party {
+      Text("Party Roll · \(p.name)").widgetURL(link("partyinfo/\(p.id)"))
+    } else {
+      Text(entry.developing > 0 ? "Darkroom · \(entry.developing) developing" : "Darkroom")
+        .widgetURL(link(""))
+    }
   }
 }
 

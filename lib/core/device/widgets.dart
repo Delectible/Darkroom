@@ -241,6 +241,8 @@ abstract final class WidgetBridge {
       final json = jsonEncode({
         'look': Look.current.name,
         'ready': [for (final m in pending) m.readyAt.millisecondsSinceEpoch],
+        // (when each went in: the lock screen's ring fills from there)
+        'started': [for (final m in pending) m.capturedAt.millisecondsSinceEpoch],
         'board': board,
         'cameras': cameras,
         'latest': printOf(shown, digital: shown != null && identical(shown, shownSd)),

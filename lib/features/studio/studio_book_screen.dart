@@ -216,11 +216,12 @@ class _StudioBookScreenState extends ConsumerState<StudioBookScreen> with Single
     final leaving =
         ModalRoute.of(context)?.isActive == false ||
         (ModalRoute.of(context)?.animation?.status == AnimationStatus.reverse);
-    if (leaving)
+    if (leaving) {
       return const Scaffold(
         backgroundColor: StudioInk.table,
         body: StudioTable(child: SizedBox.expand()),
       );
+    }
     return Scaffold(
       // (text boxes move up out of the keyboard's way; the screen stays put)
 
@@ -1630,16 +1631,6 @@ class _FlipBookViewerState extends ConsumerState<FlipBookViewer> {
   Widget build(BuildContext context) {
     final v = _video;
     final n = _work.pages.length;
-    // Leaving: the book itself goes at once (only the table fades), so no
-    // part of it can be left behind over the Studio.
-    final leaving =
-        ModalRoute.of(context)?.isActive == false ||
-        (ModalRoute.of(context)?.animation?.status == AnimationStatus.reverse);
-    if (leaving)
-      return const Scaffold(
-        backgroundColor: StudioInk.table,
-        body: StudioTable(child: SizedBox.expand()),
-      );
     return Scaffold(
       // (text boxes move up out of the keyboard's way; the screen stays put)
 
@@ -1895,16 +1886,6 @@ class _StudioWorkViewerState extends ConsumerState<StudioWorkViewer> {
   Widget build(BuildContext context) {
     final v = _video;
     final (name, _) = studioKindLook(widget.work.kind);
-    // Leaving: the book itself goes at once (only the table fades), so no
-    // part of it can be left behind over the Studio.
-    final leaving =
-        ModalRoute.of(context)?.isActive == false ||
-        (ModalRoute.of(context)?.animation?.status == AnimationStatus.reverse);
-    if (leaving)
-      return const Scaffold(
-        backgroundColor: StudioInk.table,
-        body: StudioTable(child: SizedBox.expand()),
-      );
     return Scaffold(
       // (text boxes move up out of the keyboard's way; the screen stays put)
 

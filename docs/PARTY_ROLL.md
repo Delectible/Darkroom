@@ -55,6 +55,12 @@ see `api/README.md` (22 checks in `api/test.mjs`, plus
 
 ## Before launch (also on the Roadmap checklist)
 
+Draft wording for launch (design review, 1 Dec 2026; not live, needs the owner's OK):
+- Home page line: "Free to use · No account · Your photos stay on your phone unless you join a Party Roll".
+- Privacy policy, new section "Party Roll": "If you join or start a Party Roll, the photos you take for it, the name you give and a random key made on your phone are sent to our server (Cloudflare) so the other guests can see them. There is no account and no email. A party's photos and names are deleted 30 days after its photos are revealed, or sooner if the host deletes them. Photos you report are kept until we've looked at them. If you never use Party Roll, nothing is sent."
+- The "In short" panel: "...no servers of its own, except for Party Roll photos you choose to share with a party."
+
+
 - **Block a person** (Apple's rules for shared photos).
 - **Privacy policy + store answers**: a Party Roll section; nothing changes
   for anyone who never uses Party Roll (no accounts, a per-phone key and a

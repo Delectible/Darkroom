@@ -540,11 +540,25 @@ struct DevelopingWidget: Widget {
 
 // MARK: - Lock screen corner / Control Center button (iOS 18)
 
+/// Opens Darkroom: the lock screen / Control Center button's action. The
+/// same type is in the app (AppDelegate.swift) and its widgets, as iOS
+/// needs for an intent that opens the app (a plain URL did nothing from the
+/// lock screen).
+@available(iOS 16.0, *)
+struct OpenDarkroomIntent: AppIntent {
+  static let title: LocalizedStringResource = "Open Darkroom"
+  static let description = IntentDescription("Opens Darkroom on the camera.")
+  static let openAppWhenRun: Bool = true
+
+  func perform() async throws -> some IntentResult { .result() }
+}
+
+
 @available(iOS 18.0, *)
 struct OpenDarkroomControl: ControlWidget {
   var body: some ControlWidgetConfiguration {
     StaticControlConfiguration(kind: "com.dingo.darkroom.open") {
-      ControlWidgetButton(action: OpenURLIntent(URL(string: "darkroom://open/")!)) {
+      ControlWidgetButton(action: OpenDarkroomIntent()) {
         Label("Darkroom", systemImage: "camera.aperture")
       }
     }

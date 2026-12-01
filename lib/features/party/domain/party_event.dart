@@ -172,6 +172,19 @@ class PartyEvent {
 }
 
 /// Someone in an event, as the host and co-hosts see them.
+/// A guest's report of a photo, waiting for a host's answer.
+class PartyAlert {
+  const PartyAlert({required this.photo, required this.reports, this.guestRole = PartyRole.guest});
+
+  final PartyPhoto photo;
+  final int reports;
+
+  /// The role of whoever took it (a co-host can't remove another co-host).
+  final PartyRole guestRole;
+
+  PartyGuest get guest => PartyGuest(id: photo.guestId, name: photo.guestName, role: guestRole);
+}
+
 class PartyGuest {
   const PartyGuest({
     required this.id,

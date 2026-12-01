@@ -17,6 +17,7 @@ import '../application/party_keep.dart';
 import '../application/party_state.dart';
 import '../domain/party_event.dart';
 import 'party_colors.dart';
+import 'party_reports.dart';
 import 'party_style.dart';
 import 'party_text.dart';
 import 'party_viewer.dart';
@@ -86,145 +87,149 @@ class _PartyBoardScreenState extends ConsumerState<PartyBoardScreen> {
       for (final p in all)
         if ((_stock == null || p.cameraId == _stock) && (_person == null || p.guestName == _person)) p,
     ];
-    return Scaffold(
-      backgroundColor: const Color(0xFF0D0B0A),
-      body: DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: RadialGradient(
-            center: Alignment(0, -1.1),
-            radius: 1.4,
-            colors: [Color(0xFF2B1D14), Color(0xFF14100D), Color(0xFF0B0908)],
-            stops: [0, .55, 1],
+    return PartyAlertListener(
+      event: e,
+      child: Scaffold(
+        backgroundColor: const Color(0xFF0D0B0A),
+        body: DecoratedBox(
+          decoration: const BoxDecoration(
+            gradient: RadialGradient(
+              center: Alignment(0, -1.1),
+              radius: 1.4,
+              colors: [Color(0xFF2B1D14), Color(0xFF14100D), Color(0xFF0B0908)],
+              stops: [0, .55, 1],
+            ),
           ),
-        ),
-        child: RefreshIndicator(
-          color: PartyColors.safelight,
-          onRefresh: () => _refresh(e),
-          child: CustomScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            slivers: [
-              // The name beside the back arrow, its line underneath; Pin all on
-              // the right.
-              SliverAppBar(
-                pinned: true,
-                backgroundColor: const Color(0xEE120E0B),
-                surfaceTintColor: Colors.transparent,
-                foregroundColor: PartyStyle.ink,
-                titleSpacing: 0,
-                toolbarHeight: 64,
-                title: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      e.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: PartyStyle.ink,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 18,
+          child: RefreshIndicator(
+            color: PartyColors.safelight,
+            onRefresh: () => _refresh(e),
+            child: CustomScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                // The name beside the back arrow, its line underneath; Pin all on
+                // the right.
+                SliverAppBar(
+                  pinned: true,
+                  backgroundColor: const Color(0xEE120E0B),
+                  surfaceTintColor: Colors.transparent,
+                  foregroundColor: PartyStyle.ink,
+                  titleSpacing: 0,
+                  toolbarHeight: 64,
+                  title: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        e.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: PartyStyle.ink,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 18,
+                        ),
                       ),
+                      Text(
+                        '${all.length} photos${waiting.isEmpty ? '' : ' · ${waiting.length} developing'} · '
+                        '${people.length} ${people.length == 1 ? 'person' : 'people'}',
+                        style: const TextStyle(
+                          color: PartyStyle.muted,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                  actions: [
+                    IconButton(
+                      tooltip: 'Refresh',
+                      icon: photos.isLoading
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: PartyStyle.ink),
+                            )
+                          : const Icon(Icons.refresh),
+                      onPressed: photos.isLoading ? null : () => unawaited(_refresh(e)),
                     ),
-                    Text(
-                      '${all.length} photos${waiting.isEmpty ? '' : ' · ${waiting.length} developing'} · '
-                      '${people.length} ${people.length == 1 ? 'person' : 'people'}',
-                      style: const TextStyle(
-                        color: PartyStyle.muted,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w500,
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: TextButton.icon(
+                        style: TextButton.styleFrom(foregroundColor: PartyColors.safelight),
+                        icon: const Icon(Icons.push_pin_outlined, size: 18),
+                        label: Text(_stock == null && _person == null ? 'Save all' : 'Save these'),
+                        onPressed: shown.isEmpty ? null : () => _saveAllToCorkboard(e, shown),
                       ),
                     ),
                   ],
                 ),
-                actions: [
-                  IconButton(
-                    tooltip: 'Refresh',
-                    icon: photos.isLoading
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: PartyStyle.ink),
-                          )
-                        : const Icon(Icons.refresh),
-                    onPressed: photos.isLoading ? null : () => unawaited(_refresh(e)),
+                SliverToBoxAdapter(
+                  child: _Filters(
+                    rolls: e.knownRolls,
+                    counts: counts,
+                    stock: _stock,
+                    person: _person,
+                    people: people,
+                    onStock: (s) => setState(() => _stock = s),
+                    onPerson: (p) => setState(() => _person = p),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: TextButton.icon(
-                      style: TextButton.styleFrom(foregroundColor: PartyColors.safelight),
-                      icon: const Icon(Icons.push_pin_outlined, size: 18),
-                      label: Text(_stock == null && _person == null ? 'Save all' : 'Save these'),
-                      onPressed: shown.isEmpty ? null : () => _saveAllToCorkboard(e, shown),
-                    ),
-                  ),
-                ],
-              ),
-              SliverToBoxAdapter(
-                child: _Filters(
-                  rolls: e.knownRolls,
-                  counts: counts,
-                  stock: _stock,
-                  person: _person,
-                  people: people,
-                  onStock: (s) => setState(() => _stock = s),
-                  onPerson: (p) => setState(() => _person = p),
                 ),
-              ),
-              // (a spinner only before the first answer: a refresh keeps what's
-              // showing, so nothing blinks)
-              if (!photos.hasValue && !photos.hasError)
-                const SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Center(child: CircularProgressIndicator(color: PartyColors.safelight)),
-                )
-              else if (photos.hasError && all.isEmpty)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: _Message(
-                    text: photos.error is PartyApiException
-                        ? (photos.error! as PartyApiException).message
-                        : "Couldn't load the photos.",
-                    onRetry: () => unawaited(_refresh(e)),
-                  ),
-                )
-              else if (shown.isEmpty && waiting.isEmpty)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: _Message(
-                    text: all.isEmpty
-                        ? (e.reveal == PartyReveal.morningAfter && !e.revealedAt(DateTime.now())
-                              ? 'The photos are face down until ${PartyText.when(e.revealAt)}.'
-                              : 'No photos yet.')
-                        : 'No photos match.',
-                  ),
-                )
-              else
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(18, 10, 18, 40),
-                  sliver: SliverAnimatedSwitch(
-                    key: ValueKey('$_stock|$_person'),
-                    sliver: SliverGrid(
-                      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                        maxCrossAxisExtent: 170,
-                        mainAxisSpacing: 22,
-                        crossAxisSpacing: 16,
-                        childAspectRatio: .8,
-                      ),
-                      delegate: SliverChildBuilderDelegate(
-                        childCount: shown.length + waiting.length,
-                        (context, i) => i >= shown.length
-                            ? _DevelopingTile(readyAt: waiting[i - shown.length], index: i)
-                            : _PrintTile(
-                                photo: shown[i],
-                                index: i,
-                                onTap: () => Navigator.of(context).push(PartyPhotoViewer.route(e, shown, i)),
-                              ),
+                // (a spinner only before the first answer: a refresh keeps what's
+                // showing, so nothing blinks)
+                if (!photos.hasValue && !photos.hasError)
+                  const SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Center(child: CircularProgressIndicator(color: PartyColors.safelight)),
+                  )
+                else if (photos.hasError && all.isEmpty)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: _Message(
+                      text: photos.error is PartyApiException
+                          ? (photos.error! as PartyApiException).message
+                          : "Couldn't load the photos.",
+                      onRetry: () => unawaited(_refresh(e)),
+                    ),
+                  )
+                else if (shown.isEmpty && waiting.isEmpty)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: _Message(
+                      text: all.isEmpty
+                          ? (e.reveal == PartyReveal.morningAfter && !e.revealedAt(DateTime.now())
+                                ? 'The photos are face down until ${PartyText.when(e.revealAt)}.'
+                                : 'No photos yet.')
+                          : 'No photos match.',
+                    ),
+                  )
+                else
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(18, 10, 18, 40),
+                    sliver: SliverAnimatedSwitch(
+                      key: ValueKey('$_stock|$_person'),
+                      sliver: SliverGrid(
+                        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: 170,
+                          mainAxisSpacing: 22,
+                          crossAxisSpacing: 16,
+                          childAspectRatio: .8,
+                        ),
+                        delegate: SliverChildBuilderDelegate(
+                          childCount: shown.length + waiting.length,
+                          (context, i) => i >= shown.length
+                              ? _DevelopingTile(readyAt: waiting[i - shown.length], index: i)
+                              : _PrintTile(
+                                  photo: shown[i],
+                                  index: i,
+                                  onTap: () =>
+                                      Navigator.of(context).push(PartyPhotoViewer.route(e, shown, i)),
+                                ),
+                        ),
                       ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

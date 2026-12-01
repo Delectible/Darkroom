@@ -100,6 +100,8 @@ final _serverPhotosProvider = FutureProvider.autoDispose.family<List<PartyPhoto>
   // (everyone's shots as they're taken, carried by the list)
   final live = api.liveShots(eventId);
   if (live != null) ref.read(partyProvider.notifier).liveShots(eventId, live);
+  // (guests' reports waiting for a host: PartyAlertListener asks)
+  ref.read(partyAlertCountProvider.notifier).set(eventId, api.alertCount(eventId));
   return out ? list : const [];
 });
 
@@ -211,3 +213,16 @@ final partyDevelopingProvider = StreamProvider.autoDispose.family<List<MediaItem
     yield list;
   }
 });
+
+/// Per event: guests' reports waiting for this phone's answer (hosts and
+/// co-hosts), as the last photo list said.
+final partyAlertCountProvider = NotifierProvider<PartyAlertCount, Map<String, int>>(PartyAlertCount.new);
+
+class PartyAlertCount extends Notifier<Map<String, int>> {
+  @override
+  Map<String, int> build() => const {};
+
+  void set(String eventId, int n) {
+    if ((state[eventId] ?? 0) != n) state = {...state, eventId: n};
+  }
+}

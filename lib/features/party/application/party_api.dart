@@ -97,8 +97,23 @@ abstract class PartyApi {
   /// A host or co-host takes a photo off the board, for everyone.
   Future<void> removePhoto(PartyEvent event, PartyPhoto photo);
 
-  /// Reported: hidden for this phone at once, and sent to be looked at.
+  /// Reported: hidden for this phone at once, and sent to be looked at
+  /// (hidden for everyone when a host or co-host reports it, or two guests
+  /// do; a guest's report during the party asks the hosts: [alerts]).
   Future<void> reportPhoto(PartyEvent event, PartyPhoto photo);
+
+  /// For a host or co-host: guests' reports waiting for an answer.
+  Future<List<PartyAlert>> alerts(PartyEvent event);
+
+  /// A host's answer to a report: [hide] it for everyone, or keep it.
+  Future<void> answerAlert(PartyEvent event, PartyAlert alert, {required bool hide});
+
+  /// Blocks a person: their photos hidden for this phone at every party.
+  Future<void> block(String guestId);
+
+  /// How many reports wait for this phone's answer, as the last photo list
+  /// said (hosts and co-hosts only).
+  int alertCount(String eventId) => 0;
 
   /// "This phone just took [shotId]": counted at once, before the upload.
   Future<void> said(String eventId, String shotId, DateTime takenAt);

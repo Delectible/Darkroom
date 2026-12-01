@@ -345,6 +345,7 @@ class FakePartyServer implements PartyApi {
     final out = <PartyPhoto>[];
     for (final p in _rows('photos', e.code)) {
       if (p['gone'] == true || p['reported'] == true) continue;
+      if (((_store['blocked'] as List?) ?? const []).contains(p['guest'])) continue;
       final at = DateTime.fromMillisecondsSinceEpoch((p['at']! as num).toInt());
       final camera = p['camera']! as String;
       // The reveal: all at once the morning after; with instant, each once
@@ -396,6 +397,24 @@ class FakePartyServer implements PartyApi {
   Future<void> reportPhoto(PartyEvent event, PartyPhoto photo) async {
     await _trip();
     await _markPhoto(event, photo, 'reported');
+  }
+
+  // (the test server keeps no reports for hosts: nobody else reports here)
+  @override
+  int alertCount(String eventId) => 0;
+
+  @override
+  Future<List<PartyAlert>> alerts(PartyEvent event) async => const [];
+
+  @override
+  Future<void> answerAlert(PartyEvent event, PartyAlert alert, {required bool hide}) async {}
+
+  @override
+  Future<void> block(String guestId) async {
+    await _trip();
+    final s = _store;
+    s['blocked'] = [...((s['blocked'] as List?) ?? const []), guestId];
+    await _save(s);
   }
 
   // ---- what other people do (the test lab) ------------------------------------------

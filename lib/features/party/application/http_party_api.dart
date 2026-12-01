@@ -276,6 +276,7 @@ class HttpPartyApi implements PartyApi {
     }
     final live = int.tryParse(res.headers['x-dr-shots'] ?? '');
     if (live != null) _live[event.id] = live;
+    _alerts[event.id] = int.tryParse(res.headers['x-dr-alerts'] ?? '') ?? 0;
     if (res.statusCode == 304 && had != null) return had.photos;
     if (res.statusCode != 200) {
       _lists.remove(event.id);
@@ -327,4 +328,45 @@ class HttpPartyApi implements PartyApi {
   @override
   Future<void> reportPhoto(PartyEvent event, PartyPhoto photo) =>
       _call('POST', '/api/events/${event.id}/photos/${photo.id}/report');
+
+  final _alerts = <String, int>{};
+
+  @override
+  int alertCount(String eventId) => _alerts[eventId] ?? 0;
+
+  @override
+  Future<List<PartyAlert>> alerts(PartyEvent event) async {
+    final list = (await _call('GET', '/api/events/${event.id}/alerts'))! as List;
+    return [
+      for (final a in list.cast<Map<String, Object?>>())
+        if (a['guestRemoved'] != true)
+          PartyAlert(
+            reports: (a['reports'] as num?)?.toInt() ?? 1,
+            guestRole: a['guestRole'] == 'cohost' ? PartyRole.cohost : PartyRole.guest,
+            photo: PartyPhoto(
+              id: a['photoId']! as String,
+              guestId: a['guestId']! as String,
+              guestName: a['guestName']! as String,
+              cameraId: '',
+              takenAt: DateTime.now(),
+              url: '$base${a['url']}',
+              thumbUrl: a['thumb'] == null ? null : '$base${a['thumb']}',
+              sign: () => _sign('GET', a['url']! as String, const []),
+            ),
+          ),
+    ];
+  }
+
+  @override
+  Future<void> answerAlert(PartyEvent event, PartyAlert alert, {required bool hide}) async {
+    await _call(
+      'POST',
+      '/api/events/${event.id}/alerts/${alert.photo.id}',
+      json: {'action': hide ? 'hide' : 'keep'},
+    );
+    _alerts[event.id] = ((_alerts[event.id] ?? 1) - 1).clamp(0, 1 << 20);
+  }
+
+  @override
+  Future<void> block(String guestId) => _call('POST', '/api/blocks/$guestId', json: {'on': true});
 }

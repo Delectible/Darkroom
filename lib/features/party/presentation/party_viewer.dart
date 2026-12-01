@@ -174,19 +174,8 @@ class _PartyPhotoViewerState extends ConsumerState<PartyPhotoViewer> {
                 () => api.removePhoto(widget.event, p),
                 'Deleted for everyone.',
               ),
-            )
-          else
-            _Round(
-              icon: Icons.flag_outlined,
-              label: 'Report',
-              onTap: () => _confirmThen(
-                'Report this photo?',
-                "It's hidden for you straight away and sent to us to look at.",
-                'Report',
-                () => api.reportPhoto(widget.event, p),
-                "Reported. It's hidden for you.",
-              ),
             ),
+          if (!p.mine) _Round(icon: Icons.flag_outlined, label: 'Report', onTap: () => _report(p)),
         ],
       ),
     );
@@ -337,6 +326,97 @@ class _PartyPhotoViewerState extends ConsumerState<PartyPhotoViewer> {
         ],
       ),
     );
+  }
+
+  /// Report: hidden for this phone (for everyone, from a host), sent to
+  /// be looked at; a guest can block the person too, a host can take them
+  /// out of the party.
+  Future<void> _report(PartyPhoto p) async {
+    final moderator = widget.event.role.moderates;
+    final name = p.guestName;
+    var blockToo = false;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          title: const Text('Report this photo?'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                moderator
+                    ? "It's hidden for everyone straight away and sent to us to look at."
+                    : "It's hidden for you straight away and sent to us to look at. "
+                          'The hosts are told while the party is on.',
+              ),
+              if (!moderator)
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: blockToo,
+                  onChanged: (v) => set(() => blockToo = v ?? false),
+                  title: Text('Block $name too'),
+                  subtitle: const Text("You won't see their photos at any Party Roll."),
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+            TextButton(
+              style: TextButton.styleFrom(foregroundColor: PartyStyle.danger),
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('Report'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    // (a host's report: offer to take them out too)
+    var removeToo = false;
+    if (moderator && widget.event.liveAt(DateTime.now())) {
+      removeToo =
+          await showDialog<bool>(
+            context: context,
+            builder: (c) => AlertDialog(
+              title: Text('Remove $name from the party?'),
+              content: const Text("They can't take or see any more photos at this Party Roll."),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Not now')),
+                TextButton(
+                  style: TextButton.styleFrom(foregroundColor: PartyStyle.danger),
+                  onPressed: () => Navigator.pop(c, true),
+                  child: const Text('Remove'),
+                ),
+              ],
+            ),
+          ) ??
+          false;
+      if (!mounted) return;
+    }
+    final api = ref.read(partyApiProvider);
+    Navigator.of(context).pop();
+    _note(
+      removeToo
+          ? '$name is out, and the photo hidden.'
+          : blockToo
+          ? '$name is blocked. Reported.'
+          : moderator
+          ? 'Reported. Hidden for everyone.'
+          : "Reported. It's hidden for you.",
+    );
+    try {
+      await api.reportPhoto(widget.event, p).timeout(const Duration(seconds: 15));
+      if (blockToo) await api.block(p.guestId).timeout(const Duration(seconds: 15));
+      if (removeToo) {
+        await api
+            .remove(widget.event, PartyGuest(id: p.guestId, name: name, role: PartyRole.guest))
+            .timeout(const Duration(seconds: 15));
+      }
+    } catch (_) {
+      _note("That didn't go through. Try again.");
+    }
+    refreshPartyPhotos(ref, widget.event.id);
   }
 
   Future<void> _confirmThen(

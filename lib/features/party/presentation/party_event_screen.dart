@@ -20,6 +20,7 @@ import 'party_board_screen.dart';
 import 'party_colors.dart';
 import 'party_lab_screen.dart';
 import 'party_qr.dart';
+import 'party_reports.dart';
 import 'party_style.dart';
 import 'party_text.dart';
 
@@ -118,7 +119,7 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
     final e = s.active;
     ref.watch(partyMinuteProvider); // (built again each minute)
     final now = DateTime.now();
-    return Scaffold(
+    final page = Scaffold(
       backgroundColor: PartyStyle.bg,
       appBar: AppBar(
         backgroundColor: PartyStyle.bg,
@@ -164,6 +165,7 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
               ),
             ),
     );
+    return e == null ? page : PartyAlertListener(event: e, child: page);
   }
 
   // ---- every stage: sheet, name, status, the one action, the numbers -------------

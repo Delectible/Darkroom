@@ -41,6 +41,7 @@ see `api/README.md` (22 checks in `api/test.mjs`, plus
 ## Server migrations
 
 - 0002 (photo list ETag, stored counts): run on the live database (owner, 1 Dec 2026).
+- 0004 (reports, blocks, review queue): waiting; run BEFORE deploying the Worker that uses it (`npx wrangler d1 execute party --remote --file api/migrations_0004_reports.sql`), and `npx wrangler secret put ADMIN_KEY`.
 - 0003 (shots counted when taken, `taken` table): waiting. On the owner's PC: merge darkroom-site's session branch, `npx wrangler d1 execute party --remote --file api/migrations_0003_taken.sql`, deploy. The Worker copes in either order.
 
 ## Next steps
@@ -62,7 +63,7 @@ Draft wording for launch (design review, 1 Dec 2026; not live, needs the owner's
 - The "In short" panel: "...no servers of its own, except for Party Roll photos you choose to share with a party."
 
 
-- **Block a person** (Apple's rules for shared photos).
+- ~~Block a person~~ and reports acted on: done (2.5.4, server migration 0004). A report hides the photo for the reporter; a host's or co-host's report, or a second guest's, hides it for everyone; a guest's report during the party asks the hosts (Remove the person / Delete photo / Keep it: `PartyAlertListener` on the board and Party Info); a host's own report offers to remove the person; guests can block the person as they report (their photos hidden at every party). Every reported photo waits on the review page, `/api/admin/<ADMIN_KEY>` (a Worker secret), kept past the cleanup until looked at; check it daily (Apple expects action within a day).
 - **Privacy policy + store answers**: a Party Roll section; nothing changes
   for anyone who never uses Party Roll (no accounts, a per-phone key and a
   name, event photos for 30 days, no analytics).

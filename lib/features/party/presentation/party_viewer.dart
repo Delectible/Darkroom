@@ -31,21 +31,12 @@ class PartyPhotoViewer extends ConsumerStatefulWidget {
   final List<PartyPhoto> photos;
   final int start;
 
-  static Route<void> route(PartyEvent event, List<PartyPhoto> photos, int start) => PageRouteBuilder<void>(
-    settings: UprightApp.landscape,
-    opaque: false,
-    transitionDuration: const Duration(milliseconds: 260),
-    reverseTransitionDuration: const Duration(milliseconds: 200),
-    pageBuilder: (_, _, _) => UprightPage(
+  static Route<void> route(PartyEvent event, List<PartyPhoto> photos, int start) => partyRoute<void>(
+    (_) => UprightPage(
       child: PartyPhotoViewer(event: event, photos: photos, start: start.clamp(0, photos.length - 1)),
     ),
-    transitionsBuilder: (_, a, _, child) => FadeTransition(
-      opacity: a,
-      child: ScaleTransition(
-        scale: Tween(begin: .96, end: 1.0).chain(CurveTween(curve: Curves.easeOutCubic)).animate(a),
-        child: child,
-      ),
-    ),
+    opaque: false,
+    settings: UprightApp.landscape,
   );
 
   @override

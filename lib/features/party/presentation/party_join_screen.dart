@@ -29,8 +29,7 @@ class PartyJoinScreen extends ConsumerStatefulWidget {
   /// After joining or Not now (first run); else the screen just closes.
   final void Function({required bool joined})? onDone;
 
-  static Route<void> route(String code) =>
-      MaterialPageRoute<void>(builder: (_) => PartyJoinScreen(code: code));
+  static Route<void> route(String code) => partyRoute<void>((_) => PartyJoinScreen(code: code));
 
   @override
   ConsumerState<PartyJoinScreen> createState() => _PartyJoinScreenState();

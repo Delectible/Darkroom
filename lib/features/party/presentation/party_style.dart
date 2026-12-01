@@ -130,3 +130,20 @@ class PartyRollTile extends StatelessWidget {
     );
   }
 }
+
+/// Party Roll's screens come and go with a plain crossfade.
+PageRoute<T> partyRoute<T>(
+  Widget Function(BuildContext) builder, {
+  bool opaque = true,
+  RouteSettings? settings,
+}) => PageRouteBuilder<T>(
+  settings: settings,
+  opaque: opaque,
+  transitionDuration: const Duration(milliseconds: 260),
+  reverseTransitionDuration: const Duration(milliseconds: 220),
+  pageBuilder: (context, _, _) => builder(context),
+  transitionsBuilder: (_, a, _, child) => FadeTransition(
+    opacity: CurvedAnimation(parent: a, curve: Curves.easeOut),
+    child: child,
+  ),
+);

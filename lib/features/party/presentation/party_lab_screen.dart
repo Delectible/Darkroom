@@ -15,7 +15,7 @@ import '../application/party_uploader.dart';
 import '../domain/party_event.dart';
 import '../domain/party_invite.dart';
 import 'party_colors.dart';
-import 'party_event_screen.dart' show PartyStyle;
+import 'party_event_screen.dart' show PartyStyle, partyRoute;
 import 'party_home_screen.dart';
 
 /// Party Roll's test lab: plays everyone else while the server doesn't
@@ -26,7 +26,7 @@ import 'party_home_screen.dart';
 class PartyLabScreen extends ConsumerStatefulWidget {
   const PartyLabScreen({super.key});
 
-  static Route<void> route() => MaterialPageRoute<void>(builder: (_) => const PartyLabScreen());
+  static Route<void> route() => partyRoute<void>((_) => const PartyLabScreen());
 
   @override
   ConsumerState<PartyLabScreen> createState() => _PartyLabScreenState();

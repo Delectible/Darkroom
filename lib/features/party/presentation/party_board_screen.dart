@@ -31,21 +31,7 @@ const partyAlbum = 'Darkroom Party Roll';
 class PartyBoardScreen extends ConsumerStatefulWidget {
   const PartyBoardScreen({super.key});
 
-  static Route<void> route() => PageRouteBuilder<void>(
-    transitionDuration: const Duration(milliseconds: 380),
-    reverseTransitionDuration: const Duration(milliseconds: 280),
-    pageBuilder: (_, _, _) => const PartyBoardScreen(),
-    transitionsBuilder: (_, a, _, child) => FadeTransition(
-      opacity: CurvedAnimation(parent: a, curve: Curves.easeOut),
-      child: SlideTransition(
-        position: Tween(
-          begin: const Offset(0, .04),
-          end: Offset.zero,
-        ).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)),
-        child: child,
-      ),
-    ),
-  );
+  static Route<void> route() => partyRoute<void>((_) => const PartyBoardScreen());
 
   @override
   ConsumerState<PartyBoardScreen> createState() => _PartyBoardScreenState();

@@ -1125,6 +1125,8 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
         ? CorkboardScreen.slideIn(openId: page.openId)
         : page is ExplorerScreen
         ? ExplorerScreen.slideIn(openId: page.openId)
+        : page is PartyJoinScreen
+        ? partyRoute<void>((_) => page)
         : MaterialPageRoute<void>(builder: (_) => page);
     final done = Navigator.of(context).push(route);
     // It lands against the edge with a soft thud (started a beat early: the

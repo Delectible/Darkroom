@@ -31,7 +31,7 @@ export 'party_style.dart';
 class PartyEventScreen extends ConsumerStatefulWidget {
   const PartyEventScreen({super.key});
 
-  static Route<void> route() => MaterialPageRoute<void>(builder: (_) => const PartyEventScreen());
+  static Route<void> route() => partyRoute<void>((_) => const PartyEventScreen());
 
   @override
   ConsumerState<PartyEventScreen> createState() => _PartyEventScreenState();

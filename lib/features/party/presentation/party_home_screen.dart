@@ -24,7 +24,7 @@ import 'party_viewfinder.dart' show partyStatusLine;
 class PartyHomeScreen extends ConsumerStatefulWidget {
   const PartyHomeScreen({super.key});
 
-  static Route<void> route() => MaterialPageRoute<void>(builder: (_) => const PartyHomeScreen());
+  static Route<void> route() => partyRoute<void>((_) => const PartyHomeScreen());
 
   @override
   ConsumerState<PartyHomeScreen> createState() => _PartyHomeScreenState();
@@ -207,7 +207,7 @@ class _EventRow extends StatelessWidget {
 class PartyCreateScreen extends ConsumerStatefulWidget {
   const PartyCreateScreen({super.key});
 
-  static Route<void> route() => MaterialPageRoute<void>(builder: (_) => const PartyCreateScreen());
+  static Route<void> route() => partyRoute<void>((_) => const PartyCreateScreen());
 
   @override
   ConsumerState<PartyCreateScreen> createState() => _PartyCreateScreenState();

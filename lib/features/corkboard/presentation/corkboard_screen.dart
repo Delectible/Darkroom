@@ -132,7 +132,7 @@ class _CorkboardScreenState extends ConsumerState<CorkboardScreen> with TickerPr
   String? _stockFilter;
   String? _monthFilter;
 
-  /// "Taken by": '' = this phone, else the Party Roll event a print was
+  /// "Event": '' = not from a Party Roll (shot here), else the Party Roll event a print was
   /// saved from.
   String? _originFilter;
   bool _starredOnly = false;
@@ -1232,14 +1232,14 @@ class _BoardFilters extends StatelessWidget {
             ),
           if (origins.isNotEmpty)
             chip(
-              origin == null ? 'Taken by' : (origin!.isEmpty ? 'Me' : origin!),
+              origin == null ? 'Event' : (origin!.isEmpty ? 'Not from an event' : origin!),
               origin != null,
               menu: true,
               () => pick(
-                'Taken by',
+                'Event',
                 [
-                  if (origin != null) (null, 'Everyone'),
-                  ('', 'Me'),
+                  if (origin != null) (null, 'All prints'),
+                  ('', 'Not from an event'),
                   for (final o in origins) (o, '$o (Party Roll)'),
                 ],
                 origin,

@@ -47,7 +47,7 @@ class MediaItem {
   });
 
   /// Where it came from when not shot here: the Party Roll event it was
-  /// saved from (the Corkboard's "Taken by").
+  /// saved from (the Corkboard's "Event" filter).
   final String? origin;
 
   /// Who took it, for a print saved from a Party Roll.

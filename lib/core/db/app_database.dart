@@ -74,7 +74,7 @@ class AppDatabase {
         }
         if (from < 5) {
           // v5: prints saved from a Party Roll remember the event (the
-          // Corkboard's "Taken by"). (A party table made just above has it.)
+          // Corkboard's "Event" filter). (A party table made just above has it.)
           for (final table in [filmTable, sdTable, if (from >= 4) partyTable]) {
             await db.execute('ALTER TABLE $table ADD COLUMN origin TEXT');
           }

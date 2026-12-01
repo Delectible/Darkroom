@@ -88,7 +88,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:maxLines="3"
-                android:text="Nothing pinned yet, start shooting now!"
+                android:text="Nothing taken yet. Start shooting now!"
                 android:textColor="#D9F3EEE6"
                 android:textSize="14sp"
                 android:visibility="gone"

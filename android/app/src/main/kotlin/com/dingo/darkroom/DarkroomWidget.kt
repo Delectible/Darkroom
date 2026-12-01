@@ -184,7 +184,7 @@ class DarkroomWidget : AppWidgetProvider() {
                 views.setChronometer(R.id.next, SystemClock.elapsedRealtime(), null, false)
                 views.setViewVisibility(R.id.next, View.GONE)
                 views.setViewVisibility(R.id.idle, View.VISIBLE)
-                views.setTextViewText(R.id.idle, "Nothing pinned yet, start shooting now!")
+                views.setTextViewText(R.id.idle, "Nothing taken yet. Start shooting now!")
             }
             // Developing: the Corkboard. The latest print: that print (film, on
             // the Corkboard) or photo (digital, in Darkroom 98). Nothing at

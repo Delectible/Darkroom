@@ -293,7 +293,7 @@ private struct CountBlock: View {
           .lineLimit(1)
           .minimumScaleFactor(0.8)
       } else {
-        Text("Nothing pinned yet, start shooting now!")
+        Text("Nothing taken yet. Start shooting now!")
           .font(.body(14))
           .foregroundStyle(Palette.ink.opacity(0.85))
           .fixedSize(horizontal: false, vertical: true)
@@ -321,7 +321,9 @@ private struct PrintView: View {
         .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
         .shadow(color: .black.opacity(0.5), radius: 3, y: 2)
         .rotationEffect(.degrees(print.tilt))
-        .padding(.horizontal, center ? 10 : 2)
+        // (room for the tilt and the shadow: the wide widget's print ran
+        // over the first camera tile)
+        .padding(.horizontal, 10)
         .padding(.top, 6)
       Text(entry.caption(print))
         .font(.body(12))

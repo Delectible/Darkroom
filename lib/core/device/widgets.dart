@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../features/cameras/domain/camera_catalog.dart';
 import '../brand/app_look.dart';
 import '../db/media_repository.dart';
+import '../../features/corkboard/application/sample_prints.dart';
 import '../../features/party/application/party_state.dart';
 import '../../features/party/domain/party_invite.dart';
 import '../../features/party/presentation/party_text.dart';
@@ -210,7 +211,9 @@ abstract final class WidgetBridge {
       // The latest print, shown while nothing is developing: the newest
       // finished picture now, and the last one still in the developer (the
       // widget shows that one itself once it's out, app closed or not).
-      final shownFilm = await film.latestReady(now);
+      // (the Corkboard's three sample prints were never taken: never shown)
+      final latestFilm = await film.latestReady(now);
+      final shownFilm = latestFilm == null || SamplePrints.isSample(latestFilm) ? null : latestFilm;
       final shownSd = await sd.latestReady(now);
       final shown = [
         shownFilm,

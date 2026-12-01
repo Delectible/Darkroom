@@ -3,13 +3,15 @@ import 'package:material_ui/material_ui.dart';
 import '../../cameras/domain/camera_catalog.dart';
 import 'party_colors.dart';
 
-/// Shared look for the Party Roll screens.
+/// Shared look for the Party Roll screens: a room lit by an amber
+/// safelight. Warm near-black ground, dividers with a little amber in them,
+/// and amber itself on one thing per screen (what you'd most want to do).
 abstract final class PartyStyle {
-  static const bg = Color(0xFF111318);
-  static const card = Color(0xFF1B1E25);
-  static const line = Color(0xFF262A33);
-  static const ink = Color(0xFFF2F2F4);
-  static const muted = Color(0xFF9AA0AB);
+  static const bg = Color(0xFF120E09);
+  static const card = Color(0xFF1D170F);
+  static const line = Color(0xFF30271B);
+  static const ink = Color(0xFFF2EDE4);
+  static const muted = Color(0xFFA89E8F);
   static const coral = Color(0xFFFF5A55);
   static const danger = Color(0xFFFF6B66);
 

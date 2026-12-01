@@ -183,6 +183,15 @@ void main() {
     }
     expect(find.textContaining('18 photos'), findsOneWidget);
     await save(tester, 'board');
+    // a print held up from the board, with the roll under it
+    await tester.tap(find.byType(PartyPicture).at(4));
+    for (var i = 0; i < 6; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('Info'), findsOneWidget);
+    expect(find.textContaining(' of 18'), findsOneWidget);
+    await save(tester, 'viewer');
     await show(tester, c, const PartyLabScreen());
     expect(find.text('Party Roll test lab'), findsOneWidget);
     await save(tester, 'lab');
@@ -243,14 +252,14 @@ void main() {
       c.read(partyProvider.notifier).update(await server.refresh(e));
     });
     await show(tester, c, const PartyEventScreen());
-    expect(find.text('Photos ready in'), findsOneWidget);
+    expect(find.textContaining('photos ready in'), findsOneWidget);
     await save(tester, 'event_ended');
     await tester.runAsync(() async {
       await server.revealNow(e.code);
       c.read(partyProvider.notifier).update(await server.refresh(e));
     });
     await show(tester, c, const PartyEventScreen());
-    expect(find.text('Congrats! The photos are ready.'), findsOneWidget);
+    expect(find.text('Developed · the photos are ready'), findsOneWidget);
     await save(tester, 'event_developed');
     await show(tester, c, const PartyCreateScreen());
     await save(tester, 'create2');

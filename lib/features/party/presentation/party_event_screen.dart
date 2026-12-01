@@ -8,6 +8,8 @@ import '../../../core/navigation/back_to_camera.dart';
 
 import 'package:share_plus/share_plus.dart';
 
+import '../application/party_data.dart';
+import '../../cameras/domain/camera_catalog.dart';
 import '../application/party_api.dart';
 import '../application/party_keep.dart';
 import '../application/party_state.dart';
@@ -22,12 +24,14 @@ import 'party_text.dart';
 
 export 'party_style.dart';
 
-/// Event Info: one event, in the shape of where it stands.
+/// Party Info, the same shape whatever stage the party is at: its latest
+/// photos as a contact sheet on top (face down until they're out), the name
+/// and where it stands, one amber action, the numbers (people opens the
+/// guest list), then what this stage needs:
 ///
-///  * Open: in or out, the plain lines, the cameras, the invite, and for
-///    the host and co-hosts the guests and the controls; Leave Event.
-///  * Ended: a big countdown to the photos, the numbers, the guest list.
-///  * Developed: "Congrats!", the photos, the guest list; Leave Group.
+///  * Open: where your photos go (Step out / Step back in), the cameras,
+///    Invite people, and for hosts the guests and Host controls.
+///  * Ended or developed: when the photos stay until; Leave party.
 class PartyEventScreen extends ConsumerStatefulWidget {
   const PartyEventScreen({super.key});
 
@@ -136,16 +140,9 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 4, 20, 40),
                 children: [
-                  const Text('DARKROOM PARTY ROLL', style: PartyStyle.eyebrow),
-                  const SizedBox(height: 4),
-                  Text(e.name, style: PartyStyle.title),
-                  const SizedBox(height: 16),
+                  ..._top(e, now),
                   ...switch (e) {
-                    _
-                        when e.revealedAt(now) && e.endedAt(now) ||
-                            e.reveal == PartyReveal.instant && e.endedAt(now) =>
-                      _developed(e),
-                    _ when e.endedAt(now) => _ended(e, now),
+                    _ when e.endedAt(now) => _over(e, now),
                     _ => _open(e, s.shooting, now),
                   },
                   if (ref.watch(partyEnabledProvider)) ...[
@@ -168,39 +165,45 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
     );
   }
 
+  // ---- every stage: sheet, name, status, the one action, the numbers -------------
+
+  List<Widget> _top(PartyEvent e, DateTime now) {
+    final mine = ref.watch(partyMineProvider(e.id)).value ?? 0;
+    final out = partyPhotosOut(e, now);
+    void board() => unawaited(Navigator.of(context).push(PartyBoardScreen.route()));
+    return [
+      _ContactSheet(event: e, now: now, onOpen: out ? board : null),
+      const SizedBox(height: 16),
+      Text(e.name, style: PartyStyle.title),
+      const SizedBox(height: 6),
+      _Status(event: e, now: now),
+      if (out) ...[
+        const SizedBox(height: 18),
+        FilledButton.icon(
+          style: PartyStyle.yellow,
+          icon: const Icon(Icons.photo_library_outlined, size: 20),
+          label: Text(e.shots > 1 ? 'See all ${e.shots} photos' : 'See the photos'),
+          onPressed: board,
+        ),
+      ],
+      const SizedBox(height: 18),
+      _Stats(event: e, mine: mine, onPeople: () => _guestSheet(e)),
+    ];
+  }
+
   // ---- open (or about to open) -------------------------------------------------
 
   List<Widget> _open(PartyEvent e, bool shooting, DateTime now) {
-    final mine = ref.watch(partyMineProvider(e.id)).value ?? 0;
     final upcoming = e.upcomingAt(now);
     return [
-      PartyCountdown(
-        to: upcoming ? e.startsAt : e.endsAt,
-        builder: (left) => _StatusRow(
-          chip: PartyChip(upcoming ? 'Soon' : 'Open'),
-          text: upcoming ? 'Opens in $left' : 'Party open for $left',
-        ),
-      ),
       const SizedBox(height: 18),
       if (e.removed)
         const _Banner(text: 'A host took you out of this party.')
       else
-        _InOut(event: e, shooting: shooting, upcoming: upcoming),
-      const SizedBox(height: 22),
-      _Lines([PartyText.shots(e), PartyText.open(e, now), PartyText.available(e, now), PartyText.mine(mine)]),
-      // Instant: the photos are there to see while it's on.
-      if (e.reveal == PartyReveal.instant && !upcoming) ...[
-        const SizedBox(height: 16),
-        OutlinedButton.icon(
-          style: PartyStyle.outline,
-          icon: const Icon(Icons.photo_library_outlined, size: 18),
-          label: Text(e.shots > 0 ? 'See the ${e.shots} photos' : 'See the photos'),
-          onPressed: () => unawaited(Navigator.of(context).push(PartyBoardScreen.route())),
-        ),
-      ],
-      const SizedBox(height: 24),
+        _InOut(event: e, shooting: shooting, upcoming: upcoming, amber: !partyPhotosOut(e, now)),
+      const SizedBox(height: 26),
       _Section(
-        title: e.knownRolls.length == 1 ? 'The camera' : 'The cameras',
+        title: 'Everyone shoots with',
         child: Row(
           children: [
             for (final id in e.knownRolls) Expanded(child: PartyRollTile(id: id, boxed: false)),
@@ -209,23 +212,45 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
         ),
       ),
       if (!e.removed && (e.role.moderates || e.joiningOpen)) ...[
-        const SizedBox(height: 26),
-        _Invite(event: e),
+        const SizedBox(height: 22),
+        OutlinedButton.icon(
+          style: PartyStyle.outline,
+          icon: const Icon(Icons.qr_code_2, size: 18),
+          label: const Text('Invite people'),
+          onPressed: () => _inviteSheet(e),
+        ),
       ],
       if (e.role.moderates) ...[
-        const SizedBox(height: 26),
+        const SizedBox(height: 28),
         _Section(title: 'Guests', child: _guestList(e, manage: true)),
         const SizedBox(height: 26),
         _hostTools(e),
       ],
-      const SizedBox(height: 30),
-      OutlinedButton(
-        style: PartyStyle.red,
-        onPressed: () => _leaveEvent(e),
-        child: const Text('Leave party'),
-      ),
+      // (the host doesn't walk out of their own party: they end it)
+      if (e.role != PartyRole.host) ...[
+        const SizedBox(height: 30),
+        OutlinedButton(
+          style: PartyStyle.red,
+          onPressed: () => _leaveEvent(e),
+          child: const Text('Leave party'),
+        ),
+      ],
     ];
   }
+
+  void _inviteSheet(PartyEvent e) => unawaited(
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: PartyStyle.card,
+      isScrollControlled: true,
+      builder: (c) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+          child: _Invite(event: e),
+        ),
+      ),
+    ),
+  );
 
   Widget _hostTools(PartyEvent e) {
     final api = ref.read(partyApiProvider);
@@ -237,7 +262,10 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
         children: [
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            activeThumbColor: PartyColors.safelight,
+            activeThumbColor: PartyColors.ink,
+            activeTrackColor: const Color(0x99F2C14E),
+            inactiveThumbColor: PartyStyle.muted,
+            inactiveTrackColor: PartyStyle.line,
             title: const Text('Let new people join', style: TextStyle(color: PartyStyle.ink)),
             subtitle: const Text('People already in can always come back', style: PartyStyle.body),
             value: e.joiningOpen,
@@ -260,12 +288,13 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
           ),
           const SizedBox(height: 6),
           OutlinedButton(
-            style: PartyStyle.outline,
+            style: PartyStyle.red,
             onPressed: () async {
               final yes = await _confirm(
                 title: 'End the party now?',
-                body: 'No more photos go in. They develop as planned.',
-                yes: 'End it',
+                body: 'No more photos go in, for anyone. They develop as planned.',
+                yes: 'End the party',
+                danger: true,
               );
               if (yes != true) return;
               try {
@@ -274,90 +303,23 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
                 if (mounted) _note("Couldn't end it. Try again.");
               }
             },
-            child: const Text('End the party now'),
+            child: const Text('End the party for everyone'),
           ),
         ],
       ),
     );
   }
 
-  // ---- ended, developing -------------------------------------------------------------
+  // ---- over (developing, or developed) ------------------------------------------------
 
-  List<Widget> _ended(PartyEvent e, DateTime now) {
-    final mine = ref.watch(partyMineProvider(e.id)).value ?? 0;
-    return [
-      const Align(alignment: Alignment.centerLeft, child: PartyChip('Ended', lit: false)),
-      const SizedBox(height: 16),
-      const Text('Photos ready in', style: TextStyle(color: PartyStyle.muted, fontSize: 16)),
-      PartyCountdown(
-        to: e.revealAt,
-        builder: (left) => Text(
-          left,
-          style: const TextStyle(
-            color: PartyColors.safelight,
-            fontSize: 52,
-            fontWeight: FontWeight.w800,
-            height: 1.05,
-            fontFeatures: [FontFeature.tabularFigures()],
-          ),
-        ),
-      ),
-      Text(PartyText.when(e.revealAt, now), style: PartyStyle.body),
-      const SizedBox(height: 26),
-      _Stats(event: e, mine: mine),
-      const SizedBox(height: 26),
-      _Section(title: 'Guest list', child: _guestList(e, manage: false)),
-      const SizedBox(height: 30),
-      OutlinedButton(
-        style: PartyStyle.red,
-        onPressed: () => _leaveGroup(e),
-        child: const Text('Leave party'),
-      ),
-    ];
-  }
-
-  // ---- developed ------------------------------------------------------------------
-
-  List<Widget> _developed(PartyEvent e) {
-    final mine = ref.watch(partyMineProvider(e.id)).value ?? 0;
-    return [
-      const Align(alignment: Alignment.centerLeft, child: PartyChip('Developed')),
-      const SizedBox(height: 14),
-      const Text(
-        'Congrats! The photos are ready.',
-        style: TextStyle(color: PartyStyle.ink, fontSize: 20, fontWeight: FontWeight.w700),
-      ),
-      const SizedBox(height: 18),
-      SizedBox(
-        height: 64,
-        child: FilledButton.icon(
-          style: PartyStyle.yellow.copyWith(
-            textStyle: const WidgetStatePropertyAll(TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-          ),
-          icon: const Icon(Icons.photo_library_outlined, size: 24),
-          label: Text(e.shots > 0 ? 'See the ${e.shots} photos' : 'See the photos'),
-          onPressed: () => unawaited(Navigator.of(context).push(PartyBoardScreen.route())),
-        ),
-      ),
-      const SizedBox(height: 10),
-      OutlinedButton.icon(
-        style: PartyStyle.outline,
-        icon: const Icon(Icons.people_outline, size: 18),
-        label: const Text('Guest list'),
-        onPressed: () => _guestSheet(e),
-      ),
-      const SizedBox(height: 22),
-      _Stats(event: e, mine: mine),
+  List<Widget> _over(PartyEvent e, DateTime now) => [
+    if (partyPhotosOut(e, now)) ...[
       const SizedBox(height: 12),
       Text('The photos stay here until ${PartyText.when(e.keptUntil)}.', style: PartyStyle.body),
-      const SizedBox(height: 30),
-      OutlinedButton(
-        style: PartyStyle.red,
-        onPressed: () => _leaveGroup(e),
-        child: const Text('Leave party'),
-      ),
-    ];
-  }
+    ],
+    const SizedBox(height: 30),
+    OutlinedButton(style: PartyStyle.red, onPressed: () => _leaveGroup(e), child: const Text('Leave party')),
+  ];
 
   // ---- guests ---------------------------------------------------------------------
 
@@ -554,159 +516,255 @@ class _Section extends StatelessWidget {
   );
 }
 
-class _StatusRow extends StatelessWidget {
-  const _StatusRow({required this.chip, required this.text});
-
-  final Widget chip;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      chip,
-      const SizedBox(width: 12),
-      Expanded(
-        child: Text(
-          text,
-          style: const TextStyle(
-            color: PartyStyle.ink,
-            fontSize: 20,
-            fontWeight: FontWeight.w700,
-            fontFeatures: [FontFeature.tabularFigures()],
-          ),
-        ),
-      ),
-    ],
-  );
-}
-
-class _Lines extends StatelessWidget {
-  const _Lines(this.lines);
-
-  final List<String> lines;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      for (final l in lines)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 6),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Padding(
-                padding: EdgeInsets.only(top: 9, right: 10),
-                child: CircleAvatar(radius: 3, backgroundColor: PartyColors.safelight),
-              ),
-              Expanded(child: Text(l, style: PartyStyle.line16)),
-            ],
-          ),
-        ),
-    ],
-  );
-}
-
-/// The numbers: photos taken, people, yours.
+/// The numbers: photos, people (a tap opens the guest list), yours.
 class _Stats extends StatelessWidget {
-  const _Stats({required this.event, required this.mine});
+  const _Stats({required this.event, required this.mine, required this.onPeople});
 
   final PartyEvent event;
   final int mine;
+  final VoidCallback onPeople;
 
   @override
   Widget build(BuildContext context) {
-    Widget stat(int n, String label) => Expanded(
-      child: Column(
-        children: [
-          Text(
-            '$n',
-            style: const TextStyle(color: PartyStyle.ink, fontSize: 28, fontWeight: FontWeight.w800),
+    Widget stat(int n, String label, {VoidCallback? onTap}) => Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            children: [
+              Text(
+                '$n',
+                style: const TextStyle(
+                  color: PartyStyle.ink,
+                  fontSize: 26,
+                  fontWeight: FontWeight.w800,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(label, style: PartyStyle.body),
+                  if (onTap != null) const Icon(Icons.chevron_right, size: 16, color: PartyStyle.muted),
+                ],
+              ),
+            ],
           ),
-          Text(label, style: PartyStyle.body, textAlign: TextAlign.center),
-        ],
+        ),
       ),
     );
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 16),
-      decoration: BoxDecoration(color: PartyStyle.card, borderRadius: BorderRadius.circular(14)),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: PartyStyle.card,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: PartyStyle.line),
+      ),
       child: Row(
         children: [
-          stat(event.shots, event.shots == 1 ? 'photo taken' : 'photos taken'),
-          stat(event.guests, event.guests == 1 ? 'person' : 'people'),
-          stat(mine, 'by you'),
+          stat(event.shots, event.shots == 1 ? 'photo' : 'photos'),
+          stat(event.guests, event.guests == 1 ? 'person' : 'people', onTap: onPeople),
+          stat(mine, 'yours'),
         ],
       ),
     );
   }
 }
 
-/// In or out, with the one button that changes it (the screen stays).
+/// Where the party stands, in one line: a lit dot while it's on.
+class _Status extends StatelessWidget {
+  const _Status({required this.event, required this.now});
+
+  final PartyEvent event;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final e = event;
+    final live = e.liveAt(now);
+    Widget line(String text, {bool lit = false}) => Row(
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: lit ? PartyColors.safelight : PartyStyle.muted,
+            boxShadow: lit ? const [BoxShadow(color: Color(0xAAF2C14E), blurRadius: 8)] : null,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            text,
+            style: TextStyle(
+              color: lit ? PartyColors.safelight : PartyStyle.ink,
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+      ],
+    );
+    if (e.upcomingAt(now)) {
+      return PartyCountdown(to: e.startsAt, builder: (left) => line('Opens in $left'));
+    }
+    if (live) {
+      return PartyCountdown(to: e.endsAt, builder: (left) => line('Open · $left left', lit: true));
+    }
+    if (!partyPhotosOut(e, now)) {
+      return PartyCountdown(to: e.revealAt, builder: (left) => line('Ended · photos ready in $left'));
+    }
+    return line('Developed · the photos are ready');
+  }
+}
+
+/// The party's latest photos as a contact sheet, film edge and all; face
+/// down until they're out. A tap opens them all.
+class _ContactSheet extends ConsumerWidget {
+  const _ContactSheet({required this.event, required this.now, this.onOpen});
+
+  final PartyEvent event;
+  final DateTime now;
+  final VoidCallback? onOpen;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final out = partyPhotosOut(event, now);
+    final photos = out
+        ? ref.watch(partyPhotosProvider(event.id)).value ?? const <PartyPhoto>[]
+        : const <PartyPhoto>[];
+    final latest = photos.reversed.take(8).toList();
+    final roll = event.knownRolls.isEmpty ? 'PARTY ROLL' : CameraCatalog.byId(event.knownRolls.first).name;
+    final edge = !out
+        ? '${roll.toUpperCase()} · ${event.shots} FACE DOWN · READY ${PartyText.when(event.revealAt, now).toUpperCase()}'
+        : photos.isEmpty
+        ? '${roll.toUpperCase()} · NO PHOTOS YET'
+        : '${roll.toUpperCase()} · ${photos.length} ${photos.length == 1 ? 'PHOTO' : 'PHOTOS'}';
+    return Semantics(
+      button: onOpen != null,
+      label: out ? 'See the photos' : 'The photos are face down',
+      child: GestureDetector(
+        onTap: onOpen,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 24),
+          decoration: BoxDecoration(color: const Color(0xFF0A0806), borderRadius: BorderRadius.circular(4)),
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              GridView.count(
+                crossAxisCount: 4,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 4,
+                crossAxisSpacing: 4,
+                childAspectRatio: 3 / 2,
+                children: [
+                  for (var i = 0; i < 8; i++)
+                    i < latest.length
+                        ? ClipRRect(
+                            borderRadius: BorderRadius.circular(1.5),
+                            child: PartyPicture(photo: latest[i], thumb: true),
+                          )
+                        : DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF1A140C),
+                              borderRadius: BorderRadius.circular(1.5),
+                            ),
+                            child: Center(
+                              child: Text(
+                                '${i + 1}',
+                                style: const TextStyle(
+                                  color: Color(0x40F2C14E),
+                                  fontFamily: 'Manual',
+                                  fontSize: 10,
+                                ),
+                              ),
+                            ),
+                          ),
+                ],
+              ),
+              Positioned(
+                left: 2,
+                right: 2,
+                bottom: -19,
+                child: Text(
+                  edge,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Color(0x99F2C14E),
+                    fontFamily: 'Manual',
+                    fontSize: 10,
+                    letterSpacing: 1.6,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Where your photos go, and the one button that changes it. Amber only
+/// when nothing else on the screen is (the photos aren't out yet).
 class _InOut extends ConsumerWidget {
-  const _InOut({required this.event, required this.shooting, required this.upcoming});
+  const _InOut({required this.event, required this.shooting, required this.upcoming, required this.amber});
 
   final PartyEvent event;
   final bool shooting;
   final bool upcoming;
+  final bool amber;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final party = ref.read(partyProvider.notifier);
-    if (shooting) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    final text = shooting
+        ? (upcoming ? 'Your photos go to the party once it opens.' : 'Your photos go to this party.')
+        : 'You stepped out. Your photos are your own.';
+    final label = shooting ? 'Step out' : 'Step back in';
+    void tap() => unawaited(shooting ? party.stepOut() : party.shootIn());
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+      decoration: BoxDecoration(
+        color: PartyStyle.card,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: PartyStyle.line),
+      ),
+      child: Row(
         children: [
-          _Banner(
-            text: upcoming
-                ? "You're in. Your photos go to the party once it opens."
-                : "You're in. Your photos go to this party.",
-            lit: true,
-          ),
-          const SizedBox(height: 10),
-          FilledButton(
-            style: PartyStyle.yellow,
-            onPressed: () => unawaited(party.stepOut()),
-            child: const Text('Step out and shoot your own photos'),
-          ),
+          Expanded(child: Text(text, style: PartyStyle.label)),
+          const SizedBox(width: 10),
+          if (amber && !shooting)
+            FilledButton(style: PartyStyle.yellow, onPressed: tap, child: Text(label))
+          else
+            OutlinedButton(style: PartyStyle.outline, onPressed: tap, child: Text(label)),
         ],
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const _Banner(text: "You've stepped out. Your photos are your own."),
-        const SizedBox(height: 10),
-        FilledButton(
-          style: PartyStyle.yellow,
-          onPressed: () => unawaited(party.shootIn()),
-          child: const Text('Step back in'),
-        ),
-      ],
+      ),
     );
   }
 }
 
 class _Banner extends StatelessWidget {
-  const _Banner({required this.text, this.lit = false});
+  const _Banner({required this.text});
 
   final String text;
-  final bool lit;
 
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
-      color: lit ? PartyColors.night : PartyStyle.card,
+      color: PartyStyle.card,
       borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: lit ? PartyColors.safelight : PartyStyle.line, width: lit ? 1.5 : 1),
+      border: Border.all(color: PartyStyle.line),
     ),
     child: Text(
       text,
-      style: TextStyle(
-        color: lit ? PartyColors.safelight : PartyStyle.ink,
-        fontWeight: FontWeight.w700,
-        fontSize: 14.5,
-      ),
+      style: const TextStyle(color: PartyStyle.ink, fontWeight: FontWeight.w700, fontSize: 14.5),
     ),
   );
 }

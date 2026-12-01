@@ -315,7 +315,7 @@ class _Filters extends StatelessWidget {
     Future<void> films() async {
       final picked = await showModalBottomSheet<String>(
         context: context,
-        backgroundColor: const Color(0xFF1B1611),
+        backgroundColor: PartyStyle.card,
         shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
         builder: (c) => SafeArea(
           child: Column(
@@ -381,7 +381,7 @@ Future<String?> showPersonPicker(BuildContext context, List<String> people, {Str
   return showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: const Color(0xFF1B1611),
+    backgroundColor: PartyStyle.card,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
     builder: (c) => _PersonSheet(people: people, current: current),
   );

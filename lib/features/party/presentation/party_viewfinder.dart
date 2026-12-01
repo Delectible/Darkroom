@@ -299,7 +299,7 @@ class _DashedPill extends CustomPainter {
 Future<void> showPartyShootingSheet(BuildContext context, PartyEvent event) {
   return showUprightSheet<void>(
     context,
-    backgroundColor: const Color(0xFF17181C),
+    backgroundColor: PartyStyle.card,
     builder: (context, {required landscape}) => Consumer(
       builder: (context, ref, _) => SafeArea(
         child: Padding(
@@ -308,23 +308,19 @@ Future<void> showPartyShootingSheet(BuildContext context, PartyEvent event) {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'DARKROOM PARTY ROLL',
-                style: TextStyle(
-                  color: PartyColors.safelight,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 11,
-                  letterSpacing: 1.2,
-                ),
-              ),
-              const SizedBox(height: 4),
               Text(
                 event.name,
-                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 22),
+                style: const TextStyle(color: PartyStyle.ink, fontWeight: FontWeight.w800, fontSize: 22),
+              ),
+              const SizedBox(height: 4),
+              // (said the same way everywhere: where your photos are going)
+              const Text(
+                'Your photos go to this party.',
+                style: TextStyle(color: PartyStyle.ink, fontSize: 15, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 6),
               for (final l in [PartyText.open(event), PartyText.available(event)])
-                Text(l, style: const TextStyle(color: Color(0xFF9AA0AB), fontSize: 14)),
+                Text(l, style: const TextStyle(color: PartyStyle.muted, fontSize: 14)),
               ValueListenableBuilder<int>(
                 valueListenable: PartyUploader.unsent,
                 builder: (_, n, _) => n == 0
@@ -333,7 +329,7 @@ Future<void> showPartyShootingSheet(BuildContext context, PartyEvent event) {
                         padding: const EdgeInsets.only(top: 6),
                         child: Text(
                           '$n ${n == 1 ? 'photo' : 'photos'} waiting to send. They go by themselves once there\'s signal.',
-                          style: const TextStyle(color: Color(0xFF9AA0AB), fontSize: 13.5),
+                          style: const TextStyle(color: PartyStyle.muted, fontSize: 13.5),
                         ),
                       ),
               ),

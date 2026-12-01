@@ -72,7 +72,12 @@ class _PartyPhotoViewerState extends ConsumerState<PartyPhotoViewer> {
   Future<void> _lookUp(int i) async {
     final p = widget.photos[i];
     if (_kept.containsKey(p.id)) return;
-    final on = await PartyKeep.has(ref, p);
+    bool on;
+    try {
+      on = await PartyKeep.has(ref, p);
+    } catch (_) {
+      return; // (no board to look on: tests)
+    }
     if (mounted) setState(() => _kept[p.id] = on);
   }
 
@@ -128,10 +133,10 @@ class _PartyPhotoViewerState extends ConsumerState<PartyPhotoViewer> {
     final moderator = widget.event.role.moderates;
     final api = ref.read(partyApiProvider);
     final kept = _kept[p.id] ?? false;
-    final actions = Padding(
-      padding: landscape
-          ? const EdgeInsets.fromLTRB(4, 12, 16, 12)
-          : const EdgeInsets.fromLTRB(12, 4, 12, 14),
+    final actions = Container(
+      margin: landscape ? const EdgeInsets.fromLTRB(4, 12, 12, 12) : const EdgeInsets.fromLTRB(12, 8, 12, 12),
+      padding: landscape ? const EdgeInsets.symmetric(vertical: 10) : const EdgeInsets.fromLTRB(4, 10, 4, 8),
+      decoration: BoxDecoration(color: const Color(0x14FFFFFF), borderRadius: BorderRadius.circular(22)),
       child: Flex(
         direction: landscape ? Axis.vertical : Axis.horizontal,
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -190,11 +195,11 @@ class _PartyPhotoViewerState extends ConsumerState<PartyPhotoViewer> {
       backgroundColor: Colors.transparent,
       body: Stack(
         children: [
-          // The board behind, dimmed (a little more towards the edges).
+          // The board behind, nearly dark (it's busy: prints and its own bar).
           const Positioned.fill(
             child: DecoratedBox(
               decoration: BoxDecoration(
-                gradient: RadialGradient(radius: .9, colors: [Color(0xB3100D0B), Color(0xE6100D0B)]),
+                gradient: RadialGradient(radius: .9, colors: [Color(0xE6120E09), Color(0xFA0C0906)]),
               ),
             ),
           ),
@@ -204,6 +209,8 @@ class _PartyPhotoViewerState extends ConsumerState<PartyPhotoViewer> {
                 Expanded(
                   child: Column(
                     children: [
+                      // The party on top, with its info; who took this one and
+                      // where it is in the roll underneath.
                       Padding(
                         padding: const EdgeInsets.fromLTRB(4, 4, 12, 0),
                         child: Row(
@@ -217,41 +224,56 @@ class _PartyPhotoViewerState extends ConsumerState<PartyPhotoViewer> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    p.mine ? 'You' : p.guestName,
+                                    widget.event.name,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 15,
+                                    ),
                                   ),
                                   Text(
-                                    '${CameraCatalog.byId(p.cameraId).name} · ${PartyText.clock(p.takenAt)}',
+                                    '${p.mine ? 'You' : p.guestName} · ${CameraCatalog.byId(p.cameraId).name} · '
+                                    '${PartyText.clock(p.takenAt)}',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(color: Colors.white54, fontSize: 12),
+                                    style: const TextStyle(color: Colors.white60, fontSize: 12),
                                   ),
                                 ],
                               ),
                             ),
-                            Text(
-                              '${_i + 1} / ${widget.photos.length}',
-                              style: const TextStyle(color: Colors.white54),
-                            ),
-                            const SizedBox(width: 10),
-                            Tooltip(
-                              message: 'Party Info',
-                              child: Material(
-                                color: const Color(0x33F2C14E),
-                                shape: const CircleBorder(side: BorderSide(color: Color(0x99F2C14E))),
-                                child: InkWell(
-                                  customBorder: const CircleBorder(),
-                                  onTap: _info,
-                                  child: const SizedBox(
-                                    width: 44,
-                                    height: 44,
-                                    child: Icon(
-                                      Icons.celebration_outlined,
-                                      color: PartyColors.safelight,
-                                      size: 22,
-                                    ),
+                            const SizedBox(width: 8),
+                            Semantics(
+                              button: true,
+                              label: 'Party Info',
+                              child: GestureDetector(
+                                onTap: _info,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0x26F2C14E),
+                                    borderRadius: BorderRadius.circular(99),
+                                    border: Border.all(color: const Color(0x80F2C14E)),
+                                  ),
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.celebration_outlined,
+                                        color: PartyColors.safelight,
+                                        size: 15,
+                                      ),
+                                      SizedBox(width: 5),
+                                      Text(
+                                        'Info',
+                                        style: TextStyle(
+                                          color: PartyColors.safelight,
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 12.5,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ),
@@ -291,7 +313,20 @@ class _PartyPhotoViewerState extends ConsumerState<PartyPhotoViewer> {
                           ),
                         ),
                       ),
-                      if (!landscape) actions,
+                      if (!landscape) ...[
+                        _Roll(
+                          photos: widget.photos,
+                          current: _i,
+                          onPick: (i) => unawaited(
+                            _pages.animateToPage(
+                              i,
+                              duration: const Duration(milliseconds: 260),
+                              curve: Curves.easeOutCubic,
+                            ),
+                          ),
+                        ),
+                        actions,
+                      ],
                     ],
                   ),
                 ),
@@ -442,4 +477,109 @@ class _Round extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// The roll under the print: the photos either side, small, the one in view
+/// outlined in amber and its number beside; a tap goes to one.
+class _Roll extends StatefulWidget {
+  const _Roll({required this.photos, required this.current, required this.onPick});
+
+  final List<PartyPhoto> photos;
+  final int current;
+  final ValueChanged<int> onPick;
+
+  @override
+  State<_Roll> createState() => _RollState();
+}
+
+class _RollState extends State<_Roll> {
+  static const _w = 46.0, _gap = 5.0;
+  final _scroll = ScrollController();
+
+  @override
+  void didUpdateWidget(_Roll old) {
+    super.didUpdateWidget(old);
+    if (old.current != widget.current) _follow();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _follow(jump: true));
+  }
+
+  /// Keeps the one in view in the middle of the strip.
+  void _follow({bool jump = false}) {
+    if (!_scroll.hasClients) return;
+    final pos = _scroll.position;
+    final to = (widget.current * (_w + _gap) - (pos.viewportDimension - _w) / 2).clamp(
+      0.0,
+      pos.maxScrollExtent,
+    );
+    if (jump) {
+      _scroll.jumpTo(to);
+    } else {
+      unawaited(
+        _scroll.animateTo(to, duration: const Duration(milliseconds: 240), curve: Curves.easeOutCubic),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.photos.length < 2) return const SizedBox(height: 8);
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Column(
+        children: [
+          Text(
+            '${widget.current + 1} of ${widget.photos.length}',
+            style: const TextStyle(
+              color: Colors.white54,
+              fontSize: 11.5,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+          const SizedBox(height: 6),
+          SizedBox(
+            height: 38,
+            child: ListView.separated(
+              controller: _scroll,
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              itemCount: widget.photos.length,
+              separatorBuilder: (_, _) => const SizedBox(width: _gap),
+              itemBuilder: (_, i) {
+                final on = i == widget.current;
+                return GestureDetector(
+                  onTap: () => widget.onPick(i),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    width: _w,
+                    decoration: BoxDecoration(
+                      border: Border.all(color: on ? PartyColors.safelight : Colors.transparent, width: 2),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                    child: Opacity(
+                      opacity: on ? 1 : .55,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(1.5),
+                        child: PartyPicture(photo: widget.photos[i], thumb: true),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

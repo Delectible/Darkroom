@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Party Roll on the widget: a small safelight-yellow pill by the wordmark. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#F2C14E" />
+    <corners android:radius="2dp" />
+    <size android:width="16dp" android:height="4dp" />
+</shape>

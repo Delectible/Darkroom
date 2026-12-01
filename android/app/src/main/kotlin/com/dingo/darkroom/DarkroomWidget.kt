@@ -69,6 +69,13 @@ class DarkroomWidget : AppWidgetProvider() {
         /// A photo for the "latest print": film tilted its own way, digital straight.
         private class Print(val file: String, val id: String, val digital: Boolean, val at: Long, val tilt: Float)
 
+        /// The Party Roll the camera is in (or stepped out of, or waiting for):
+        /// shown instead of the latest print until it ends.
+        private class Party(
+            val id: String, val name: String, val shots: Int, val label: String,
+            val opens: String, val live: String, val starts: Long, val ends: Long,
+        )
+
         private class Data(
             val look: String,
             val ready: List<Long>,
@@ -76,6 +83,7 @@ class DarkroomWidget : AppWidgetProvider() {
             val cameras: List<Pair<String, String>>,
             val latest: Print? = null,
             val upcoming: Print? = null,
+            val party: Party? = null,
         )
 
         private fun load(context: Context): Data {
@@ -90,9 +98,15 @@ class DarkroomWidget : AppWidgetProvider() {
                 fun print(key: String, file: String) = o.optJSONObject(key)?.let {
                     Print(file, it.optString("id"), it.optBoolean("digital"), it.optLong("at"), it.optDouble("tilt", 0.0).toFloat())
                 }
+                val party = o.optJSONObject("party")?.let {
+                    Party(
+                        it.optString("id"), it.optString("name"), it.optInt("shots"), it.optString("label"),
+                        it.optString("opens"), it.optString("live"), it.optLong("starts"), it.optLong("ends"),
+                    )
+                }
                 Data(
                     o.optString("look", "classic"), ready, o.optInt("board"), cams.take(3),
-                    print("latest", "__latest"), print("upcoming", "__upcoming"),
+                    print("latest", "__latest"), print("upcoming", "__upcoming"), party,
                 )
             } catch (e: Exception) {
                 Data("classic", emptyList(), 0, emptyList())
@@ -126,9 +140,15 @@ class DarkroomWidget : AppWidgetProvider() {
             val developing = pending.size
 
             views.setImageViewResource(R.id.mark, mark(data.look))
+            // In a Party Roll: a yellow PARTY ROLL wordmark and tag, and its
+            // numbers where the latest print would be.
+            val party = data.party?.takeIf { now < it.ends }
+            views.setTextViewText(R.id.wordmark, if (party != null) "PARTY ROLL" else "DARKROOM")
+            views.setTextColor(R.id.wordmark, if (party != null) Color.rgb(242, 193, 78) else Color.rgb(255, 90, 79))
+            views.setViewVisibility(R.id.partyTag, if (party != null) View.VISIBLE else View.GONE)
             // Nothing developing: the latest print (the last one out of the
             // developer, else the newest before it); none ever: a nudge.
-            val print = if (developing > 0) null
+            val print = if (developing > 0 || party != null) null
             else listOfNotNull(data.latest, data.upcoming).filter { it.at <= now }.maxByOrNull { it.at }
             val printBitmap = print?.let { printBitmap(context, File(File(context.filesDir, "widget"), "${it.file}.png"), it) }
             views.setViewVisibility(R.id.printBox, if (printBitmap != null) View.VISIBLE else View.GONE)
@@ -148,18 +168,30 @@ class DarkroomWidget : AppWidgetProvider() {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) views.setChronometerCountDown(R.id.next, true)
                 views.setViewVisibility(R.id.next, View.VISIBLE)
                 views.setViewVisibility(R.id.idle, View.GONE)
+            } else if (party != null) {
+                val open = now >= party.starts
+                views.setViewVisibility(R.id.count, if (open) View.VISIBLE else View.GONE)
+                views.setTextViewText(R.id.count, party.shots.toString())
+                views.setViewVisibility(R.id.label, if (open) View.VISIBLE else View.GONE)
+                views.setTextViewText(R.id.label, party.label)
+                views.setChronometer(R.id.next, SystemClock.elapsedRealtime(), null, false)
+                views.setViewVisibility(R.id.next, View.GONE)
+                views.setViewVisibility(R.id.idle, View.VISIBLE)
+                views.setTextViewText(R.id.idle, party.name + "\n" + (if (open) party.live else party.opens))
             } else {
                 views.setViewVisibility(R.id.count, View.GONE)
                 views.setViewVisibility(R.id.label, View.GONE)
                 views.setChronometer(R.id.next, SystemClock.elapsedRealtime(), null, false)
                 views.setViewVisibility(R.id.next, View.GONE)
                 views.setViewVisibility(R.id.idle, View.VISIBLE)
+                views.setTextViewText(R.id.idle, "Nothing pinned yet, start shooting now!")
             }
             // Developing: the Corkboard. The latest print: that print (film, on
             // the Corkboard) or photo (digital, in Darkroom 98). Nothing at
             // all: just the app.
             val tap = when {
                 developing > 0 -> "corkboard"
+                party != null -> "partyinfo/" + party.id
                 printBitmap != null && print != null -> (if (print.digital) "photo/" else "print/") + print.id
                 else -> ""
             }
@@ -238,7 +270,10 @@ class DarkroomWidget : AppWidgetProvider() {
         /// in half an hour (the latest print's "2 hours ago").
         private fun schedule(context: Context) {
             val now = System.currentTimeMillis()
-            val next = load(context).ready.filter { it > now }.minOrNull() ?: (now + 30 * 60 * 1000L)
+            val data = load(context)
+            // (and when a Party Roll opens or ends: its numbers show, then go)
+            val times = data.ready + listOfNotNull(data.party?.starts, data.party?.ends)
+            val next = times.filter { it > now }.minOrNull() ?: (now + 30 * 60 * 1000L)
             val alarms = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
             val intent = PendingIntent.getBroadcast(
                 context, 0,

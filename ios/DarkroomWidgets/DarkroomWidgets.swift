@@ -47,6 +47,20 @@ struct Shared {
   var latest: Print?
   var upcoming: Print?
 
+  /// The Party Roll the camera is in (or stepped out of, or waiting for):
+  /// its numbers instead of the latest print, until it ends.
+  struct Party {
+    let id: String
+    let name: String
+    let shots: Int
+    let label: String
+    let opens: String
+    let live: String
+    let starts: Date
+    let ends: Date
+  }
+  var party: Party?
+
   /// What the app last wrote (AppDelegate.writeWidgets): one item in the
   /// keychain group the app and its widgets share.
   static func load() -> Shared {
@@ -85,6 +99,14 @@ struct Shared {
     }
     s.latest = print("latest", "__latest")
     s.upcoming = print("upcoming", "__upcoming")
+    if let p = json["party"] as? [String: Any], let id = p["id"] as? String,
+      let starts = p["starts"] as? Double, let ends = p["ends"] as? Double
+    {
+      s.party = Party(
+        id: id, name: p["name"] as? String ?? "", shots: p["shots"] as? Int ?? 0,
+        label: p["label"] as? String ?? "", opens: p["opens"] as? String ?? "", live: p["live"] as? String ?? "",
+        starts: Date(timeIntervalSince1970: starts / 1000), ends: Date(timeIntervalSince1970: ends / 1000))
+    }
     return s
   }
 
@@ -119,8 +141,12 @@ struct Entry: TimelineEntry {
   /// Where a tap goes: developing, the Corkboard; the latest print, that
   /// print (film, on the Corkboard) or photo (digital, in Darkroom 98);
   /// nothing at all, just the app.
+  /// The Party Roll, while it hasn't ended.
+  var party: Shared.Party? { shared.party.flatMap { date < $0.ends ? $0 : nil } }
+
   var tapURL: URL {
     if developing > 0 { return link("corkboard") }
+    if let p = party { return link("partyinfo/\(p.id)") }
     if let p = print { return link(p.digital ? "photo/\(p.id)" : "print/\(p.id)") }
     return link("")
   }
@@ -165,6 +191,8 @@ struct Provider: TimelineProvider {
     // at each ready time (the count), and every half hour for a day (the
     // print's "2 hours ago")
     var steps = Set([now] + shared.ready.filter { $0 > now }.prefix(40))
+    // (and when a Party Roll opens or ends)
+    if let p = shared.party { for t in [p.starts, p.ends] where t > now { steps.insert(t) } }
     for i in 1...48 { steps.insert(now.addingTimeInterval(Double(i) * 1800)) }
     let entries = steps.sorted().map { Entry(date: $0, shared: shared) }
     completion(Timeline(entries: entries, policy: .atEnd))
@@ -179,6 +207,7 @@ private enum Palette {
   static let ink = Color(red: 0.953, green: 0.933, blue: 0.902)  // #F3EEE6
   static let muted = Color(red: 0.612, green: 0.592, blue: 0.561)  // #9C978F
   static let accent = Color(red: 1.0, green: 0.353, blue: 0.310)  // #FF5A4F
+  static let safelight = Color(red: 0.949, green: 0.757, blue: 0.306)  // #F2C14E, Party Roll
 }
 
 private extension Font {
@@ -188,13 +217,22 @@ private extension Font {
 
 private func link(_ path: String) -> URL { URL(string: "darkroom://open/\(path)")! }
 
-/// "DARKROOM", small and spaced, in the app's red.
+/// "DARKROOM", small and spaced, in the app's red; in a Party Roll,
+/// "PARTY ROLL" in its yellow with a small yellow tag.
 private struct Wordmark: View {
+  var party = false
   var body: some View {
-    Text("DARKROOM")
-      .font(.body(11))
-      .tracking(1.6)
-      .foregroundStyle(Palette.accent)
+    HStack(spacing: 6) {
+      Text(party ? "PARTY ROLL" : "DARKROOM")
+        .font(.body(11))
+        .tracking(1.6)
+        .foregroundStyle(party ? Palette.safelight : Palette.accent)
+      if party {
+        RoundedRectangle(cornerRadius: 2, style: .continuous)
+          .fill(Palette.safelight)
+          .frame(width: 16, height: 4)
+      }
+    }
   }
 }
 
@@ -231,6 +269,29 @@ private struct CountBlock: View {
             .foregroundStyle(Palette.muted)
             .padding(.top, 3)
         }
+      } else if let p = entry.party {
+        let open = entry.date >= p.starts
+        if open {
+          Text("\(p.shots)")
+            .font(.number(big))
+            .foregroundStyle(Palette.ink)
+            .contentTransition(.numericText())
+          Text(p.label)
+            .font(.body(14))
+            .foregroundStyle(Palette.ink.opacity(0.85))
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+        }
+        Text(p.name)
+          .font(.body(14))
+          .foregroundStyle(Palette.ink.opacity(0.85))
+          .lineLimit(2)
+          .padding(.top, open ? 3 : 0)
+        Text(open ? p.live : p.opens)
+          .font(.body(12))
+          .foregroundStyle(Palette.muted)
+          .lineLimit(1)
+          .minimumScaleFactor(0.8)
       } else {
         Text("Nothing pinned yet, start shooting now!")
           .font(.body(14))
@@ -276,14 +337,14 @@ private struct SmallView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(alignment: .center) {
-        Wordmark()
+        Wordmark(party: entry.party != nil)
         Spacer(minLength: 4)
         Image("Mark-\(entry.look)")
           .resizable()
           .scaledToFit()
           .frame(width: 28, height: 28)
       }
-      if entry.developing == 0, let print = entry.print {
+      if entry.developing == 0, entry.party == nil, let print = entry.print {
         PrintView(entry: entry, print: print)
       } else {
         Spacer(minLength: 0)
@@ -336,10 +397,10 @@ private struct MediumView: View {
         Link(destination: link("")) {
           HStack(spacing: 6) {
             Image("Mark-\(entry.look)").resizable().scaledToFit().frame(width: 20, height: 20)
-            Wordmark()
+            Wordmark(party: entry.party != nil)
           }
         }
-        if entry.developing == 0, let print = entry.print {
+        if entry.developing == 0, entry.party == nil, let print = entry.print {
           PrintView(entry: entry, print: print, center: false)
         } else {
           Spacer(minLength: 0)

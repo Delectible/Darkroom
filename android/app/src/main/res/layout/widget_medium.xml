@@ -35,6 +35,15 @@
                 android:textColor="#FF5A4F"
                 android:textSize="11sp"
                  />
+            <ImageView
+                android:id="@+id/partyTag"
+                android:layout_width="16dp"
+                android:layout_height="4dp"
+                android:layout_marginStart="6dp"
+                android:contentDescription="@null"
+                android:src="@drawable/widget_party_tag"
+                android:visibility="gone" />
+
         </LinearLayout>
         <FrameLayout
             android:id="@+id/spacer"

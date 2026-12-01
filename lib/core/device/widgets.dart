@@ -13,6 +13,7 @@ import '../brand/app_look.dart';
 import '../db/media_repository.dart';
 import '../../features/party/application/party_state.dart';
 import '../../features/party/domain/party_invite.dart';
+import '../../features/party/presentation/party_text.dart';
 import '../../features/camera/application/camera_ui_state.dart' show appModeProvider, selectedCameraProvider;
 import '../providers.dart';
 
@@ -83,6 +84,11 @@ abstract final class WidgetBridge {
 
     container.read(filmRepositoryProvider).changes.listen((_) => soon());
     container.read(sdCardRepositoryProvider).changes.listen((_) => soon());
+    // Party Roll: joining, stepping out, the event's numbers, your shots.
+    container.listen(partyProvider, (_, _) => soon());
+    try {
+      container.read(partyShotsProvider).changes.listen((_) => soon());
+    } catch (_) {}
     Look.notifier.addListener(soon);
     WidgetsBinding.instance.addObserver(_Lifecycle(() => unawaited(publish(container))));
     soon();
@@ -130,6 +136,8 @@ abstract final class WidgetBridge {
       case 'camera':
         if (parts.length > 1 && CameraCatalog.all.any((c) => c.id == parts[1])) return 'camera:${parts[1]}';
         return 'open';
+      case 'partyinfo':
+        return parts.length > 1 && parts[1].isNotEmpty ? 'partyinfo:${parts[1]}' : 'open';
       case 'print' || 'photo':
         return parts.length > 1 && parts[1].isNotEmpty ? '${parts.first}:${parts[1]}' : 'open';
       case 'open':
@@ -159,9 +167,36 @@ abstract final class WidgetBridge {
           .where((id) => CameraCatalog.all.any((s) => s.id == id))
           .take(3)
           .toList();
+      // In a Party Roll (the viewfinder shows its chip: in it, stepped out,
+      // or not open yet): its numbers instead of the latest print, and its
+      // cameras instead of the most-used ones.
+      final party =
+          c.read(partyShootingProvider) ?? c.read(partyRejoinProvider) ?? c.read(partyUpcomingProvider);
+      if (party != null && party.knownRolls.isNotEmpty) {
+        top
+          ..clear()
+          ..addAll(party.knownRolls.where((id) => CameraCatalog.all.any((s) => s.id == id)).take(3));
+      }
       final cameras = [
         for (final id in top) {'id': id, 'name': CameraCatalog.byId(id).name},
       ];
+      Map<String, Object?>? partyJson;
+      if (party != null) {
+        var mine = 0;
+        try {
+          mine = await c.read(partyShotsProvider).countFor(party.id);
+        } catch (_) {}
+        partyJson = {
+          'id': party.id,
+          'name': party.name,
+          'shots': party.shots,
+          'label': '${party.shots == 1 ? 'party shot' : 'party shots'}${mine > 0 ? ' · $mine yours' : ''}',
+          'opens': 'Opens ${PartyText.when(party.startsAt, now)}',
+          'live': 'Open till ${PartyText.clock(party.endsAt)}',
+          'starts': party.startsAt.millisecondsSinceEpoch,
+          'ends': party.endsAt.millisecondsSinceEpoch,
+        };
+      }
       // Pictures only when the set (or the icon, which can change them)
       // changed: they're the costly part.
       final key = '${Look.current.name}:${top.join(',')}';
@@ -207,6 +242,7 @@ abstract final class WidgetBridge {
         'cameras': cameras,
         'latest': printOf(shown, digital: shown != null && identical(shown, shownSd)),
         'upcoming': printOf(upcoming, digital: false),
+        'party': partyJson,
       });
       final ok = await _channel.invokeMethod<bool>('update', {'json': json, 'images': images});
       if (ok == true) {

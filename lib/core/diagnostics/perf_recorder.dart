@@ -1,3 +1,5 @@
+import 'crumbs.dart';
+
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
@@ -49,6 +51,7 @@ class PerfRecorder {
   /// Labels the frames of the next [hold] (an animation, a dialog opening).
   /// Cheap when not recording.
   static void mark(String label, {Duration hold = const Duration(milliseconds: 1200)}) {
+    Crumbs.add(label);
     if (!_on) return;
     final now = DateTime.now();
     // (a mark repeated while it holds, a drag's every move, is one event)

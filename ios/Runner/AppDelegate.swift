@@ -605,6 +605,7 @@ final class NativeCrashes: NSObject, MXMetricManagerSubscriber {
       why.append("build \(meta.applicationBuildVersion), \(meta.osVersion), \(meta.deviceType)")
       let item: [String: Any] = [
         "time": at, "pid": i, "reason": "Native crash (iOS)",
+        "begin": Int(p.timeStampBegin.timeIntervalSince1970 * 1000),
         "description": why.joined(separator: " · "),
         "trace": Self.frames(c.callStackTree.jsonRepresentation()),
       ]

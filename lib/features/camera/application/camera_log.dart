@@ -1,3 +1,5 @@
+import '../../../core/diagnostics/crumbs.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -42,6 +44,7 @@ class CameraLog {
   }
 
   static void add(String event) {
+    Crumbs.add('camera: $event');
     final t = DateTime.now();
     _lines.add('${_time(t)}  $event');
     if (!event.startsWith('app ')) PerfRecorder.event('camera: $event'); // (on the report's clock too)

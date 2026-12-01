@@ -740,11 +740,16 @@ open class MainActivity : FlutterActivity() {
         val am = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
         val javaCrash = CrashCatcher.last(filesDir)
         return try {
-            am.getHistoricalProcessExitReasons(packageName, 0, 10).mapNotNull { e ->
+            am.getHistoricalProcessExitReasons(packageName, 0, 24).mapNotNull { e ->
+                val shown = e.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE
                 val reason = when (e.reason) {
                     android.app.ApplicationExitInfo.REASON_CRASH -> "Crash"
                     android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "Native crash"
                     android.app.ApplicationExitInfo.REASON_ANR -> "Not responding"
+                    android.app.ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "Failed to start"
+                    android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "Killed: too much CPU or memory"
+                    // (killed for memory while on screen: as bad as a crash to the person)
+                    android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> if (shown) "Killed: phone out of memory" else null
                     else -> null
                 } ?: return@mapNotNull null
                 // Android keeps no trace for a Java/Kotlin crash: ours was

@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import '../app_info.dart';
+import 'crumbs.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -16,10 +19,14 @@ class CrashLog {
   static const _channel = MethodChannel('darkroom/crash');
   static const _keep = 20;
   static File? _file;
+  static Directory? _dir;
 
   /// Starts catching errors. Call once, early in main().
   static Future<void> install(Directory dir) async {
     _file = File('${dir.path}/crash_reports.json');
+    _dir = dir;
+    // (this run's last moments, for a report on the next launch)
+    Crumbs.start(dir, '${AppInfo.version} (${AppInfo.build})');
     final previous = FlutterError.onError;
     FlutterError.onError = (details) {
       _add('Flutter error', details.exceptionAsString(), details.stack);
@@ -75,12 +82,23 @@ class CrashLog {
     try {
       final exits = await _channel.invokeListMethod<Map<dynamic, dynamic>>('exits') ?? const [];
       for (final e in exits.reversed) {
+        final at = DateTime.fromMillisecondsSinceEpoch((e['time'] as num).toInt());
+        final key = 'exit:${e['time']}:${e['pid']}';
+        if (reports.any((r) => r.key == key)) continue;
+        // What the app was doing: that run's last moments (Android: by its
+        // process id; iOS: the run going at the time).
+        final dir = _dir;
+        final crumbs = dir == null
+            ? null
+            : Platform.isAndroid
+            ? Crumbs.forPid(dir, (e['pid'] as num).toInt())
+            : Crumbs.before(dir, at);
         _add(
           '${e['reason']}',
-          '${e['description'] ?? ''}',
+          '${e['description'] ?? ''}${crumbs == null ? '' : '\n\nLast moments:\n$crumbs'}',
           null,
-          at: DateTime.fromMillisecondsSinceEpoch((e['time'] as num).toInt()),
-          key: 'exit:${e['time']}:${e['pid']}',
+          at: at,
+          key: key,
         );
         final trace = e['trace'];
         if (trace is String && trace.isNotEmpty) {

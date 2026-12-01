@@ -30,7 +30,8 @@ class CrashLog {
       return false; // still let it be reported as usual
     };
     // (the phone's list of past app exits: read alongside the launch)
-    if (Platform.isAndroid) unawaited(_collectSystemExits());
+    // (and iOS's native crash reports, MetricKit: delivered on a later launch)
+    if (Platform.isAndroid || Platform.isIOS) unawaited(_collectSystemExits());
   }
 
   static List<CrashReport> get reports {

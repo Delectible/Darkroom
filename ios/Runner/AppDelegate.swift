@@ -1,6 +1,7 @@
 import AVFoundation
 import AVKit
 import Flutter
+import MetricKit
 import Photos
 import Security
 import UIKit
@@ -33,6 +34,10 @@ import os
     // flutter_local_notifications: route notification taps / foreground
     // presentation through the plugin.
     UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate
+    // iOS's own reports of the app's native crashes (MetricKit), kept for
+    // Debug > Crash Reports: crashes in the camera or other native code
+    // never reach the Dart crash log.
+    NativeCrashes.shared.start()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
@@ -51,6 +56,16 @@ import os
       UIDevice.current.isBatteryMonitoringEnabled = true
       let level = UIDevice.current.batteryLevel
       result(level < 0 ? nil : Int((level * 100).rounded()))
+    }
+    // darkroom/crash: the native crashes iOS reported (MetricKit), as
+    // Android's ApplicationExitInfo (lib/core/diagnostics/crash_log.dart).
+    let crash = FlutterMethodChannel(name: "darkroom/crash", binaryMessenger: registrar.messenger())
+    crash.setMethodCallHandler { call, result in
+      guard call.method == "exits" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      result(NativeCrashes.shared.list())
     }
     // The phone's total RAM, so the app can size its work to it.
     let device = FlutterMethodChannel(name: "darkroom/device", binaryMessenger: registrar.messenger())
@@ -547,6 +562,82 @@ enum Looks {
     }
     app.setAlternateIconName(icon) { error in
       DispatchQueue.main.async { done(error == nil) }
+    }
+  }
+}
+
+
+/// MetricKit's crash diagnostics: each is delivered on a later launch, saved
+/// as a small JSON file (when, why, the crashed thread's frames), and handed
+/// to the Dart crash log through darkroom/crash "exits".
+final class NativeCrashes: NSObject, MXMetricManagerSubscriber {
+  static let shared = NativeCrashes()
+
+  private var dir: URL {
+    FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+      .appendingPathComponent("native_crashes", isDirectory: true)
+  }
+
+  func start() {
+    MXMetricManager.shared.add(self)
+    for p in MXMetricManager.shared.pastDiagnosticPayloads { save(p) }
+  }
+
+  func didReceive(_ payloads: [MXDiagnosticPayload]) {
+    for p in payloads { save(p) }
+  }
+
+  private func save(_ p: MXDiagnosticPayload) {
+    guard let crashes = p.crashDiagnostics, !crashes.isEmpty else { return }
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let at = Int(p.timeStampEnd.timeIntervalSince1970 * 1000)
+    for (i, c) in crashes.enumerated() {
+      var why = [String]()
+      if let t = c.exceptionType { why.append("exception type \(t)") }
+      if let code = c.exceptionCode { why.append("code \(code)") }
+      if let sig = c.signal { why.append("signal \(sig)") }
+      if let r = c.terminationReason { why.append(r) }
+      if #available(iOS 17.0, *), let reason = c.exceptionReason {
+        why.append("\(reason.exceptionName): \(reason.composedMessage)")
+      }
+      let meta = c.metaData
+      why.append("build \(meta.applicationBuildVersion), \(meta.osVersion), \(meta.deviceType)")
+      let item: [String: Any] = [
+        "time": at, "pid": i, "reason": "Native crash (iOS)",
+        "description": why.joined(separator: " · "),
+        "trace": Self.frames(c.callStackTree.jsonRepresentation()),
+      ]
+      if let data = try? JSONSerialization.data(withJSONObject: item) {
+        try? data.write(to: dir.appendingPathComponent("\(at)_\(i).json"))
+      }
+    }
+  }
+
+  /// The crashed thread's frames, one a line: binary + offset (enough to
+  /// see whose code it was; symbolicate against the build's dSYM for names).
+  private static func frames(_ json: Data) -> String {
+    guard let root = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
+      let stacks = root["callStacks"] as? [[String: Any]]
+    else { return String(data: json, encoding: .utf8) ?? "" }
+    let stack = stacks.first { ($0["threadAttributed"] as? Bool) == true } ?? stacks.first
+    var lines = [String]()
+    func walk(_ frames: [[String: Any]]?) {
+      for f in frames ?? [] {
+        let name = f["binaryName"] as? String ?? "?"
+        let off = f["offsetIntoBinaryTextSegment"] as? Int ?? 0
+        lines.append("\(name) +\(off)")
+        walk(f["subFrames"] as? [[String: Any]])
+      }
+    }
+    walk(stack?["callStackRootFrames"] as? [[String: Any]])
+    return lines.prefix(60).joined(separator: "\n")
+  }
+
+  func list() -> [[String: Any]] {
+    let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+    return files.sorted { $0.lastPathComponent < $1.lastPathComponent }.compactMap {
+      guard let d = try? Data(contentsOf: $0) else { return nil }
+      return try? JSONSerialization.jsonObject(with: d) as? [String: Any]
     }
   }
 }

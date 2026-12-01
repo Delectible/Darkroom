@@ -387,6 +387,12 @@ class FakePartyServer implements PartyApi {
   }
 
   @override
+  Future<void> said(String eventId, String shotId, DateTime takenAt) async {}
+
+  @override
+  int? liveShots(String eventId) => null;
+
+  @override
   Future<void> reportPhoto(PartyEvent event, PartyPhoto photo) async {
     await _trip();
     await _markPhoto(event, photo, 'reported');

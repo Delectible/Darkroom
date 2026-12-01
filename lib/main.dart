@@ -15,6 +15,8 @@ import 'core/device/camera_control.dart';
 import 'core/device/widgets.dart';
 import 'features/party/application/party_http.dart';
 import 'features/party/application/party_uploader.dart';
+import 'features/party/application/party_state.dart';
+import 'core/processing/capture_processor.dart';
 import 'core/background/background_worker.dart';
 import 'core/db/app_database.dart';
 import 'core/device/app_shortcuts.dart';
@@ -205,6 +207,9 @@ Future<void> _start() async {
   // The home (and iPhone lock) screen widgets, and their links.
   WidgetBridge.start(container);
   PartyUploader.start(container);
+  // (a shot into a Party Roll counts the moment it's taken)
+  CaptureProcessor.onPartyShot = (party, shot, at) =>
+      container.read(partyProvider.notifier).taken(party, shot, at);
   // (a while after launch, out of its way)
   unawaited(Future<void>.delayed(const Duration(seconds: 30), PartyFiles.prune));
   WidgetsBinding.instance.addPostFrameCallback((_) {

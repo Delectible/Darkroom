@@ -41,6 +41,7 @@ see `api/README.md` (22 checks in `api/test.mjs`, plus
 ## Server migrations
 
 - 0002 (photo list ETag, stored counts): run on the live database (owner, 1 Dec 2026).
+- 0003 (shots counted when taken, `taken` table): waiting. On the owner's PC: merge darkroom-site's session branch, `npx wrangler d1 execute party --remote --file api/migrations_0003_taken.sql`, deploy. The Worker copes in either order.
 
 ## Next steps
 

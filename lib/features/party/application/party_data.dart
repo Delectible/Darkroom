@@ -31,6 +31,11 @@ Duration? partyRefreshAfter(PartyEvent e, DateTime now) {
     }
     return now.difference(e.endsAt) < day ? late : null;
   }
+  // morning after: while it's on, the count every minute; then the reveal
+  if (e.liveAt(now)) {
+    final left = e.endsAt.difference(now);
+    return left < live ? left : live;
+  }
   if (!e.revealedAt(now)) return e.revealAt.difference(now);
   return now.difference(e.revealAt) < day ? late : null;
 }
@@ -57,7 +62,15 @@ final _serverPhotosProvider = FutureProvider.autoDispose.family<List<PartyPhoto>
   ref,
   eventId,
 ) async {
-  final e = ref.watch(partyProvider.select((s) => s.events.where((x) => x.id == eventId).firstOrNull));
+  // (only what the timetable depends on: a new shot count alone doesn't
+  // fetch the list again)
+  ref.watch(
+    partyProvider.select((s) {
+      final x = s.events.where((x) => x.id == eventId).firstOrNull;
+      return x == null ? null : (x.reveal, x.startsAt, x.endsAt, x.revealAt, x.removed);
+    }),
+  );
+  final e = ref.read(partyProvider).events.where((x) => x.id == eventId).firstOrNull;
   if (e == null) return const [];
   final now = DateTime.now();
   final after = partyRefreshAfter(e, now);
@@ -77,11 +90,17 @@ final _serverPhotosProvider = FutureProvider.autoDispose.family<List<PartyPhoto>
       life.dispose();
     });
   }
-  // (nothing can show yet: the server isn't asked)
-  if (!partyPhotosOut(e, now)) return const [];
-  final list = await ref.read(partyApiProvider).photos(e);
+  final out = partyPhotosOut(e, now);
+  // (nothing to show and nothing going on: the server isn't asked; while a
+  // morning-after party is on it is, for the live shot count alone)
+  if (!out && !e.liveAt(now)) return const [];
+  final api = ref.read(partyApiProvider);
+  final list = await api.photos(e);
   _fetchedAt[eventId] = DateTime.now();
-  return list;
+  // (everyone's shots as they're taken, carried by the list)
+  final live = api.liveShots(eventId);
+  if (live != null) ref.read(partyProvider.notifier).liveShots(eventId, live);
+  return out ? list : const [];
 });
 
 /// The board's photos for an event: the server's list, and once the photos

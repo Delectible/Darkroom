@@ -274,6 +274,8 @@ class HttpPartyApi implements PartyApi {
     } catch (_) {
       throw const PartyApiException('No signal. Check your connection and try again.');
     }
+    final live = int.tryParse(res.headers['x-dr-shots'] ?? '');
+    if (live != null) _live[event.id] = live;
     if (res.statusCode == 304 && had != null) return had.photos;
     if (res.statusCode != 200) {
       _lists.remove(event.id);
@@ -308,6 +310,15 @@ class HttpPartyApi implements PartyApi {
     }
     return out;
   }
+
+  @override
+  Future<void> said(String eventId, String shotId, DateTime takenAt) =>
+      _call('POST', '/api/events/$eventId/taken/$shotId', json: {'taken': takenAt.millisecondsSinceEpoch});
+
+  final _live = <String, int>{};
+
+  @override
+  int? liveShots(String eventId) => _live[eventId];
 
   @override
   Future<void> removePhoto(PartyEvent event, PartyPhoto photo) =>

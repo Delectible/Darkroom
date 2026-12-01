@@ -278,9 +278,42 @@ class PartyNotifier extends Notifier<PartyState> {
     }
   }
 
+  /// Shot counts this phone raised itself, and when (an older answer from
+  /// the server doesn't take them back down for a minute).
+  final _floors = <String, (int, DateTime)>{};
+
+  /// A shot just went into [partyId]: its count goes up now, and the server
+  /// hears at once (before the shot is developed or sent).
+  void taken(String partyId, String shotId, DateTime at) {
+    final e = state.events.where((x) => x.id == partyId).firstOrNull;
+    if (e == null) return;
+    _floors[partyId] = (e.shots + 1, DateTime.now());
+    _set(
+      state.copyWith(
+        events: [for (final x in state.events) x.id == partyId ? x.copyWith(shots: e.shots + 1) : x],
+      ),
+    );
+    unawaited(ref.read(partyApiProvider).said(partyId, shotId, at).then((_) {}, onError: (Object _) {}));
+  }
+
+  /// The live count from the photo list (everyone's shots as they're taken).
+  void liveShots(String partyId, int n) {
+    final e = state.events.where((x) => x.id == partyId).firstOrNull;
+    if (e == null || e.shots == n) return;
+    update(e.copyWith(shots: n));
+  }
+
   /// The event as the server has it now.
   void update(PartyEvent e) {
     if (!state.events.any((x) => x.id == e.id)) return;
+    final floor = _floors[e.id];
+    if (floor != null) {
+      if (DateTime.now().difference(floor.$2) > const Duration(minutes: 1) || e.shots >= floor.$1) {
+        _floors.remove(e.id);
+      } else {
+        e = e.copyWith(shots: floor.$1);
+      }
+    }
     // (its photos no longer kept: it goes from the phone)
     if (!e.keptAt(now())) {
       unawaited(forget(e.id));

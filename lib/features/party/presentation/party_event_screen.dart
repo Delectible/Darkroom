@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -637,14 +638,16 @@ class _ContactSheet extends ConsumerWidget {
         ? ref.watch(partyPhotosProvider(event.id)).value ?? const <PartyPhoto>[]
         : const <PartyPhoto>[];
     final latest = photos.reversed.take(8).toList();
+    // Only what's real: the photos that are out, or (face down) one frame
+    // for each shot taken; none taken, no sheet at all.
+    final frames = out ? latest.length : math.min(8, event.shots);
+    if (frames == 0) return const SizedBox.shrink();
     final roll = event.knownRolls.isEmpty ? 'PARTY ROLL' : CameraCatalog.byId(event.knownRolls.first).name;
+    final developing = out ? math.max(0, event.shots - photos.length) : 0;
     final edge = !out
         ? '${roll.toUpperCase()} · ${event.shots} FACE DOWN · READY ${PartyText.when(event.revealAt, now).toUpperCase()}'
-        : photos.isEmpty
-        ? (event.shots > 0
-              ? '${roll.toUpperCase()} · ${event.shots} DEVELOPING'
-              : '${roll.toUpperCase()} · NO PHOTOS YET')
-        : '${roll.toUpperCase()} · ${photos.length} ${photos.length == 1 ? 'PHOTO' : 'PHOTOS'}';
+        : '${roll.toUpperCase()} · ${photos.length} ${photos.length == 1 ? 'PHOTO' : 'PHOTOS'}'
+              '${developing > 0 ? ' · $developing DEVELOPING' : ''}';
     return Semantics(
       button: onOpen != null,
       label: out ? 'See the photos' : 'The photos are face down',
@@ -664,7 +667,7 @@ class _ContactSheet extends ConsumerWidget {
                 crossAxisSpacing: 4,
                 childAspectRatio: 3 / 2,
                 children: [
-                  for (var i = 0; i < 8; i++)
+                  for (var i = 0; i < frames; i++)
                     i < latest.length
                         ? ClipRRect(
                             borderRadius: BorderRadius.circular(1.5),

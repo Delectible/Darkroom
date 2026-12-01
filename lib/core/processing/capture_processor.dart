@@ -84,6 +84,10 @@ class CaptureContext {
 ///     purges any cache file no row references (e.g. a crash between 3a
 ///     and 3b).
 class CaptureProcessor {
+  /// A shot just went into a Party Roll (its id, when): the party counts it
+  /// at once, before it's developed or sent (PartyNotifier.taken).
+  static void Function(String partyId, String shotId, DateTime takenAt)? onPartyShot;
+
   CaptureProcessor({
     required this.paths,
     required this.db,
@@ -258,6 +262,7 @@ class CaptureProcessor {
       jobJson: jsonEncode({'type': 'photo', ...job.toJson()}),
       extra: _extra(ctx),
     );
+    if (ctx.partyId != null) onPartyShot?.call(ctx.partyId!, id, now);
     if (identical(repo, film)) unawaited(onFilmQueueChanged());
     final ready = prepare?.call(raw).catchError((Object _) {});
     // the darkroom's picture while it develops: lens and exposures in
@@ -322,6 +327,7 @@ class CaptureProcessor {
       jobJson: jsonEncode({'type': 'video', ...job.toJson()}),
       extra: _extra(ctx),
     );
+    if (ctx.partyId != null) onPartyShot?.call(ctx.partyId!, id, startedAt);
     if (identical(repo, film)) unawaited(onFilmQueueChanged());
     _enqueue(_readyAt(ctx, now), () => _runVideo(repo, job));
     return id;

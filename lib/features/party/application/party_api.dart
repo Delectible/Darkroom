@@ -99,6 +99,13 @@ abstract class PartyApi {
 
   /// Reported: hidden for this phone at once, and sent to be looked at.
   Future<void> reportPhoto(PartyEvent event, PartyPhoto photo);
+
+  /// "This phone just took [shotId]": counted at once, before the upload.
+  Future<void> said(String eventId, String shotId, DateTime takenAt);
+
+  /// The party's shot count as the last photo list said it (live, everyone's
+  /// shots as they're taken); null if not known.
+  int? liveShots(String eventId) => null;
 }
 
 /// The test server on the phone, or the real one (Debug > Party Roll: real

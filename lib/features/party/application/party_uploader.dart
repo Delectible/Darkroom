@@ -106,6 +106,7 @@ abstract final class PartyUploader {
           cameraId: u.item.cameraId,
           capturedAt: u.item.capturedAt,
           video: u.item.kind.name == 'video',
+          thumbPath: u.item.thumbPath,
         ),
       );
       await shots.markSent(u.item.id, DateTime.now());

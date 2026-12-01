@@ -128,6 +128,7 @@ class PrefKeys {
   static const partyPending = 'party.pending';
   static const partyOwnCamera = 'party.ownCamera';
   static const partyLocal = 'party.local';
+  static const partyServer = 'party.server';
 
   /// The Debug window was opened with the password on this phone (its key).
   static const debugUnlocked = 'debug.unlocked';
@@ -141,6 +142,7 @@ class PrefKeys {
     partyPending,
     partyOwnCamera,
     partyLocal,
+    partyServer,
     'party.vault.key', // (PartyVault.prefKeys)
     'party.vault.invite',
     'party.vault.events',

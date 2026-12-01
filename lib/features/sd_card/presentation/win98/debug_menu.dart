@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:flutter_scene/scene.dart' as fs show takeMemoryReport;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../party/application/party_api.dart' show partyRealServerProvider;
 import '../../../party/application/party_state.dart';
 import '../../../../core/app_info.dart';
 import '../../../../core/device/battery.dart';
@@ -151,6 +152,14 @@ final _tools = <_Tool>[
         'sent anywhere yet. Only changes this phone.',
     (_, ref) => ref.read(partyEnabledProvider.notifier).set(!ref.read(partyEnabledProvider)),
     on: (ref) => ref.watch(partyEnabledProvider),
+  ),
+  _Tool(
+    PixelIcon.camera,
+    'Party Roll: real server',
+    'On: Party Roll talks to the real server (darkroomcamera.app) instead of the test one on this '
+        'phone. Events made on one side are not on the other.',
+    (_, ref) => ref.read(partyRealServerProvider.notifier).set(!ref.read(partyRealServerProvider)),
+    on: (ref) => ref.watch(partyRealServerProvider),
   ),
   _Tool(
     PixelIcon.camera,

@@ -201,8 +201,16 @@ class PartyPhoto {
     this.path,
     this.asset,
     this.url,
+    this.thumbUrl,
+    this.headers,
     this.mine = false,
   });
+
+  /// The server's small copy, if the phone that shot it sent one.
+  final String? thumbUrl;
+
+  /// Sent with [url] / [thumbUrl] (the phone's signature).
+  final Map<String, String>? headers;
 
   final String id;
   final String guestId;

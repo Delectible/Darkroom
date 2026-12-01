@@ -541,7 +541,8 @@ class PartyPicture extends StatelessWidget {
         ? FileImage(File(photo.path!))
         : photo.asset != null
         ? AssetImage(photo.asset!)
-        : NetworkImage(photo.url ?? '') as ImageProvider;
+        : NetworkImage((thumb ? photo.thumbUrl : null) ?? photo.url ?? '', headers: photo.headers)
+              as ImageProvider;
     return thumb ? ResizeImage(base, width: 360, policy: ResizeImagePolicy.fit) : base;
   }
 
@@ -590,7 +591,9 @@ Future<String?> _fileOf(PartyPhoto p) async {
   if (p.url != null) {
     final client = HttpClient();
     try {
-      final res = await (await client.getUrl(Uri.parse(p.url!))).close();
+      final req = await client.getUrl(Uri.parse(p.url!));
+      p.headers?.forEach(req.headers.set);
+      final res = await req.close();
       await res.pipe(f.openWrite());
       return f.path;
     } finally {

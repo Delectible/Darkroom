@@ -2,7 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers.dart';
 import '../domain/party_event.dart';
+import '../../camera/application/camera_ui_state.dart' show PrefKeys;
 import 'fake_party_server.dart';
+import 'http_party_api.dart';
+import 'party_vault.dart';
 
 /// Something the server said no to, or couldn't be reached for.
 class PartyApiException implements Exception {
@@ -31,7 +34,11 @@ class PartyUploadRequest {
     required this.cameraId,
     required this.capturedAt,
     required this.video,
+    this.thumbPath,
   });
+
+  /// The phone's own small copy, sent after the picture.
+  final String? thumbPath;
 
   final String eventId;
 
@@ -94,4 +101,29 @@ abstract class PartyApi {
   Future<void> reportPhoto(PartyEvent event, PartyPhoto photo);
 }
 
-final partyApiProvider = Provider<PartyApi>((ref) => FakePartyServer(ref.watch(sharedPrefsProvider)));
+/// The test server on the phone, or the real one (Debug > Party Roll: real
+/// server).
+final partyApiProvider = Provider<PartyApi>((ref) {
+  final prefs = ref.watch(sharedPrefsProvider);
+  if (ref.watch(partyRealServerProvider)) return HttpPartyApi(PartyVault(prefs));
+  return FakePartyServer(prefs);
+});
+
+/// Debug: talk to the real Party Roll server instead of the test one.
+final partyRealServerProvider = NotifierProvider<PartyRealServerNotifier, bool>(PartyRealServerNotifier.new);
+
+class PartyRealServerNotifier extends Notifier<bool> {
+  @override
+  bool build() {
+    try {
+      return ref.read(sharedPrefsProvider).getBool(PrefKeys.partyServer) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> set(bool real) async {
+    state = real;
+    await ref.read(sharedPrefsProvider).setBool(PrefKeys.partyServer, real);
+  }
+}

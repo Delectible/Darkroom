@@ -71,7 +71,9 @@ abstract final class PartyKeep {
     if (photo.url != null) {
       final client = HttpClient();
       try {
-        final res = await (await client.getUrl(Uri.parse(photo.url!))).close();
+        final req = await client.getUrl(Uri.parse(photo.url!));
+        photo.headers?.forEach(req.headers.set);
+        final res = await req.close();
         final b = BytesBuilder();
         await for (final chunk in res) {
           b.add(chunk);

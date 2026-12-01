@@ -35,3 +35,4 @@ channel.
 Also (2.5.3): `stop()` (and so `close()`) first calls `DarkroomControls.shared.detach(session)` (waits for a rebuild under way, then lets go), and `rebuild()` only touches a running session. A second, short-lived session (the welcome tour's permission check) crashed the app when it closed mid-rebuild.
 
 The crash it fixes (TestFlight report, 2.4.17): `-[AVCaptureSession stopRunning]` threw on the capture queue because the controls' `rebuild()` had the session between `beginConfiguration` and `commitConfiguration` on its own queue.
+Also (2.5.3): `show()` sets a slider's value on the main queue (its action queue): AVCaptureSlider.setValue asserts it, and setting it on the controls' queue crashed (TestFlight, 2.4.17).

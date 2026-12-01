@@ -150,12 +150,23 @@ import Foundation
       guard #available(iOS 18.0, *) else { return }
       let control = a["control"] as? String
       guard let v = Self.num(a["value"]) else { return }
+      // Which control is read on the controls' queue; its value is set on
+      // its action queue (main): AVCaptureSlider asserts it, and setting it
+      // from our queue killed the app (TestFlight crash, 2.4.17).
       queue.async {
-        switch control {
-        case "zoom": (self.zoomSlider as? AVCaptureSlider)?.value = Float(v)
-        case "exposure": (self.exposureSlider as? AVCaptureSlider)?.value = Float(v)
-        case "lens": (self.lensPicker as? AVCaptureIndexPicker)?.selectedIndex = Int(v)
-        default: break
+        let target: AnyObject? =
+          switch control {
+          case "zoom": self.zoomSlider
+          case "exposure": self.exposureSlider
+          case "lens": self.lensPicker
+          default: nil
+          }
+        DispatchQueue.main.async {
+          if let s = target as? AVCaptureSlider {
+            s.value = Float(v)
+          } else if let p = target as? AVCaptureIndexPicker {
+            p.selectedIndex = Int(v)
+          }
         }
       }
     }

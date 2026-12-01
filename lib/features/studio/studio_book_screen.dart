@@ -62,9 +62,17 @@ class StudioBookScreen extends ConsumerStatefulWidget {
   const StudioBookScreen({super.key});
 
   // (turns with the phone, like the corkboard)
-  static Route<void> route() => MaterialPageRoute<void>(
+  static Route<void> route() => PageRouteBuilder<void>(
     settings: UprightApp.landscape,
-    builder: (_) => const UprightPage(child: StudioBookScreen()),
+    transitionDuration: const Duration(milliseconds: 300),
+    reverseTransitionDuration: const Duration(milliseconds: 220),
+    pageBuilder: (_, _, _) => const UprightPage(child: StudioBookScreen()),
+    // (a fade both ways: sliding away, the turned cover was left standing over
+    // the Studio until the slide ended, on iPhone)
+    transitionsBuilder: (_, a, _, child) => FadeTransition(
+      opacity: CurvedAnimation(parent: a, curve: Curves.easeOut),
+      child: child,
+    ),
   );
 
   @override
@@ -203,6 +211,16 @@ class _StudioBookScreenState extends ConsumerState<StudioBookScreen> with Single
         : const <BookPageLayout>[];
     final n = pages.length;
     final at = n == 0 ? 0 : _at.clamp(0, n - 1);
+    // Leaving: the book itself goes at once (only the table fades), so no
+    // part of it can be left behind over the Studio.
+    final leaving =
+        ModalRoute.of(context)?.isActive == false ||
+        (ModalRoute.of(context)?.animation?.status == AnimationStatus.reverse);
+    if (leaving)
+      return const Scaffold(
+        backgroundColor: StudioInk.table,
+        body: StudioTable(child: SizedBox.expand()),
+      );
     return Scaffold(
       // (text boxes move up out of the keyboard's way; the screen stays put)
 
@@ -1612,6 +1630,16 @@ class _FlipBookViewerState extends ConsumerState<FlipBookViewer> {
   Widget build(BuildContext context) {
     final v = _video;
     final n = _work.pages.length;
+    // Leaving: the book itself goes at once (only the table fades), so no
+    // part of it can be left behind over the Studio.
+    final leaving =
+        ModalRoute.of(context)?.isActive == false ||
+        (ModalRoute.of(context)?.animation?.status == AnimationStatus.reverse);
+    if (leaving)
+      return const Scaffold(
+        backgroundColor: StudioInk.table,
+        body: StudioTable(child: SizedBox.expand()),
+      );
     return Scaffold(
       // (text boxes move up out of the keyboard's way; the screen stays put)
 
@@ -1867,6 +1895,16 @@ class _StudioWorkViewerState extends ConsumerState<StudioWorkViewer> {
   Widget build(BuildContext context) {
     final v = _video;
     final (name, _) = studioKindLook(widget.work.kind);
+    // Leaving: the book itself goes at once (only the table fades), so no
+    // part of it can be left behind over the Studio.
+    final leaving =
+        ModalRoute.of(context)?.isActive == false ||
+        (ModalRoute.of(context)?.animation?.status == AnimationStatus.reverse);
+    if (leaving)
+      return const Scaffold(
+        backgroundColor: StudioInk.table,
+        body: StudioTable(child: SizedBox.expand()),
+      );
     return Scaffold(
       // (text boxes move up out of the keyboard's way; the screen stays put)
 

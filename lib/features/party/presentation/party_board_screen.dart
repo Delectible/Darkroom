@@ -8,6 +8,7 @@ import 'package:gal/gal.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../../core/db/media_repository.dart';
 import '../../cameras/domain/camera_catalog.dart';
 import '../application/party_api.dart';
 import '../application/party_data.dart';
@@ -70,6 +71,17 @@ class _PartyBoardScreenState extends ConsumerState<PartyBoardScreen> {
     for (final p in all) {
       counts[p.cameraId] = (counts[p.cameraId] ?? 0) + 1;
     }
+    // Taken but not out yet (instant: still developing): face-down prints
+    // at the end of the board, this phone's own with the time they're due.
+    final mineDeveloping = e.reveal == PartyReveal.instant
+        ? (ref.watch(partyDevelopingProvider(e.id)).value ?? const <MediaItem>[])
+        : const <MediaItem>[];
+    final unseen = e.reveal == PartyReveal.instant && _stock == null && _person == null
+        ? math.max(e.shots - all.length, mineDeveloping.length)
+        : 0;
+    final waiting = <DateTime?>[
+      for (var i = 0; i < unseen; i++) i < mineDeveloping.length ? mineDeveloping[i].readyAt : null,
+    ];
     final shown = [
       for (final p in all)
         if ((_stock == null || p.cameraId == _stock) && (_person == null || p.guestName == _person)) p,
@@ -115,7 +127,8 @@ class _PartyBoardScreenState extends ConsumerState<PartyBoardScreen> {
                       ),
                     ),
                     Text(
-                      '${all.length} photos · ${people.length} ${people.length == 1 ? 'person' : 'people'}',
+                      '${all.length} photos${waiting.isEmpty ? '' : ' · ${waiting.length} developing'} · '
+                      '${people.length} ${people.length == 1 ? 'person' : 'people'}',
                       style: const TextStyle(
                         color: PartyStyle.muted,
                         fontSize: 11.5,
@@ -158,7 +171,9 @@ class _PartyBoardScreenState extends ConsumerState<PartyBoardScreen> {
                   onPerson: (p) => setState(() => _person = p),
                 ),
               ),
-              if (photos.isLoading && all.isEmpty)
+              // (a spinner only before the first answer: a refresh keeps what's
+              // showing, so nothing blinks)
+              if (!photos.hasValue && !photos.hasError)
                 const SliverFillRemaining(
                   hasScrollBody: false,
                   child: Center(child: CircularProgressIndicator(color: PartyColors.safelight)),
@@ -173,7 +188,7 @@ class _PartyBoardScreenState extends ConsumerState<PartyBoardScreen> {
                     onRetry: () => unawaited(_refresh(e)),
                   ),
                 )
-              else if (shown.isEmpty)
+              else if (shown.isEmpty && waiting.isEmpty)
                 SliverFillRemaining(
                   hasScrollBody: false,
                   child: _Message(
@@ -197,12 +212,14 @@ class _PartyBoardScreenState extends ConsumerState<PartyBoardScreen> {
                         childAspectRatio: .8,
                       ),
                       delegate: SliverChildBuilderDelegate(
-                        childCount: shown.length,
-                        (context, i) => _PrintTile(
-                          photo: shown[i],
-                          index: i,
-                          onTap: () => Navigator.of(context).push(PartyPhotoViewer.route(e, shown, i)),
-                        ),
+                        childCount: shown.length + waiting.length,
+                        (context, i) => i >= shown.length
+                            ? _DevelopingTile(readyAt: waiting[i - shown.length], index: i)
+                            : _PrintTile(
+                                photo: shown[i],
+                                index: i,
+                                onTap: () => Navigator.of(context).push(PartyPhotoViewer.route(e, shown, i)),
+                              ),
                       ),
                     ),
                   ),
@@ -562,6 +579,49 @@ class _PrintTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A photo taken but not out yet: a face-down print, "Developing", and
+/// for this phone's own shots the time it comes out.
+class _DevelopingTile extends StatelessWidget {
+  const _DevelopingTile({required this.readyAt, required this.index});
+
+  final DateTime? readyAt;
+  final int index;
+
+  @override
+  Widget build(BuildContext context) => Transform.rotate(
+    angle: _PrintTile.tiltOf('developing-$index'),
+    child: Container(
+      padding: const EdgeInsets.fromLTRB(6, 6, 6, 22),
+      decoration: const BoxDecoration(
+        color: Color(0xFF3A3024),
+        boxShadow: [BoxShadow(color: Color(0x99000000), blurRadius: 14, offset: Offset(0, 8))],
+      ),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          const Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(color: Color(0xFF2A2219)),
+              child: Center(child: Icon(Icons.hourglass_bottom, color: Color(0x80F2C14E), size: 26)),
+            ),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: -18,
+            child: Text(
+              readyAt == null ? 'Developing' : 'Ready ${PartyText.clock(readyAt!)}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Color(0xFFBFA77A), fontSize: 11, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _Message extends StatelessWidget {

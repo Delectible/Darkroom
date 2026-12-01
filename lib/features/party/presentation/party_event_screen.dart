@@ -641,7 +641,9 @@ class _ContactSheet extends ConsumerWidget {
     final edge = !out
         ? '${roll.toUpperCase()} · ${event.shots} FACE DOWN · READY ${PartyText.when(event.revealAt, now).toUpperCase()}'
         : photos.isEmpty
-        ? '${roll.toUpperCase()} · NO PHOTOS YET'
+        ? (event.shots > 0
+              ? '${roll.toUpperCase()} · ${event.shots} DEVELOPING'
+              : '${roll.toUpperCase()} · NO PHOTOS YET')
         : '${roll.toUpperCase()} · ${photos.length} ${photos.length == 1 ? 'PHOTO' : 'PHOTOS'}';
     return Semantics(
       button: onOpen != null,

@@ -1,6 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/diagnostics/crumbs.dart';
+import '../../../core/diagnostics/launch_timer.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/navigation/back_to_camera.dart';
@@ -46,6 +50,12 @@ class _PartyJoinScreenState extends ConsumerState<PartyJoinScreen> {
   @override
   void initState() {
     super.initState();
+    LaunchTimer.after('invite: join screen');
+    Crumbs.add('invite: join screen');
+    _event.then((_) {
+      LaunchTimer.after('invite: shown');
+      Crumbs.add('invite: shown');
+    }, onError: (Object _) {}).ignore();
     _editing = _name.text.trim().isEmpty;
   }
 

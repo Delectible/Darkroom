@@ -7,6 +7,9 @@ import 'package:crypto/crypto.dart' as c;
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
+import '../../../core/diagnostics/crumbs.dart';
+import '../../../core/diagnostics/launch_timer.dart';
+
 import '../domain/party_event.dart';
 import 'party_api.dart';
 import 'party_http.dart';
@@ -162,7 +165,18 @@ class HttpPartyApi implements PartyApi {
     // still starting: the join screen then picks up that same answer)
     final kept = _lookups[code];
     if (kept != null && DateTime.now().difference(kept.$1) < const Duration(minutes: 1)) return kept.$2;
-    Future<PartyEvent> ask() async => _event(await _call('GET', '/api/codes/$code'));
+    // (each step timed: Debug > Performance Report and Crash Reports'
+    // last moments show where an invite's wait goes)
+    Future<PartyEvent> ask() async {
+      final t = Stopwatch()..start();
+      _note('invite: asking');
+      await _identity;
+      _note('invite: key ready ${t.elapsedMilliseconds} ms');
+      final e = _event(await _call('GET', '/api/codes/$code'));
+      _note('invite: answered ${t.elapsedMilliseconds} ms');
+      return e;
+    }
+
     final f = ask();
     _lookups[code] = (DateTime.now(), f);
     // (a failed answer isn't kept: asked again next time)
@@ -171,6 +185,11 @@ class HttpPartyApi implements PartyApi {
   }
 
   final _lookups = <String, (DateTime, Future<PartyEvent>)>{};
+
+  static void _note(String what) {
+    LaunchTimer.after(what.split(' ').take(2).join(' '));
+    Crumbs.add(what);
+  }
 
   @override
   Future<PartyEvent> join(String code, {required String name}) async =>

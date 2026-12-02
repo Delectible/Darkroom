@@ -13,6 +13,8 @@ import 'package:image/image.dart' as img;
 import '../../features/cameras/domain/camera_catalog.dart';
 import '../brand/app_look.dart';
 import '../db/favourites.dart';
+import '../diagnostics/launch_timer.dart';
+import '../diagnostics/crumbs.dart';
 import '../processing/taken_date.dart';
 import '../../features/settings/application/settings_controllers.dart';
 import '../monetization/pro.dart';
@@ -321,6 +323,8 @@ abstract final class WidgetBridge {
   static void _request(ProviderContainer c, String route) {
     if (route.startsWith('party:')) {
       final code = route.substring(6);
+      LaunchTimer.after('invite: link');
+      Crumbs.add('invite: link');
       unawaited(c.read(partyProvider.notifier).remember(code));
       // The party asked about now, while the app starts: the join screen
       // opens on the answer instead of waiting for it.

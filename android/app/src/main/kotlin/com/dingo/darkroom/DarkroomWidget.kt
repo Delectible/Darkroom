@@ -511,11 +511,33 @@ class DarkroomWidget : AppWidgetProvider() {
             val maxW = 120 * d
             val maxH = 92 * d
             val border = 4 * d
-            val scale = minOf((maxW - 2 * border) / photo.width, (maxH - 2 * border) / photo.height)
-            val w = photo.width * scale + 2 * border
-            val h = photo.height * scale + 2 * border
-            val pad = 14 * d
-            val out = Bitmap.createBitmap((w + 2 * pad).toInt(), (h + 2 * pad).toInt(), Bitmap.Config.ARGB_8888)
+            fun size(b: Bitmap): Pair<Float, Float> {
+                val s = minOf((maxW - 2 * border) / b.width, (maxH - 2 * border) / b.height)
+                return (b.width * s + 2 * border) to (b.height * s + 2 * border)
+            }
+            // The cards behind, as they'll lie: tilt, nudge, size.
+            data class Spot(val b: Bitmap, val angle: Float, val dx: Float, val dy: Float, val k: Float)
+            val spots = mutableListOf<Spot>()
+            for ((i, x) in behind.withIndex().reversed()) {
+                val b = load(x) ?: continue
+                spots += Spot(b, (if (i == 0) -6f else 6f) + x.tilt * 0.4f, (if (i == 0) -5f else 5f) * d, (if (i == 0) -2f else 2f) * d, 0.9f - i * 0.05f)
+            }
+            spots += Spot(photo, p.tilt, 0f, 0f, 1f)
+            // The picture is as big as all of them together, turned as they
+            // are (sized to the front print alone, a wider one behind it was
+            // cut off at the sides), plus room for the shadow.
+            var halfW = 0f
+            var halfH = 0f
+            for (sp in spots) {
+                val (cw, ch) = size(sp.b)
+                val rad = Math.toRadians(sp.angle.toDouble())
+                val cos = kotlin.math.abs(Math.cos(rad)).toFloat()
+                val sin = kotlin.math.abs(Math.sin(rad)).toFloat()
+                halfW = maxOf(halfW, (cw * cos + ch * sin) * sp.k / 2 + kotlin.math.abs(sp.dx))
+                halfH = maxOf(halfH, (cw * sin + ch * cos) * sp.k / 2 + kotlin.math.abs(sp.dy))
+            }
+            val pad = 6 * d
+            val out = Bitmap.createBitmap((2 * (halfW + pad)).toInt(), (2 * (halfH + pad)).toInt(), Bitmap.Config.ARGB_8888)
             val c = Canvas(out)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
             fun card(b: Bitmap, angle: Float, dx: Float, dy: Float, k: Float) {
@@ -524,9 +546,7 @@ class DarkroomWidget : AppWidgetProvider() {
                 c.rotate(angle)
                 c.scale(k, k)
                 // (each in its own shape, fitted to the same box)
-                val s = minOf((maxW - 2 * border) / b.width, (maxH - 2 * border) / b.height)
-                val cw = b.width * s + 2 * border
-                val ch = b.height * s + 2 * border
+                val (cw, ch) = size(b)
                 val r = RectF(-cw / 2, -ch / 2, cw / 2, ch / 2)
                 paint.color = Color.rgb(244, 239, 230)
                 paint.setShadowLayer(3 * d, 0f, 2 * d, Color.argb(128, 0, 0, 0))
@@ -536,12 +556,7 @@ class DarkroomWidget : AppWidgetProvider() {
                 c.restore()
                 b.recycle()
             }
-            // the ones before it, stacked and staggered behind
-            for ((i, x) in behind.withIndex().reversed()) {
-                val b = load(x) ?: continue
-                card(b, (if (i == 0) -7f else 8f) + x.tilt * 0.5f, (if (i == 0) -7f else 8f) * d, (if (i == 0) -3f else 2f) * d, 0.9f - i * 0.05f)
-            }
-            card(photo, p.tilt, 0f, 0f, 1f)
+            for (sp in spots) card(sp.b, sp.angle, sp.dx, sp.dy, sp.k)
             return out
         }
 

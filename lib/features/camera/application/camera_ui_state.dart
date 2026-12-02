@@ -132,6 +132,9 @@ class PrefKeys {
   /// This phone is a Party Roll moderator device (enrolled in Debug), and
   /// the push topic its alerts come on.
   static const moderator = 'party.moderator';
+
+  /// The Party Roll rules were agreed to (once per phone).
+  static const partyRules = 'party.rules';
   static const moderatorTopic = 'party.moderatorTopic';
 
   /// Parties the viewfinder has already said "your photos now go to" for.
@@ -147,6 +150,7 @@ class PrefKeys {
     debugUnlocked,
     moderator,
     moderatorTopic,
+    partyRules,
     partyEnabled,
     partyEvents,
     partyActive,

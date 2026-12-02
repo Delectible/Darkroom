@@ -12,6 +12,7 @@ import '../application/party_api.dart';
 import '../application/party_state.dart';
 import '../domain/party_event.dart';
 import 'party_colors.dart';
+import 'party_rules_screen.dart';
 import 'party_style.dart';
 import 'party_text.dart';
 
@@ -63,6 +64,7 @@ class _PartyJoinScreenState extends ConsumerState<PartyJoinScreen> {
       });
       return;
     }
+    if (!await agreePartyRules(context, ref) || !mounted) return;
     setState(() {
       _joining = true;
       _error = null;

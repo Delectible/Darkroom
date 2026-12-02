@@ -20,6 +20,10 @@ To notice when you delete a saved print from your phone's photos (so the app can
 
 If you join or start a Party Roll, the photos you take for it, the name you give and a random key made on your phone are sent to our server (run on Cloudflare) so the other guests can see them. There is no account and no email. Anyone with the party's link can see its photos once they're revealed. A party's photos and names are deleted 30 days after its photos are revealed, or sooner if the host deletes them. If you report a photo it is hidden for you at once, and it is kept until we've looked at it, even past those 30 days; we remove anything that breaks the rules. If you never use Party Roll, nothing is sent.
 
+## Party Roll rules
+
+Before your first Party Roll you agree to its rules: shoot people who are up for it; nothing with nudity, hate, violence, bullying or anything illegal; report anything that breaks the rules. Hosts can delete photos and remove guests. We look at every report within a day, remove what breaks the rules, and can stop a phone from using Party Roll.
+
 ## Darkroom Pro
 
 The one-time purchase is handled entirely by Google Play or the App Store. Darkroom only learns whether you own Pro; it never sees your payment details.

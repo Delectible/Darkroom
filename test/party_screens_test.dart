@@ -15,6 +15,7 @@ import 'package:darkroom/features/party/domain/party_event.dart';
 import 'package:darkroom/features/party/presentation/party_board_screen.dart';
 import 'package:darkroom/features/party/presentation/party_cork_panel.dart';
 import 'package:darkroom/features/party/presentation/party_event_screen.dart';
+import 'package:darkroom/features/party/presentation/party_rules_screen.dart';
 import 'package:darkroom/features/party/presentation/party_home_screen.dart';
 import 'package:darkroom/features/party/presentation/party_join_screen.dart';
 import 'package:darkroom/features/party/presentation/party_viewfinder.dart';
@@ -193,6 +194,18 @@ void main() {
     expect(find.text('Info'), findsOneWidget);
     expect(find.textContaining(' of 18'), findsOneWidget);
     await save(tester, 'viewer');
+  });
+
+  testWidgets('the rules, before the first party', (tester) async {
+    final (c, _) = await setUpEvent(tester);
+    await show(tester, c, const PartyRulesScreen());
+    expect(find.text('Before you join'), findsOneWidget);
+    // (the button waits for the box)
+    expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed, isNull);
+    await tester.tap(find.text('I agree to these rules'));
+    await tester.pump();
+    expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed, isNotNull);
+    await save(tester, 'rules');
   });
 
   testWidgets('Darkroom 98: the Party Roll window', (tester) async {

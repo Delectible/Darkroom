@@ -15,6 +15,7 @@ import '../domain/party_event.dart';
 import '../domain/party_invite.dart';
 import 'moderator_screen.dart';
 import 'party_colors.dart';
+import 'party_rules_screen.dart';
 import 'party_event_screen.dart';
 import 'party_text.dart';
 import 'party_join_screen.dart';
@@ -133,11 +134,12 @@ class _PartyHomeScreenState extends ConsumerState<PartyHomeScreen> {
             style: PartyStyle.outline,
             icon: const Icon(Icons.celebration_outlined, size: 18),
             label: const Text('Start a Party Roll'),
-            onPressed: () {
+            onPressed: () async {
               if (!ref.read(proProvider)) {
                 unawaited(showProSheet(context));
                 return;
               }
+              if (!await agreePartyRules(context, ref) || !context.mounted) return;
               unawaited(Navigator.of(context).push(PartyCreateScreen.route()));
             },
           ),

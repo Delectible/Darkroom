@@ -159,8 +159,12 @@ object LiveUpdate {
                     .setProgressSegments(listOf(Notification.ProgressStyle.Segment(1000).setColor(color)))
                     .setProgress(p),
             )
-            b.setShortCriticalText(chip)
-            b.setRequestPromotedOngoing(true)
+            // (by name: newer than the SDK the app builds with)
+            try {
+                Notification.Builder::class.java.getMethod("setShortCriticalText", String::class.java).invoke(b, chip)
+            } catch (e: Exception) {
+            }
+            b.extras.putBoolean("android.requestPromotedOngoing", true)
         } else {
             b.setProgress(1000, p, false)
         }

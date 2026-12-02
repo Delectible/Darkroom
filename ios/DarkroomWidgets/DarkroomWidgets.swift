@@ -828,7 +828,7 @@ struct PhotoWidgetView: View {
       VStack(spacing: 6) {
         Wordmark()
         Text("Nothing taken yet.\nStart shooting now!")
-          .font(Palette.body(15)).foregroundStyle(Palette.ink).multilineTextAlignment(.center)
+          .font(.body(15)).foregroundStyle(Palette.ink).multilineTextAlignment(.center)
       }
       .padding(12)
       .widgetURL(link("camera"))

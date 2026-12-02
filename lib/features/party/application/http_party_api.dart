@@ -354,23 +354,32 @@ class HttpPartyApi implements PartyApi {
   /// The reported photos waiting, oldest first, and the push topic.
   Future<(String, List<ModReport>)> modReports() async {
     final j = (await _call('GET', '/api/mod/reports'))! as Map;
+    int? ms(Object? v) => (v as num?)?.toInt();
     final list = [
       for (final r in ((j['reports'] as List?) ?? const []).cast<Map<String, Object?>>())
         ModReport(
           event: r['event']! as String,
           photo: r['photo']! as String,
           party: r['party'] as String? ?? '',
+          code: r['code'] as String?,
           by: r['by'] as String? ?? 'Someone',
-          reports: (r['reports'] as num?)?.toInt() ?? 1,
+          reports: ms(r['reports']) ?? 1,
           byHost: r['byHost'] == true,
-          at: DateTime.fromMillisecondsSinceEpoch((r['at'] as num?)?.toInt() ?? 0),
+          at: DateTime.fromMillisecondsSinceEpoch(ms(r['at']) ?? 0),
           state: r['state'] as String? ?? '',
+          tone: r['tone'] as String? ?? '',
+          due: Duration(milliseconds: ms(r['due']) ?? 0),
+          seenBy: r['seenBy'] as String? ?? '',
+          byRemoved: r['byRemoved'] == true,
+          takenAt: ms(r['takenAt']) == null ? null : DateTime.fromMillisecondsSinceEpoch(ms(r['takenAt'])!),
+          camera: r['camera'] as String?,
+          byWaiting: ms(r['byWaiting']) ?? 1,
           test: r['test'] == true,
           picture: PartyPhoto(
             id: 'mod-${r['photo']}',
             guestId: '',
             guestName: r['by'] as String? ?? '',
-            cameraId: '',
+            cameraId: r['camera'] as String? ?? '',
             takenAt: DateTime.now(),
             url: '$base${r['url']}',
             thumbUrl: '$base${r['thumb']}',
@@ -380,6 +389,10 @@ class HttpPartyApi implements PartyApi {
     ];
     return (j['topic'] as String? ?? '', list);
   }
+
+  /// The server's numbers (counts and sizes only), for the Parties tab.
+  Future<Map<String, Object?>> modStats() async =>
+      ((await _call('GET', '/api/mod/stats'))! as Map).cast<String, Object?>();
 
   /// 'keep', 'remove' or 'block' (remove and take them out of the party).
   Future<void> modDecide(ModReport r, String action) =>
@@ -505,18 +518,39 @@ class ModReport {
     required this.state,
     required this.test,
     required this.picture,
+    this.code,
+    this.tone = '',
+    this.due = Duration.zero,
+    this.seenBy = '',
+    this.byRemoved = false,
+    this.takenAt,
+    this.camera,
+    this.byWaiting = 1,
   });
 
   final String event;
   final String photo;
   final String party;
+  final String? code;
   final String by;
   final int reports;
   final bool byHost;
   final DateTime at;
 
-  /// 'party on now', 'party over', 'deleted by a host', 'party deleted', 'test'.
+  /// 'On now', 'Over', 'Deleted by a host', 'Party deleted', 'Test'; [tone]
+  /// 'lit', 'dim' or 'test'.
   final String state;
+  final String tone;
+
+  /// Time left of the day a report should be dealt with in (negative: overdue).
+  final Duration due;
+  final String seenBy;
+  final bool byRemoved;
+  final DateTime? takenAt;
+  final String? camera;
+
+  /// How many of the same person's photos are waiting.
+  final int byWaiting;
   final bool test;
   final PartyPhoto picture;
 }

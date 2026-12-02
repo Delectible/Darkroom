@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../party/presentation/moderator_screen.dart';
+
 import '../../../../core/audio/sfx.dart';
 import '../../../../core/diagnostics/screenshot_hide.dart';
 
@@ -988,6 +990,14 @@ class _ExplorerScreenState extends ConsumerState<ExplorerScreen> with SingleTick
                                           ],
                                           'Tools': () => [
                                             Win98MenuItem('Photo Room...', onSelected: _photoRoom),
+                                            // (a moderator device: Party Roll's reports and the server)
+                                            if (ref.read(partyModeratorProvider))
+                                              Win98MenuItem(
+                                                'Moderation...',
+                                                onSelected: () => unawaited(
+                                                  Navigator.of(context).push(ModeratorScreen.route()),
+                                                ),
+                                              ),
                                             const Win98MenuItem.separator(),
                                             Win98MenuItem(
                                               'Settings...',

@@ -1017,7 +1017,13 @@ struct OpenDarkroomControl: ControlWidget {
     // eyes only for the original app icon, as everywhere else.
     StaticControlConfiguration(kind: "com.dingo.darkroom.open", provider: LookProvider()) { look in
       ControlWidgetButton(action: OpenDarkroomIntent()) {
-        Label("Darkroom", image: look == "classic" ? "Rabbit-classic" : "Rabbit-eyeless")
+        // (the symbol given as the icon view itself: Label(_:image:) drew
+        // nothing on the lock screen)
+        Label {
+          Text("Darkroom")
+        } icon: {
+          Image(look == "classic" ? "Rabbit-classic" : "Rabbit-eyeless")
+        }
       }
     }
     .displayName("Open Darkroom")

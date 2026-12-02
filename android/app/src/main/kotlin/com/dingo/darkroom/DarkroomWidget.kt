@@ -280,7 +280,16 @@ class DarkroomWidget : AppWidgetProvider() {
                 printBitmap != null && print != null -> (if (print.digital) "photo/" else "print/") + print.id
                 else -> ""
             }
-            views.setOnClickPendingIntent(R.id.root, link(context, tap, 1))
+            // Small: the whole widget is that. Wide and big: only the photo
+            // (or the count / party it shows instead) goes there; the stats
+            // and the rest just open the app.
+            if (wide) {
+                views.setOnClickPendingIntent(R.id.root, link(context, "", 1))
+                views.setOnClickPendingIntent(R.id.printBox, link(context, tap, 4))
+                views.setOnClickPendingIntent(R.id.countBox, link(context, tap, 5))
+            } else {
+                views.setOnClickPendingIntent(R.id.root, link(context, tap, 1))
+            }
             // the DARKROOM mark: just the app, as its icon opens it
             views.setOnClickPendingIntent(R.id.header, link(context, "", 3))
 

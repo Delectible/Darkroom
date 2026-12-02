@@ -757,11 +757,17 @@ private struct LargeView: View {
               Wordmark(party: entry.showsParty)
             }
           }
-          if entry.developing == 0, !entry.showsParty, entry.options.idle == .latestPrint, let print = entry.print {
-            PrintView(entry: entry, print: print, center: false)
-          } else {
-            Spacer(minLength: 0)
-            CountBlock(entry: entry, big: 50)
+          // (the photo, or the count / party, goes there; the rest of the
+          // widget just opens the app)
+          Link(destination: entry.tapURL) {
+            VStack(alignment: .leading, spacing: 0) {
+              if entry.developing == 0, !entry.showsParty, entry.options.idle == .latestPrint, let print = entry.print {
+                PrintView(entry: entry, print: print, center: false)
+              } else {
+                Spacer(minLength: 0)
+                CountBlock(entry: entry, big: 50)
+              }
+            }
           }
         }
         .frame(width: 130, alignment: .leading)
@@ -786,7 +792,7 @@ private struct LargeView: View {
       .opacity(entry.cameras.isEmpty && entry.options.cameras == .none ? 0 : 1)
     }
     .padding(14)
-    .widgetURL(entry.tapURL)
+    .widgetURL(link(""))
   }
 }
 
@@ -803,11 +809,15 @@ private struct MediumView: View {
             Wordmark(party: entry.showsParty)
           }
         }
-        if entry.developing == 0, !entry.showsParty, entry.options.idle == .latestPrint, let print = entry.print {
-          PrintView(entry: entry, print: print, center: false)
-        } else {
-          Spacer(minLength: 0)
-          CountBlock(entry: entry, big: 50)
+        Link(destination: entry.tapURL) {
+          VStack(alignment: .leading, spacing: 0) {
+            if entry.developing == 0, !entry.showsParty, entry.options.idle == .latestPrint, let print = entry.print {
+              PrintView(entry: entry, print: print, center: false)
+            } else {
+              Spacer(minLength: 0)
+              CountBlock(entry: entry, big: 50)
+            }
+          }
         }
       }
       .frame(width: 120, alignment: .leading)
@@ -829,7 +839,7 @@ private struct MediumView: View {
       }
     }
     .padding(14)
-    .widgetURL(entry.tapURL)
+    .widgetURL(link(""))
   }
 }
 

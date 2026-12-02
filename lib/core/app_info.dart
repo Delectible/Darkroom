@@ -9,7 +9,7 @@ class AppInfo {
   /// What changed in this build, in plain words: Google Play's "What's new"
   /// (tool/play/whats_new.py). Replace it every build.
   static const latest =
-      'Widget taps go straight to the photo; tap a party photo on the Corkboard to open it.';
+      'Widget stats open the app; lock screen button redone (remove it and add it again).';
 
   /// Help > About: the main ideas of each version, a few words each.
   static const revisions = <(String, List<String>)>[

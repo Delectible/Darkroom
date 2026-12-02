@@ -17,9 +17,13 @@ What Party Roll actually sends, for reference (privacy policy, "Party Roll"):
 Stored on Cloudflare (our server provider). Sent over HTTPS only. Not sold,
 not used for ads or tracking, not shared with anyone else.
 
-Before submitting, the app needs the **Party Roll rules screen** (agree
-before your first party). Apple and Google both require terms people agree
-to before they can share photos with others.
+The **Party Roll rules screen** (agree before your first party) is in the
+app (2.5.5): Apple and Google both require terms people agree to before
+they can share photos with others.
+
+**The listing itself must change too:** the English description says "No
+account needed, data is never collected", which stops being true with Party
+Roll (and "polaroid" is a brand name). Draft below, under Store listing.
 
 ---
 
@@ -86,19 +90,35 @@ content).
 ### 4. Policy: User-generated content (no form, but checked in review)
 
 Google's UGC policy needs all of these, which Party Roll now has:
-- terms people agree to before sharing (**the rules screen: to build**)
+- terms people agree to before sharing (the rules screen)
 - a way to report photos and people (Report, in the photo viewer)
 - a way to block people (Block, with Report)
 - moderation that acts on reports (hosts in the app; you, on the moderator
   device or the review page, within a day)
 - objectionable content removed (Remove, Remove + take them out)
 
-### 5. Store listing (when you want to)
+### 5. Store listing (both stores; English is yours, draft for your OK)
 
-- Description: a line or a short paragraph about Party Roll (English is
-  yours; I'll draft it on request and then translate).
-- Screenshots: a Party Roll screenshot or two (invite, the board).
-- Nothing else in the listing has to change.
+Must change (not true any more): "No account needed, data is never
+collected." Suggested:
+
+> No account needed. Your photos stay on your phone unless you join a Party Roll, and nothing is ever used for ads or tracking.
+
+New paragraph, after the digital cameras one:
+
+> Start a Party Roll for a party, wedding or trip. Everyone joins with a QR code or link and shoots with the cameras you picked, and nobody sees the photos until they all come out together, the next morning or minutes after each shot. Only the host needs Pro; guests join free.
+
+New feature line:
+
+> - Party Rolls: a shared camera roll for events, revealed all at once.
+
+Also: "Write notes on polaroid photos" → "Write notes on instant photos"
+(no brand names). Apple's Promotional Text (170 characters, changeable any
+time without review) can carry the Party Roll line too.
+
+Then: every language translated from the approved English and uploaded
+("Play Store listing" action, store both). Screenshots: one or two of Party
+Roll (the invite with its QR, the board after the reveal).
 
 ### 6. Nothing to do
 
@@ -167,7 +187,7 @@ the board isn't empty.
 ### 4. Guideline 1.2 (user-generated content): what Apple checks
 
 All present once the rules screen is in:
-- a filter/terms: rules people agree to (**to build**)
+- a filter/terms: rules people agree to (the rules screen)
 - report offensive content: Report on every photo
 - block abusive users: Block
 - contact information in the app: Help > Contact us (already)

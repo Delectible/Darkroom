@@ -455,11 +455,14 @@ private struct PrintView: View {
   let print: Shared.Print
   var center = true
 
+  // A print card sized by the space it's given (4:5, the photo cropped to
+  // it). The photo filling a frame of no set size made the card as big as
+  // the photo itself: on the iPhone the prints spilled over the stats and
+  // cameras and pushed the DARKROOM mark against the top.
   private func card(_ p: Shared.Print) -> some View {
-    Image(uiImage: p.image)
-      .resizable()
-      .scaledToFill()
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
+    Color.clear
+      .aspectRatio(0.8, contentMode: .fit)
+      .overlay { Image(uiImage: p.image).resizable().scaledToFill() }
       .clipped()
       .padding(4)
       .background(Color(red: 0.957, green: 0.937, blue: 0.902))
@@ -487,7 +490,9 @@ private struct PrintView: View {
       // (room for the tilt and the shadow: the wide widget's print ran
       // over the first camera tile)
       .padding(.horizontal, 12)
-      .padding(.top, 6)
+      .padding(.top, 8)
+      .padding(.bottom, 2)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
       Text(entry.caption(print))
         .font(.body(12))
         .foregroundStyle(Palette.muted)
@@ -713,11 +718,12 @@ private struct StatsGrid: View {
               Text(st.1)
                 .font(.body(11))
                 .foregroundStyle(Palette.muted)
-                .lineLimit(2)
+                // (two lines kept for every label: all the boxes one height)
+                .lineLimit(2, reservesSpace: true)
                 .minimumScaleFactor(0.8)
             }
             .padding(.horizontal, 9).padding(.vertical, 7)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Palette.tile))
           }
         }

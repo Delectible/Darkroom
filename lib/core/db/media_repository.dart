@@ -436,6 +436,14 @@ class MediaRepository {
     return [for (final r in rows) (r['camera_id']! as String, r['n']! as int)];
   }
 
+  /// The cameras used last, newest first (each once).
+  Future<List<(String, int)>> recentCameras() async {
+    final rows = await _sql.rawQuery(
+      'SELECT camera_id, MAX(captured_at) AS t FROM $table GROUP BY camera_id ORDER BY t DESC LIMIT 6',
+    );
+    return [for (final r in rows) (r['camera_id']! as String, (r['t'] as int?) ?? 0)];
+  }
+
   /// Developed prints the user has not looked at yet (drives the cumulative
   /// "N photos have finished developing" text).
   Future<({int photos, int videos})> unseenDevelopedCounts(DateTime now) async {

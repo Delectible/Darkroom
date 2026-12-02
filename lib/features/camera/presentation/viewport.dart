@@ -385,6 +385,12 @@ class CameraNote {
   static final text = ValueNotifier<String?>(null);
   static int _serial = 0;
 
+  /// Takes it down now (what it was waiting for is done).
+  static void hide() {
+    _serial++;
+    text.value = null;
+  }
+
   /// Shows [note] (again: it stays a moment longer).
   static void show(String note) {
     text.value = note;

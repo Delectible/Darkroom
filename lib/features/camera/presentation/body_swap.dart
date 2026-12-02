@@ -673,9 +673,8 @@ class _StrapPainter extends CustomPainter {
       final metal = Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 3
-        ..shader = const LinearGradient(
-          colors: [Color(0xFFEDE9E0), Color(0xFF9C978C), Color(0xFFD9D4CA)],
-        ).createShader(rect);
+        ..shader = const LinearGradient(colors: [Color(0xFFEDE9E0), Color(0xFF9C978C), Color(0xFFD9D4CA)])
+            .createShader(rect);
       canvas.drawRRect(frame, metal);
       canvas.drawLine(rect.topCenter, rect.bottomCenter, metal);
     });
@@ -783,9 +782,8 @@ class _StrapPainter extends CustomPainter {
     canvas.drawRRect(
       lock,
       Paint()
-        ..shader = const LinearGradient(
-          colors: [Color(0xFF55595F), Color(0xFF2A2C30), Color(0xFF16171A)],
-        ).createShader(lock.outerRect),
+        ..shader = const LinearGradient(colors: [Color(0xFF55595F), Color(0xFF2A2C30), Color(0xFF16171A)])
+            .createShader(lock.outerRect),
     );
     final ridge = Paint()
       ..color = Colors.white.withValues(alpha: 0.18)

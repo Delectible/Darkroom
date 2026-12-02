@@ -27,6 +27,14 @@ class ShutterPulse extends Notifier<int> {
 
 final shutterPulseProvider = NotifierProvider<ShutterPulse, int>(ShutterPulse.new);
 
+/// A press that came too soon (the last shot still being taken): the
+/// button bumps, nothing fires.
+final shutterBlockedProvider = NotifierProvider<ShutterPulse, int>(ShutterPulse.new);
+
+/// A film camera's wind-on: the lever's stroke, before the next frame.
+const _filmWind = Duration(milliseconds: 650);
+DateTime? _lastFired;
+
 /// Fires the shutter: the button's stroke and sound, then the capture.
 void pressShutter(WidgetRef ref) {
   // The camera is still starting (its viewfinder shut): a note, no shot.
@@ -43,6 +51,22 @@ void pressShutter(WidgetRef ref) {
       ref.read(limitHitProvider.notifier).hit(why);
       return;
     }
+  }
+  // Only as fast as the camera really shoots: while the last shot is still
+  // being taken (or, on film, the lever winding on), a press doesn't fire.
+  // It isn't ignored either: a dull tick and a little bump of the button
+  // (no shutter sound, no stroke), so it never feels like a photo was taken.
+  final cap = ref.read(captureControllerProvider);
+  final spec = ref.read(activeSpecProvider);
+  if (!spec.recordsVideo && cap.countdown == null) {
+    final winding =
+        spec.mode == AppMode.film && _lastFired != null && DateTime.now().difference(_lastFired!) < _filmWind;
+    if (cap.busy || winding) {
+      unawaited(Haptics.selectionClick());
+      ref.read(shutterBlockedProvider.notifier).fire();
+      return;
+    }
+    _lastFired = DateTime.now();
   }
   PerfRecorder.mark('shutter');
   ref.read(shutterPulseProvider.notifier).fire();
@@ -67,13 +91,19 @@ class ShutterButton extends ConsumerStatefulWidget {
   ConsumerState<ShutterButton> createState() => _ShutterButtonState();
 }
 
-class _ShutterButtonState extends ConsumerState<ShutterButton> with SingleTickerProviderStateMixin {
+class _ShutterButtonState extends ConsumerState<ShutterButton> with TickerProviderStateMixin {
   bool _down = false;
 
   /// One stroke of the mechanism (lever swing, key travel), 0..1.
   late final AnimationController _stroke = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 650),
+  );
+
+  /// A press too soon: a quick sideways bump of the button.
+  late final AnimationController _bump = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 260),
   );
 
   @override
@@ -100,6 +130,7 @@ class _ShutterButtonState extends ConsumerState<ShutterButton> with SingleTicker
   @override
   void dispose() {
     _stroke.dispose();
+    _bump.dispose();
     super.dispose();
   }
 
@@ -128,6 +159,7 @@ class _ShutterButtonState extends ConsumerState<ShutterButton> with SingleTicker
   @override
   Widget build(BuildContext context) {
     ref.listen(shutterPulseProvider, (_, _) => _fired());
+    ref.listen(shutterBlockedProvider, (_, _) => unawaited(_bump.forward(from: 0)));
     final spec = ref.watch(activeSpecProvider);
     final recording = ref.watch(captureControllerProvider).isRecording;
     final kind = _kind(spec);
@@ -143,8 +175,7 @@ class _ShutterButtonState extends ConsumerState<ShutterButton> with SingleTicker
         _precache('run', 108);
     }
 
-    final Widget face = AnimatedBuilder(
-      key: ValueKey(kind),
+    final Widget plain = AnimatedBuilder(
       animation: _stroke,
       builder: (context, _) {
         final t = _stroke.isAnimating ? _stroke.value : 0.0;
@@ -192,6 +223,18 @@ class _ShutterButtonState extends ConsumerState<ShutterButton> with SingleTicker
             ),
           },
         );
+      },
+    );
+
+    // (a press too soon: two quick shakes, settling)
+    final Widget face = AnimatedBuilder(
+      key: ValueKey(kind),
+      animation: _bump,
+      child: plain,
+      builder: (context, child) {
+        final t = _bump.value;
+        final dx = _bump.isAnimating ? math.sin(t * math.pi * 4) * (1 - t) * 3.5 : 0.0;
+        return Transform.translate(offset: Offset(dx, 0), child: child);
       },
     );
 

@@ -271,30 +271,57 @@ abstract final class WidgetBridge {
           .where((id) => CameraCatalog.all.any((s) => s.id == id))
           .take(3)
           .toList();
+      // The cameras used last (a widget setting picks these instead).
+      final lastUsed = <String, int>{};
+      for (final repo in [film, sd]) {
+        for (final (id, t) in await repo.recentCameras()) {
+          if (t > (lastUsed[id] ?? -1)) lastUsed[id] = t;
+        }
+      }
+      final recent = (lastUsed.entries.toList()..sort((a, b) => b.value.compareTo(a.value)))
+          .map((e) => e.key)
+          .where((id) => CameraCatalog.all.any((s) => s.id == id))
+          .take(3)
+          .toList();
       // In a Party Roll (the viewfinder shows its chip: in it, stepped out,
       // or not open yet): its numbers instead of the latest print, and its
       // cameras instead of the most-used ones.
       final party =
           c.read(partyShootingProvider) ?? c.read(partyRejoinProvider) ?? c.read(partyUpcomingProvider);
-      if (party != null && party.knownRolls.isNotEmpty) {
-        top
-          ..clear()
-          ..addAll(party.knownRolls.where((id) => CameraCatalog.all.any((s) => s.id == id)).take(3));
-      }
-      final cameras = [
-        for (final id in top) {'id': id, 'name': CameraCatalog.byId(id).name},
-      ];
+      final partyRolls = party == null
+          ? const <String>[]
+          : party.knownRolls.where((id) => CameraCatalog.all.any((s) => s.id == id)).take(3).toList();
+      Map<String, Object?> cam(String id) => {'id': id, 'name': CameraCatalog.byId(id).name};
+      final cameras = [for (final id in top) cam(id)];
       Map<String, Object?>? partyJson;
       if (party != null) {
         var mine = 0;
+        // (in it and shooting: its own shots developing replace one's own
+        // on the widgets, while it's the one picked and not stepped out of)
+        final partyReady = <int>[], partyStarted = <int>[];
         try {
-          mine = await c.read(partyShotsProvider).countFor(party.id);
+          final shots = c.read(partyShotsProvider);
+          mine = await shots.countFor(party.id);
+          if (identical(party, c.read(partyShootingProvider))) {
+            for (final m in await shots.shotsFor(party.id)) {
+              final ready = m.capturedAt.add(CameraCatalog.byId(m.cameraId).developTime);
+              if (ready.isAfter(now)) {
+                partyReady.add(ready.millisecondsSinceEpoch);
+                partyStarted.add(m.capturedAt.millisecondsSinceEpoch);
+              }
+            }
+          }
         } catch (_) {}
         partyJson = {
           'id': party.id,
           'name': party.name,
           'shots': party.shots,
           'label': '${party.shots == 1 ? 'party photo' : 'party photos'}${mine > 0 ? ' · $mine yours' : ''}',
+          'mine': mine,
+          'inParty': identical(party, c.read(partyShootingProvider)),
+          'ready': partyReady,
+          'started': partyStarted,
+          'cameras': [for (final id in partyRolls) cam(id)],
           'opens': 'Opens ${PartyText.when(party.startsAt, now)}',
           'live': 'Open till ${PartyText.clock(party.endsAt)}',
           'starts': party.startsAt.millisecondsSinceEpoch,
@@ -303,10 +330,11 @@ abstract final class WidgetBridge {
       }
       // Pictures only when the set (or the icon, which can change them)
       // changed: they're the costly part.
-      final key = '${Look.current.name}:${top.join(',')}';
+      final pictured = {...top, ...recent, ...partyRolls};
+      final key = '${Look.current.name}:${pictured.join(',')}';
       final images = <String, Uint8List>{};
       if (key != _sentImages) {
-        for (final id in top) {
+        for (final id in pictured) {
           final png = await _thumbnail(CameraCatalog.byId(id).artwork);
           if (png != null) images[id] = png;
         }
@@ -358,6 +386,7 @@ abstract final class WidgetBridge {
         'started': [for (final m in pending) m.capturedAt.millisecondsSinceEpoch],
         'board': board,
         'cameras': cameras,
+        'recent': [for (final id in recent) cam(id)],
         'latest': printOf(shown, digital: shown != null && identical(shown, shownSd)),
         'upcoming': printOf(upcoming, digital: false),
         'party': partyJson,

@@ -1,26 +1,20 @@
 package com.dingo.darkroom
 
-import android.app.Activity
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.RectF
+import android.graphics.Paint
+import android.graphics.Canvas
 import android.graphics.Color
 import android.net.Uri
-import android.os.Bundle
 import android.view.View
-import android.view.ViewGroup
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.RadioButton
-import android.widget.RadioGroup
 import android.widget.RemoteViews
-import android.widget.ScrollView
-import android.widget.Switch
-import android.widget.TextView
 import org.json.JSONObject
 import java.io.File
 import java.text.SimpleDateFormat
@@ -52,9 +46,9 @@ class PhotoWidget : AppWidgetProvider() {
             for (id in manager.getAppWidgetIds(ComponentName(context, PhotoWidget::class.java))) draw(context, manager, id)
         }
 
-        private class Photo(val id: String, val at: Long, val digital: Boolean, val cats: List<String>, val camera: String)
+        class Photo(val id: String, val at: Long, val digital: Boolean, val cats: List<String>, val camera: String)
 
-        private fun pool(json: String?): List<Photo> {
+        fun pool(json: String?): List<Photo> {
             if (json == null) return emptyList()
             val a = JSONObject(json).optJSONArray("pool") ?: return emptyList()
             return (0 until a.length()).map { a.getJSONObject(it) }.map { p ->
@@ -71,6 +65,95 @@ class PhotoWidget : AppWidgetProvider() {
                 .setData(Uri.parse("darkroom://open/$route"))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             return PendingIntent.getActivity(context, code, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        }
+
+        /// The photo the widget [id] shows now (or the newest in the pool),
+        /// its file, date and camera: for the settings' preview.
+        fun previewPhoto(context: Context, id: Int): Triple<File, Long, String>? {
+            val json = context.getSharedPreferences("darkroom_widget", Context.MODE_PRIVATE).getString("json", null)
+            val dir = File(context.filesDir, "widget_pool")
+            val list = (try { pool(json) } catch (e: Exception) { emptyList() })
+                .filter { File(dir, "${it.id}.jpg").exists() }
+            val pick = list.firstOrNull { it.id == prefs(context).getString("$id.pick", null) }
+                ?: list.maxByOrNull { it.at } ?: return null
+            return Triple(File(dir, "${pick.id}.jpg"), pick.at, pick.camera)
+        }
+
+        /// What the widget will look like in [style]: drawn as the home
+        /// screen draws it, [sizeDp] square.
+        fun previewBitmap(context: Context, photo: Triple<File, Long, String>?, style: String, showDate: Boolean, sizeDp: Int): Bitmap {
+            val d = context.resources.displayMetrics.density
+            val n = (sizeDp * d).toInt()
+            val out = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
+            val c = Canvas(out)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            val src = photo?.first?.let { BitmapFactory.decodeFile(it.path) }
+            val date = Date(photo?.second ?: System.currentTimeMillis())
+            fun cover(b: Bitmap, dst: RectF) {
+                val s = maxOf(dst.width() / b.width, dst.height() / b.height)
+                val sw = dst.width() / s
+                val sh = dst.height() / s
+                val sx = (b.width - sw) / 2
+                val sy = (b.height - sh) / 2
+                c.drawBitmap(b, android.graphics.Rect(sx.toInt(), sy.toInt(), (sx + sw).toInt(), (sy + sh).toInt()), dst, paint)
+            }
+            fun placeholder(dst: RectF) {
+                paint.shader = android.graphics.LinearGradient(
+                    0f, dst.top, 0f, dst.bottom,
+                    intArrayOf(Color.rgb(246, 207, 138), Color.rgb(228, 138, 78), Color.rgb(109, 59, 76), Color.rgb(30, 26, 42)),
+                    null, android.graphics.Shader.TileMode.CLAMP,
+                )
+                c.drawRect(dst, paint)
+                paint.shader = null
+            }
+            val full = RectF(0f, 0f, n.toFloat(), n.toFloat())
+            val clip = android.graphics.Path()
+            if (style == "print") {
+                clip.addRoundRect(full, 20 * d, 20 * d, android.graphics.Path.Direction.CW)
+                c.clipPath(clip)
+                c.drawColor(Color.rgb(243, 238, 230))
+                val inner = RectF(9 * d, 9 * d, n - 9 * d, n - 32 * d)
+                c.save()
+                c.clipRect(inner)
+                if (src != null) cover(src, inner) else placeholder(inner)
+                c.restore()
+                if (showDate) {
+                    paint.color = Color.rgb(74, 63, 53)
+                    paint.textSize = 14 * d
+                    paint.typeface = android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.ITALIC)
+                    c.drawText(SimpleDateFormat("MMM d ''yy", Locale.getDefault()).format(date), 12 * d, n - 12 * d, paint)
+                }
+            } else {
+                clip.addRoundRect(full, 24 * d, 24 * d, android.graphics.Path.Direction.CW)
+                c.clipPath(clip)
+                if (src != null) cover(src, full) else placeholder(full)
+                if (showDate && style == "clean") {
+                    paint.shader = android.graphics.LinearGradient(0f, n - 64 * d, 0f, n.toFloat(), Color.TRANSPARENT, Color.argb(166, 0, 0, 0), android.graphics.Shader.TileMode.CLAMP)
+                    c.drawRect(0f, n - 64 * d, n.toFloat(), n.toFloat(), paint)
+                    paint.shader = null
+                    paint.color = Color.WHITE
+                    paint.typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    paint.textSize = 13 * d
+                    c.drawText(SimpleDateFormat("EEEE, MMM d", Locale.getDefault()).format(date), 13 * d, n - (if (photo?.third.isNullOrEmpty()) 12 else 26) * d, paint)
+                    if (!photo?.third.isNullOrEmpty()) {
+                        paint.typeface = android.graphics.Typeface.DEFAULT
+                        paint.textSize = 11 * d
+                        paint.alpha = 204
+                        c.drawText(photo!!.third, 13 * d, n - 11 * d, paint)
+                        paint.alpha = 255
+                    }
+                } else if (showDate) {
+                    paint.typeface = android.graphics.Typeface.MONOSPACE
+                    paint.textSize = 17 * d
+                    paint.color = Color.rgb(255, 154, 46)
+                    paint.setShadowLayer(6 * d, 0f, 0f, Color.argb(179, 255, 122, 0))
+                    val t = SimpleDateFormat("''yy MM dd", Locale.US).format(date)
+                    c.drawText(t, n - 12 * d - paint.measureText(t), n - 10 * d, paint)
+                    paint.clearShadowLayer()
+                }
+            }
+            src?.recycle()
+            return out
         }
 
         fun draw(context: Context, manager: AppWidgetManager, id: Int) {
@@ -147,79 +230,5 @@ class PhotoWidget : AppWidgetProvider() {
         val e = prefs(context).edit()
         for (id in ids) for (k in listOf("every", "source", "style", "date", "pick", "next", "for")) e.remove("$id.$k")
         e.apply()
-    }
-}
-
-/// The photo widget's choices: when it's added, and long-press > settings.
-class PhotoWidgetSettings : Activity() {
-    private var widget = AppWidgetManager.INVALID_APPWIDGET_ID
-
-    override fun onCreate(saved: Bundle?) {
-        super.onCreate(saved)
-        widget = intent?.extras?.getInt(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
-            ?: AppWidgetManager.INVALID_APPWIDGET_ID
-        setResult(RESULT_CANCELED, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widget))
-        if (widget == AppWidgetManager.INVALID_APPWIDGET_ID) return finish()
-        val p = PhotoWidget.prefs(this)
-        val dp = resources.displayMetrics.density
-        val ink = Color.rgb(238, 238, 238)
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding((22 * dp).toInt(), (28 * dp).toInt(), (22 * dp).toInt(), (22 * dp).toInt())
-            setBackgroundColor(Color.rgb(28, 28, 33))
-        }
-        fun label(t: String, size: Float = 13f, top: Int = 18) = TextView(this).apply {
-            text = t; textSize = size; setTextColor(if (size > 14) ink else Color.rgb(154, 156, 166))
-            setPadding(0, (top * dp).toInt(), 0, (4 * dp).toInt())
-        }
-        fun group(key: String, def: String, options: List<Pair<String, String>>): RadioGroup {
-            val g = RadioGroup(this)
-            val current = p.getString("$widget.$key", def)
-            for ((i, o) in options.withIndex()) {
-                g.addView(RadioButton(this).apply {
-                    id = View.generateViewId(); text = o.second; tag = o.first; setTextColor(ink); textSize = 15f
-                    isChecked = o.first == current
-                })
-            }
-            return g
-        }
-        col.addView(label("Darkroom photo", 20f, 0))
-        col.addView(label("A photo of yours, now and then", 13f, 2))
-        col.addView(label("New photo"))
-        val every = group("every", "day", listOf("hour" to "Every hour", "day" to "Every day", "random" to "Random (1 to 24 hours)"))
-        col.addView(every)
-        col.addView(label("Photos from"))
-        val source = group(
-            "source", "everything",
-            listOf("everything" to "Everything", "film" to "Film prints", "digital" to "Digital photos", "favourites" to "Favourites", "party" to "Party Rolls"),
-        )
-        col.addView(source)
-        col.addView(label("Style"))
-        val style = group("style", "stamp", listOf("stamp" to "Date stamp", "print" to "Print", "clean" to "Clean"))
-        col.addView(style)
-        val date = Switch(this).apply {
-            text = "Show the date"; setTextColor(ink); textSize = 15f
-            isChecked = p.getBoolean("$widget.date", true)
-            setPadding(0, (16 * dp).toInt(), 0, 0)
-        }
-        col.addView(date)
-        col.addView(Button(this).apply {
-            text = "Done"
-            setOnClickListener {
-                fun chosen(g: RadioGroup) = g.findViewById<RadioButton>(g.checkedRadioButtonId)?.tag as? String
-                p.edit()
-                    .putString("$widget.every", chosen(every) ?: "day")
-                    .putString("$widget.source", chosen(source) ?: "everything")
-                    .putString("$widget.style", chosen(style) ?: "stamp")
-                    .putBoolean("$widget.date", date.isChecked)
-                    .apply()
-                PhotoWidget.draw(this@PhotoWidgetSettings, AppWidgetManager.getInstance(this@PhotoWidgetSettings), widget)
-                setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widget))
-                finish()
-            }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = (20 * dp).toInt()
-        })
-        setContentView(ScrollView(this).apply { setBackgroundColor(Color.rgb(28, 28, 33)); addView(col) })
     }
 }

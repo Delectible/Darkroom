@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Darkroom's home screen widget, small (DarkroomWidget.kt): what's in the
-     developer, or what's on the board. Same design as the iPhone's. -->
+     developer, a Party Roll, or the latest print. Same design as the
+     iPhone's. Made by tool/android/widget_layouts.py (layout-v26: the same
+     in the app's own fonts): edit that, not this. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root"
     android:layout_width="match_parent"
@@ -14,24 +16,26 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal">
-            <TextView
-                android:id="@+id/wordmark"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:letterSpacing="0.15"
-                android:text="DARKROOM"
-                android:textColor="#FF5A4F"
-                android:textSize="11sp"
-                 />
+        <TextView
+            android:id="@+id/wordmark"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:letterSpacing="0.15"
+            android:text="DARKROOM"
+            android:textColor="#FF5A4F"
+            android:textSize="11sp" />
         <ImageView
             android:id="@+id/partyTag"
             android:layout_width="16dp"
             android:layout_height="4dp"
-            android:layout_marginEnd="8dp"
+            android:layout_marginStart="6dp"
             android:contentDescription="@null"
             android:src="@drawable/widget_party_tag"
             android:visibility="gone" />
+        <FrameLayout
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
         <ImageView
             android:id="@+id/mark"
             android:layout_width="28dp"
@@ -50,43 +54,50 @@
         android:layout_height="wrap_content"
         android:orientation="vertical">
         <TextView
+            android:id="@+id/partyLabel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="#F2C14E"
+            android:textSize="10sp"
+            android:letterSpacing="0.14"
+            android:visibility="gone"
+            android:text="PARTY PHOTOS" />
+        <TextView
             android:id="@+id/count"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:includeFontPadding="false"
-            android:text="3"
             android:textColor="#F3EEE6"
             android:textSize="56sp"
-            android:fontFamily="sans-serif-condensed" />
+            android:includeFontPadding="false"
+            android:fontFamily="sans-serif-condensed"
+            android:text="3" />
         <TextView
             android:id="@+id/label"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:maxLines="1"
-            android:text="photos developing"
             android:textColor="#D9F3EEE6"
             android:textSize="14sp"
-             />
+            android:maxLines="1"
+            android:text="photos developing" />
         <Chronometer
             android:id="@+id/next"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
+            android:layout_marginTop="4dp"
             android:maxLines="1"
             android:textColor="#9C978F"
-            android:textSize="12sp"
-             />
+            android:textSize="12sp" />
         <TextView
             android:id="@+id/idle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:maxLines="3"
-            android:text="Nothing taken yet. Start shooting now!"
             android:textColor="#D9F3EEE6"
-            android:textSize="14sp"
+            android:textSize="13sp"
+            android:layout_marginTop="6dp"
+            android:lineSpacingExtra="3dp"
+            android:maxLines="4"
             android:visibility="gone"
-             />
+            android:text="Nothing taken yet. Start shooting now!" />
     </LinearLayout>
     <LinearLayout
         android:id="@+id/printBox"
@@ -111,7 +122,6 @@
             android:gravity="center_horizontal"
             android:maxLines="1"
             android:textColor="#9C978F"
-            android:textSize="12sp"
-             />
+            android:textSize="12sp" />
     </LinearLayout>
 </LinearLayout>

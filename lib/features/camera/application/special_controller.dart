@@ -22,7 +22,11 @@ class SpecialController extends Notifier<Map<String, int>> {
   Future<void> _restore() async {
     final kept = await Remembered.read(ref, Remembered.specialKey);
     if (kept.isEmpty || !ref.mounted) return;
-    state = {...state, for (final e in kept.entries) if (e.value is int) e.key: e.value! as int};
+    state = {
+      ...state,
+      for (final e in kept.entries)
+        if (e.value is int) e.key: e.value! as int,
+    };
   }
 
   int modeOf(String cameraId) => state[cameraId] ?? 0;

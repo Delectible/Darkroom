@@ -154,35 +154,17 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     });
   }
 
-  /// Skip asks first; skipped past the moves, the camera offers them once.
-  Future<void> _skip() async {
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF1A1A20),
-        title: const Text('Are you sure?', style: TextStyle(color: _ink)),
-        content: const Text(
-          'The tour shows how to swap cameras, open the corkboard and more. '
-          'You can find it again under How it works.',
-          style: TextStyle(color: _muted),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep going', style: TextStyle(color: _ink)),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Skip', style: TextStyle(color: _accent)),
-          ),
-        ],
+  /// Skip: on to Getting around (the moves, then the name and the
+  /// permissions are never skipped).
+  void _skip() {
+    unawaited(Haptics.lightImpact());
+    unawaited(
+      _pages.animateToPage(
+        _gesturesPage,
+        duration: const Duration(milliseconds: 420),
+        curve: Curves.easeOutCubic,
       ),
     );
-    if (sure != true || !mounted) return;
-    if (_page < _gesturesPage) {
-      unawaited(ref.read(sharedPrefsProvider).setBool(PrefKeys.tourSkipped, true));
-    }
-    _pages.jumpToPage(_count - 1);
   }
 
   @override
@@ -217,12 +199,16 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 const Spacer(),
                 AnimatedSwitcher(
                   duration: const Duration(milliseconds: 200),
-                  child: !last
+                  child: _page < _gesturesPage
                       ? TextButton(
                           key: const ValueKey('skip'),
-                          onPressed: () => unawaited(_skip()),
+                          onPressed: _skip,
                           child: const Text('Skip', style: TextStyle(color: _muted)),
                         )
+                      : !last
+                      // (Getting around and after: nothing to skip to; the
+                      // space kept so the row doesn't jump)
+                      ? const SizedBox(key: ValueKey('none'), height: 48)
                       : TextButton(
                           key: const ValueKey('later'),
                           // Keeps its height once asked, so nothing below moves.

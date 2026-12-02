@@ -657,7 +657,18 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
       unawaited(Haptics.selectionClick());
     }
     CameraNote.show(loading == AppMode.digital ? 'Putting in SD card…' : 'Loading film…');
+    // (gone the moment that side is in, not left up for its full time)
+    _loadedWatch?.cancel();
+    _loadedWatch = Timer.periodic(const Duration(milliseconds: 150), (t) {
+      final art = ref.read(wholeArtProvider).value;
+      if (!mounted || art == null || art.isReady(loading)) {
+        t.cancel();
+        if (mounted) CameraNote.hide();
+      }
+    });
   }
+
+  Timer? _loadedWatch;
 
   DateTime _notedLoading = DateTime(2000);
 

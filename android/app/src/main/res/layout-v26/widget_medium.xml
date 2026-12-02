@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Darkroom's home screen widget, wide (DarkroomWidget.kt): the count, and
-     the three cameras used most (tap one to open on it). -->
+<!-- Darkroom's home screen widget, wide (DarkroomWidget.kt): the count (or
+     a Party Roll, or the latest print), and up to three cameras (tap one to
+     open on it), each drawn as a square tile that shrinks to fit, three of
+     them staggered. Made by tool/android/widget_layouts.py: edit that. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root"
     android:layout_width="match_parent"
@@ -9,6 +11,7 @@
     android:orientation="horizontal"
     android:padding="14dp">
     <LinearLayout
+        android:id="@+id/left"
         android:layout_width="120dp"
         android:layout_height="match_parent"
         android:orientation="vertical">
@@ -29,12 +32,19 @@
                 android:id="@+id/wordmark"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                
                 android:letterSpacing="0.15"
                 android:text="DARKROOM"
                 android:textColor="#FF5A4F"
                 android:textSize="11sp"
                 android:fontFamily="@font/barlow_semicondensed_medium" />
+            <ImageView
+                android:id="@+id/partyTag"
+                android:layout_width="16dp"
+                android:layout_height="4dp"
+                android:layout_marginStart="6dp"
+                android:contentDescription="@null"
+                android:src="@drawable/widget_party_tag"
+                android:visibility="gone" />
         </LinearLayout>
         <FrameLayout
             android:id="@+id/spacer"
@@ -47,28 +57,38 @@
             android:layout_height="wrap_content"
             android:orientation="vertical">
             <TextView
+                android:id="@+id/partyLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="#F2C14E"
+                android:textSize="10sp"
+                android:letterSpacing="0.14"
+                android:fontFamily="@font/barlow_semicondensed_medium"
+                android:visibility="gone"
+                android:text="PARTY PHOTOS" />
+            <TextView
                 android:id="@+id/count"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:includeFontPadding="false"
-                android:text="3"
                 android:textColor="#F3EEE6"
                 android:textSize="50sp"
-                android:fontFamily="@font/barlow_condensed_semibold" />
+                android:includeFontPadding="false"
+                android:fontFamily="@font/barlow_condensed_semibold"
+                android:text="3" />
             <TextView
                 android:id="@+id/label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:maxLines="1"
-                android:text="photos developing"
                 android:textColor="#D9F3EEE6"
                 android:textSize="14sp"
-                android:fontFamily="@font/barlow_semicondensed_medium" />
+                android:maxLines="1"
+                android:fontFamily="@font/barlow_semicondensed_medium"
+                android:text="photos developing" />
             <Chronometer
                 android:id="@+id/next"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
+                android:layout_marginTop="4dp"
                 android:maxLines="1"
                 android:textColor="#9C978F"
                 android:textSize="12sp"
@@ -77,13 +97,14 @@
                 android:id="@+id/idle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:maxLines="3"
-                android:text="Nothing taken yet. Start shooting now!"
                 android:textColor="#D9F3EEE6"
-                android:textSize="14sp"
+                android:textSize="13sp"
+                android:layout_marginTop="6dp"
+                android:lineSpacingExtra="3dp"
+                android:maxLines="4"
+                android:fontFamily="@font/barlow_semicondensed_medium"
                 android:visibility="gone"
-                android:fontFamily="@font/barlow_semicondensed_medium" />
+                android:text="Nothing taken yet. Start shooting now!" />
         </LinearLayout>
         <LinearLayout
             android:id="@+id/printBox"
@@ -119,102 +140,29 @@
         android:layout_marginStart="12dp"
         android:layout_weight="1"
         android:orientation="horizontal">
-        <LinearLayout
-            android:id="@+id/tile1"
+        <ImageView
+            android:id="@+id/cell1"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_marginStart="0dp"
             android:layout_weight="1"
-            android:background="@drawable/widget_tile"
-            android:gravity="center_horizontal"
-            android:orientation="vertical"
-            android:paddingStart="4dp"
-            android:paddingTop="8dp"
-            android:paddingEnd="4dp"
-            android:paddingBottom="4dp">
-            <ImageView
-                android:id="@+id/img1"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1"
-                android:contentDescription="@null"
-                android:scaleType="fitCenter" />
-            <TextView
-                android:id="@+id/name1"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:gravity="center_horizontal"
-                android:lines="2"
-                android:maxLines="2"
-                android:textColor="#F3EEE6"
-                android:textSize="11sp"
-                android:fontFamily="@font/barlow_semicondensed_medium" />
-        </LinearLayout>
-        <LinearLayout
-            android:id="@+id/tile2"
+            android:contentDescription="@null"
+            android:scaleType="fitCenter" />
+        <ImageView
+            android:id="@+id/cell2"
             android:layout_width="0dp"
             android:layout_height="match_parent"
+            android:layout_weight="1"
             android:layout_marginStart="6dp"
-            android:layout_weight="1"
-            android:background="@drawable/widget_tile"
-            android:gravity="center_horizontal"
-            android:orientation="vertical"
-            android:paddingStart="4dp"
-            android:paddingTop="8dp"
-            android:paddingEnd="4dp"
-            android:paddingBottom="4dp">
-            <ImageView
-                android:id="@+id/img2"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1"
-                android:contentDescription="@null"
-                android:scaleType="fitCenter" />
-            <TextView
-                android:id="@+id/name2"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:gravity="center_horizontal"
-                android:lines="2"
-                android:maxLines="2"
-                android:textColor="#F3EEE6"
-                android:textSize="11sp"
-                android:fontFamily="@font/barlow_semicondensed_medium" />
-        </LinearLayout>
-        <LinearLayout
-            android:id="@+id/tile3"
+            android:contentDescription="@null"
+            android:scaleType="fitCenter" />
+        <ImageView
+            android:id="@+id/cell3"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_marginStart="6dp"
             android:layout_weight="1"
-            android:background="@drawable/widget_tile"
-            android:gravity="center_horizontal"
-            android:orientation="vertical"
-            android:paddingStart="4dp"
-            android:paddingTop="8dp"
-            android:paddingEnd="4dp"
-            android:paddingBottom="4dp">
-            <ImageView
-                android:id="@+id/img3"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1"
-                android:contentDescription="@null"
-                android:scaleType="fitCenter" />
-            <TextView
-                android:id="@+id/name3"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:gravity="center_horizontal"
-                android:lines="2"
-                android:maxLines="2"
-                android:textColor="#F3EEE6"
-                android:textSize="11sp"
-                android:fontFamily="@font/barlow_semicondensed_medium" />
-        </LinearLayout>
+            android:layout_marginStart="6dp"
+            android:contentDescription="@null"
+            android:scaleType="fitCenter" />
     </LinearLayout>
     <TextView
         android:id="@+id/empty"
@@ -224,7 +172,7 @@
         android:layout_weight="1"
         android:background="@drawable/widget_tile"
         android:gravity="center"
-        android:padding="8dp"
+        android:padding="10dp"
         android:text="Your most-used cameras show here"
         android:textColor="#9C978F"
         android:textSize="12sp"

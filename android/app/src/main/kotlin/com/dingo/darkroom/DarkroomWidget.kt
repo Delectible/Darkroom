@@ -45,9 +45,9 @@ class DarkroomWidget : AppWidgetProvider() {
             PhotoWidget.savePool(context, json, images)
             try {
                 val o = JSONObject(json)
-                val ids = (o.optJSONArray("cameras")?.let { a ->
-                    (0 until a.length()).map { a.getJSONObject(it).optString("id") }.toSet()
-                } ?: emptySet()) +
+                fun idsOf(a: org.json.JSONArray?) = a?.let { (0 until it.length()).map { i -> it.getJSONObject(i).optString("id") } } ?: emptyList()
+                val ids = (idsOf(o.optJSONArray("cameras")) + idsOf(o.optJSONArray("recent")) +
+                    idsOf(o.optJSONObject("party")?.optJSONArray("cameras"))).toSet() +
                     listOfNotNull(
                         if (o.optJSONObject("latest") != null) "__latest" else null,
                         if (o.optJSONObject("upcoming") != null) "__upcoming" else null,
@@ -78,6 +78,8 @@ class DarkroomWidget : AppWidgetProvider() {
         private class Party(
             val id: String, val name: String, val shots: Int, val label: String,
             val opens: String, val live: String, val starts: Long, val ends: Long,
+            val mine: Int = 0, val inParty: Boolean = false,
+            val ready: List<Long> = emptyList(), val cameras: List<Pair<String, String>> = emptyList(),
         )
 
         private class Data(
@@ -85,6 +87,7 @@ class DarkroomWidget : AppWidgetProvider() {
             val ready: List<Long>,
             val board: Int,
             val cameras: List<Pair<String, String>>,
+            val recent: List<Pair<String, String>> = emptyList(),
             val latest: Print? = null,
             val upcoming: Print? = null,
             val party: Party? = null,
@@ -96,9 +99,10 @@ class DarkroomWidget : AppWidgetProvider() {
             return try {
                 val o = JSONObject(json)
                 val ready = o.optJSONArray("ready")?.let { a -> (0 until a.length()).map { a.getLong(it) } } ?: emptyList()
-                val cams = o.optJSONArray("cameras")?.let { a ->
-                    (0 until a.length()).map { a.getJSONObject(it) }.map { it.optString("id") to it.optString("name") }
-                } ?: emptyList()
+                fun camsOf(a: org.json.JSONArray?) = a?.let {
+                    (0 until it.length()).map { i -> it.getJSONObject(i) }.map { c -> c.optString("id") to c.optString("name") }
+                }?.take(3) ?: emptyList()
+                val cams = camsOf(o.optJSONArray("cameras"))
                 fun print(key: String, file: String) = o.optJSONObject(key)?.let {
                     Print(file, it.optString("id"), it.optBoolean("digital"), it.optLong("at"), it.optDouble("tilt", 0.0).toFloat())
                 }
@@ -106,10 +110,13 @@ class DarkroomWidget : AppWidgetProvider() {
                     Party(
                         it.optString("id"), it.optString("name"), it.optInt("shots"), it.optString("label"),
                         it.optString("opens"), it.optString("live"), it.optLong("starts"), it.optLong("ends"),
+                        it.optInt("mine"), it.optBoolean("inParty"),
+                        it.optJSONArray("ready")?.let { a -> (0 until a.length()).map { i -> a.getLong(i) } } ?: emptyList(),
+                        camsOf(it.optJSONArray("cameras")),
                     )
                 }
                 Data(
-                    o.optString("look", "classic"), ready, o.optInt("board"), cams.take(3),
+                    o.optString("look", "classic"), ready, o.optInt("board"), cams, camsOf(o.optJSONArray("recent")),
                     print("latest", "__latest"), print("upcoming", "__upcoming"), party,
                 )
             } catch (e: Exception) {
@@ -135,24 +142,46 @@ class DarkroomWidget : AppWidgetProvider() {
             else -> R.drawable.widget_mark_classic
         }
 
+        /// Each widget's settings (DarkroomWidgetSettings): show a Party Roll
+        /// while at one; which cameras ("used", "recent", "none"); with nothing
+        /// developing, the latest print or the board's count ("print", "board").
+        class Options(val party: Boolean, val cameras: String, val idle: String)
+
+        fun options(context: Context, id: Int): Options {
+            val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            return Options(
+                p.getBoolean("w$id.party", true),
+                p.getString("w$id.cameras", "used") ?: "used",
+                p.getString("w$id.idle", "print") ?: "print",
+            )
+        }
+
+        fun redraw(context: Context, id: Int) = draw(context, AppWidgetManager.getInstance(context), id)
+
         private fun draw(context: Context, manager: AppWidgetManager, id: Int) {
             val data = load(context)
-            val wide = (manager.getAppWidgetOptions(id)?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) ?: 0) >= 250
+            val opt = options(context, id)
+            val size = manager.getAppWidgetOptions(id)
+            val wDp = size?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) ?: 0
+            val hDp = size?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT) ?: 0
+            val wide = wDp >= 250
             val views = RemoteViews(context.packageName, if (wide) R.layout.widget_medium else R.layout.widget_small)
             val now = System.currentTimeMillis()
-            val pending = data.ready.filter { it > now }
+            // In a Party Roll (and the setting on): while in it and shooting,
+            // its own shots developing stand in for one's own.
+            val party = data.party?.takeIf { opt.party && now < it.ends }
+            val inParty = party?.inParty == true
+            val pending = (if (inParty) party!!.ready else data.ready).filter { it > now }
             val developing = pending.size
+            val showParty = party != null && (inParty || developing == 0)
 
             views.setImageViewResource(R.id.mark, mark(data.look))
-            // In a Party Roll: a yellow PARTY ROLL wordmark and tag, and its
-            // numbers where the latest print would be.
-            val party = data.party?.takeIf { now < it.ends }
-            views.setTextViewText(R.id.wordmark, if (party != null) "PARTY ROLL" else "DARKROOM")
-            views.setTextColor(R.id.wordmark, if (party != null) Color.rgb(242, 193, 78) else Color.rgb(255, 90, 79))
-            views.setViewVisibility(R.id.partyTag, if (party != null) View.VISIBLE else View.GONE)
+            views.setTextViewText(R.id.wordmark, if (showParty) "PARTY ROLL" else "DARKROOM")
+            views.setTextColor(R.id.wordmark, if (showParty) Color.rgb(242, 193, 78) else Color.rgb(255, 90, 79))
+            views.setViewVisibility(R.id.partyTag, if (showParty) View.VISIBLE else View.GONE)
             // Nothing developing: the latest print (the last one out of the
-            // developer, else the newest before it); none ever: a nudge.
-            val print = if (developing > 0 || party != null) null
+            // developer, else the newest before it), or the board's count.
+            val print = if (developing > 0 || showParty || opt.idle != "print") null
             else listOfNotNull(data.latest, data.upcoming).filter { it.at <= now }.maxByOrNull { it.at }
             val printBitmap = print?.let { printBitmap(context, File(File(context.filesDir, "widget"), "${it.file}.png"), it) }
             views.setViewVisibility(R.id.printBox, if (printBitmap != null) View.VISIBLE else View.GONE)
@@ -162,40 +191,54 @@ class DarkroomWidget : AppWidgetProvider() {
                 views.setImageViewBitmap(R.id.print, printBitmap)
                 views.setTextViewText(R.id.printCaption, caption(print, now))
             }
-            if (developing > 0) {
-                views.setViewVisibility(R.id.count, View.VISIBLE)
-                views.setViewVisibility(R.id.label, View.VISIBLE)
-                views.setTextViewText(R.id.count, developing.toString())
-                views.setTextViewText(R.id.label, if (developing == 1) "photo developing" else "photos developing")
+            fun line(v: Int, text: String?) {
+                views.setViewVisibility(v, if (text == null) View.GONE else View.VISIBLE)
+                if (text != null) views.setTextViewText(v, text)
+            }
+            fun countdown(prefix: String?) {
+                if (prefix == null || pending.isEmpty()) {
+                    views.setChronometer(R.id.next, SystemClock.elapsedRealtime(), null, false)
+                    views.setViewVisibility(R.id.next, View.GONE)
+                    return
+                }
                 val next = pending.minOrNull()!!
-                views.setChronometer(R.id.next, SystemClock.elapsedRealtime() + (next - now), "Next ready in %s", true)
+                views.setChronometer(R.id.next, SystemClock.elapsedRealtime() + (next - now), "$prefix%s", true)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) views.setChronometerCountDown(R.id.next, true)
                 views.setViewVisibility(R.id.next, View.VISIBLE)
-                views.setViewVisibility(R.id.idle, View.GONE)
-            } else if (party != null) {
-                val open = now >= party.starts
-                views.setViewVisibility(R.id.count, if (open) View.VISIBLE else View.GONE)
-                views.setTextViewText(R.id.count, party.shots.toString())
-                views.setViewVisibility(R.id.label, if (open) View.VISIBLE else View.GONE)
-                views.setTextViewText(R.id.label, party.label)
-                views.setChronometer(R.id.next, SystemClock.elapsedRealtime(), null, false)
-                views.setViewVisibility(R.id.next, View.GONE)
-                views.setViewVisibility(R.id.idle, View.VISIBLE)
-                views.setTextViewText(R.id.idle, party.name + "\n" + (if (open) party.live else party.opens))
-            } else {
-                views.setViewVisibility(R.id.count, View.GONE)
-                views.setViewVisibility(R.id.label, View.GONE)
-                views.setChronometer(R.id.next, SystemClock.elapsedRealtime(), null, false)
-                views.setViewVisibility(R.id.next, View.GONE)
-                views.setViewVisibility(R.id.idle, View.VISIBLE)
-                views.setTextViewText(R.id.idle, "Nothing taken yet. Start shooting now!")
             }
-            // Developing: the Corkboard. The latest print: that print (film, on
-            // the Corkboard) or photo (digital, in Darkroom 98). Nothing at
-            // all: just the app.
+            if (showParty && party != null) {
+                // PARTY PHOTOS, one big number, how many are yours; the party
+                // and its hours under it.
+                val open = now >= party.starts
+                line(R.id.partyLabel, if (open) "PARTY PHOTOS" else null)
+                line(R.id.count, if (open) party.shots.toString() else null)
+                line(R.id.label, if (open && party.mine > 0) "${party.mine} yours" else null)
+                countdown(if (inParty && developing > 0) "$developing developing · " else null)
+                line(R.id.idle, party.name + "\n" + (if (open) party.live else party.opens))
+            } else if (developing > 0) {
+                line(R.id.partyLabel, null)
+                line(R.id.count, developing.toString())
+                line(R.id.label, if (developing == 1) "photo developing" else "photos developing")
+                countdown("Next ready in ")
+                line(R.id.idle, null)
+            } else if (opt.idle == "board" && data.board > 0) {
+                line(R.id.partyLabel, null)
+                line(R.id.count, data.board.toString())
+                line(R.id.label, if (data.board == 1) "print on the board" else "prints on the board")
+                countdown(null)
+                line(R.id.idle, null)
+            } else {
+                line(R.id.partyLabel, null)
+                line(R.id.count, null)
+                line(R.id.label, null)
+                countdown(null)
+                line(R.id.idle, "Nothing taken yet. Start shooting now!")
+            }
+            // Developing: the Corkboard. A Party Roll: its info. The latest
+            // print: that print or photo. Nothing at all: just the app.
             val tap = when {
+                showParty && party != null -> "partyinfo/" + party.id
                 developing > 0 -> "corkboard"
-                party != null -> "partyinfo/" + party.id
                 printBitmap != null && print != null -> (if (print.digital) "photo/" else "print/") + print.id
                 else -> ""
             }
@@ -204,32 +247,88 @@ class DarkroomWidget : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.header, link(context, "", 3))
 
             if (wide) {
-                val tiles = listOf(
-                    Triple(R.id.tile1, R.id.img1, R.id.name1),
-                    Triple(R.id.tile2, R.id.img2, R.id.name2),
-                    Triple(R.id.tile3, R.id.img3, R.id.name3),
-                )
-                val dir = File(context.filesDir, "widget")
-                views.setViewVisibility(R.id.tiles, if (data.cameras.isEmpty()) View.GONE else View.VISIBLE)
-                views.setViewVisibility(R.id.empty, if (data.cameras.isEmpty()) View.VISIBLE else View.GONE)
+                val cams = when {
+                    party != null && party.cameras.isNotEmpty() -> party.cameras
+                    opt.cameras == "recent" -> data.recent.ifEmpty { data.cameras }
+                    opt.cameras == "none" -> emptyList()
+                    else -> data.cameras
+                }
+                val cells = listOf(R.id.cell1, R.id.cell2, R.id.cell3)
+                val hide = opt.cameras == "none" && party == null
+                views.setViewVisibility(R.id.tiles, if (cams.isEmpty()) View.GONE else View.VISIBLE)
+                views.setViewVisibility(R.id.empty, if (cams.isEmpty() && !hide) View.VISIBLE else View.GONE)
                 views.setOnClickPendingIntent(R.id.empty, link(context, "", 2))
-                for ((i, ids) in tiles.withIndex()) {
-                    val (tile, img, name) = ids
-                    val cam = data.cameras.getOrNull(i)
+                // each cell's size: the widget less its padding and the left column
+                val n = cams.size.coerceIn(1, 3)
+                val cellW = ((wDp.coerceAtLeast(250) - 28 - 120 - 12 - 6 * (n - 1)) / n).coerceAtLeast(40)
+                val cellH = (hDp.coerceAtLeast(110) - 28).coerceAtLeast(60)
+                val dir = File(context.filesDir, "widget")
+                for ((i, cell) in cells.withIndex()) {
+                    val cam = cams.getOrNull(i)
                     if (cam == null) {
-                        views.setViewVisibility(tile, View.INVISIBLE)
+                        views.setViewVisibility(cell, View.GONE)
                         continue
                     }
-                    views.setViewVisibility(tile, View.VISIBLE)
-                    views.setTextViewText(name, cam.second)
+                    views.setViewVisibility(cell, View.VISIBLE)
                     val file = File(dir, "${cam.first}.png")
-                    val bitmap = if (file.exists()) BitmapFactory.decodeFile(file.path) else null
-                    if (bitmap != null) views.setImageViewBitmap(img, bitmap)
-                    else views.setImageViewResource(img, mark(data.look))
-                    views.setOnClickPendingIntent(tile, link(context, "camera/${cam.first}", 10 + i))
+                    val art = if (file.exists()) BitmapFactory.decodeFile(file.path) else null
+                    // (three: the middle one dropped, staggered)
+                    val drop = n == 3 && i == 1
+                    views.setImageViewBitmap(cell, tile(context, art, cam.second, cellW, cellH, n == 3, drop))
+                    views.setContentDescription(cell, cam.second)
+                    views.setOnClickPendingIntent(cell, link(context, "camera/${cam.first}", 10 + i))
                 }
             }
             manager.updateAppWidget(id, views)
+        }
+
+        /// A camera tile drawn into its cell: a square that fits the cell
+        /// both ways (never stretched tall), the camera's picture and name;
+        /// [stagger]: a little smaller, at the top, or at the bottom ([drop]).
+        private fun tile(context: Context, art: Bitmap?, name: String, cellWdp: Int, cellHdp: Int, stagger: Boolean, drop: Boolean): Bitmap {
+            val d = context.resources.displayMetrics.density.coerceAtMost(3f)
+            val w = (cellWdp * d).toInt().coerceAtLeast(1)
+            val h = (cellHdp * d).toInt().coerceAtLeast(1)
+            val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val c = Canvas(out)
+            val side = minOf(w.toFloat(), h * (if (stagger) 0.84f else 1f))
+            val left = (w - side) / 2
+            val top = if (!stagger) (h - side) / 2 else if (drop) h - side else 0f
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            paint.color = Color.rgb(26, 26, 32)
+            val r = 14 * d * (side / (110 * d)).coerceIn(0.6f, 1f)
+            c.drawRoundRect(RectF(left, top, left + side, top + side), r, r, paint)
+            // the name, up to two lines, at the bottom
+            val text = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(243, 238, 230)
+                textSize = (side * 0.11f).coerceIn(9 * d, 12 * d)
+                typeface = try {
+                    if (Build.VERSION.SDK_INT >= 26) context.resources.getFont(R.font.barlow_semicondensed_medium) else null
+                } catch (e: Exception) { null } ?: android.graphics.Typeface.DEFAULT
+            }
+            val pad = side * 0.07f
+            val layout = android.text.StaticLayout.Builder
+                .obtain(name, 0, name.length, text, (side - 2 * pad).toInt().coerceAtLeast(1))
+                .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
+                .setMaxLines(2)
+                .setEllipsize(android.text.TextUtils.TruncateAt.END)
+                .build()
+            val textTop = top + side - pad - layout.height
+            c.save()
+            c.translate(left + pad, textTop)
+            layout.draw(c)
+            c.restore()
+            // the picture above it, fitted
+            val box = RectF(left + pad, top + pad, left + side - pad, textTop - pad * 0.4f)
+            if (art != null && box.height() > 4) {
+                val s = minOf(box.width() / art.width, box.height() / art.height)
+                val aw = art.width * s
+                val ah = art.height * s
+                val dst = RectF(box.centerX() - aw / 2, box.centerY() - ah / 2, box.centerX() + aw / 2, box.centerY() + ah / 2)
+                c.drawBitmap(art, null, dst, paint)
+                art.recycle()
+            }
+            return out
         }
 
         /// "Developed 2 hours ago" / "Took 3 days ago".
@@ -276,7 +375,7 @@ class DarkroomWidget : AppWidgetProvider() {
             val now = System.currentTimeMillis()
             val data = load(context)
             // (and when a Party Roll opens or ends: its numbers show, then go)
-            val times = data.ready + listOfNotNull(data.party?.starts, data.party?.ends)
+            val times = data.ready + (data.party?.ready ?: emptyList()) + listOfNotNull(data.party?.starts, data.party?.ends)
             var next = times.filter { it > now }.minOrNull() ?: (now + 30 * 60 * 1000L)
             // (a Live Update up: its bar and chip move on each minute)
             val json = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("json", null)
@@ -291,6 +390,12 @@ class DarkroomWidget : AppWidgetProvider() {
             // (inexact: Android may batch it by a minute or so, which is fine)
             alarms.set(AlarmManager.RTC, next + 1000, intent)
         }
+    }
+
+    override fun onDeleted(context: Context, ids: IntArray) {
+        val e = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        for (id in ids) for (k in listOf("party", "cameras", "idle")) e.remove("w$id.$k")
+        e.apply()
     }
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {

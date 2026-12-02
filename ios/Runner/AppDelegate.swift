@@ -327,7 +327,8 @@ import os
         }
       }
     }
-    var ids = Set(((obj["cameras"] as? [[String: Any]]) ?? []).compactMap { $0["id"] as? String })
+    let lists = [obj["cameras"], obj["recent"], (obj["party"] as? [String: Any])?["cameras"]]
+    var ids = Set(lists.flatMap { (($0 as? [[String: Any]]) ?? []).compactMap { $0["id"] as? String } })
     if obj["latest"] is [String: Any] { ids.insert("__latest") }
     if obj["upcoming"] is [String: Any] { ids.insert("__upcoming") }
     pics = pics.filter { ids.contains($0.key) }

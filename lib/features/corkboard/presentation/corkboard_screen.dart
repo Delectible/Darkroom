@@ -531,9 +531,12 @@ class _CorkboardScreenState extends ConsumerState<CorkboardScreen> with TickerPr
   void _open(BuildContext context, List<MediaItem> developed, MediaItem item) {
     final reels = developed.where((m) => m.isVideo).toList();
     final prints = developed.where((m) => !m.isVideo).toList();
+    // (by id: the board reloads its prints as new copies, and a widget's
+    // link opens one after the board has landed)
+    int at(List<MediaItem> list) => math.max(0, list.indexWhere((m) => m.id == item.id));
     final route = item.isVideo
-        ? ProjectorScreen.route(reels, reels.indexOf(item))
-        : PrintViewerScreen.route(prints, prints.indexOf(item), originOf: _spotOf);
+        ? ProjectorScreen.route(reels, at(reels))
+        : PrintViewerScreen.route(prints, at(prints), originOf: _spotOf);
     PerfRecorder.mark(item.isVideo ? 'projector open' : 'print viewer open');
     Navigator.of(context).push(route);
   }

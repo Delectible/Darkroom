@@ -44,6 +44,8 @@ struct Shared {
   var started: [Date] = []
   var board = 0
   var cameras: [Camera] = []
+  /// The cameras used last (a setting shows these instead).
+  var recent: [Camera] = []
   /// The newest finished picture, and the last print still in the developer
   /// (shown once it's out).
   var latest: Print?
@@ -60,6 +62,14 @@ struct Shared {
     let live: String
     let starts: Date
     let ends: Date
+    /// This phone's shots in it.
+    var mine = 0
+    /// In it and shooting (not stepped out): its shots developing stand in
+    /// for one's own.
+    var inParty = false
+    var ready: [Date] = []
+    var started: [Date] = []
+    var cameras: [Camera] = []
   }
   var party: Party?
 
@@ -87,11 +97,15 @@ struct Shared {
     s.started = (json["started"] as? [Double] ?? []).map { Date(timeIntervalSince1970: $0 / 1000) }
     s.board = json["board"] as? Int ?? 0
     let pictures = json["pictures"] as? [String: String] ?? [:]
-    s.cameras = (json["cameras"] as? [[String: Any]] ?? []).prefix(3).compactMap { c in
-      guard let id = c["id"] as? String, let name = c["name"] as? String else { return nil }
-      let image = pictures[id].flatMap { Data(base64Encoded: $0) }.flatMap { UIImage(data: $0) }
-      return Camera(id: id, name: name, image: image)
+    func cams(_ list: Any?) -> [Camera] {
+      (list as? [[String: Any]] ?? []).prefix(3).compactMap { c in
+        guard let id = c["id"] as? String, let name = c["name"] as? String else { return nil }
+        let image = pictures[id].flatMap { Data(base64Encoded: $0) }.flatMap { UIImage(data: $0) }
+        return Camera(id: id, name: name, image: image)
+      }
     }
+    s.cameras = cams(json["cameras"])
+    s.recent = cams(json["recent"])
     func print(_ key: String, _ name: String) -> Print? {
       guard let p = json[key] as? [String: Any], let at = p["at"] as? Double, let id = p["id"] as? String,
         let image = pictures[name].flatMap({ Data(base64Encoded: $0) }).flatMap({ UIImage(data: $0) })
@@ -108,7 +122,11 @@ struct Shared {
       s.party = Party(
         id: id, name: p["name"] as? String ?? "", shots: p["shots"] as? Int ?? 0,
         label: p["label"] as? String ?? "", opens: p["opens"] as? String ?? "", live: p["live"] as? String ?? "",
-        starts: Date(timeIntervalSince1970: starts / 1000), ends: Date(timeIntervalSince1970: ends / 1000))
+        starts: Date(timeIntervalSince1970: starts / 1000), ends: Date(timeIntervalSince1970: ends / 1000),
+        mine: p["mine"] as? Int ?? 0, inParty: p["inParty"] as? Bool ?? false,
+        ready: (p["ready"] as? [Double] ?? []).map { Date(timeIntervalSince1970: $0 / 1000) },
+        started: (p["started"] as? [Double] ?? []).map { Date(timeIntervalSince1970: $0 / 1000) },
+        cameras: cams(p["cameras"]))
     }
     return s
   }
@@ -128,19 +146,42 @@ struct Shared {
   }()
 }
 
+/// The main widget's settings (long-press > Edit Widget).
+struct Options {
+  var party = true
+  var cameras: CameraPick = .mostUsed
+  var idle: IdleShow = .latestPrint
+}
+
 struct Entry: TimelineEntry {
   let date: Date
   let shared: Shared
+  var options = Options()
 
-  var developing: Int { shared.ready.filter { $0 > date }.count }
-  var next: Date? { shared.ready.filter { $0 > date }.min() }
+  /// In a Party Roll and shooting into it: its shots developing, not one's own.
+  var inParty: Bool { party?.inParty ?? false }
+  private var readyTimes: [Date] { inParty ? party!.ready : shared.ready }
+  private var startTimes: [Date] { inParty ? party!.started : shared.started }
+
+  var developing: Int { readyTimes.filter { $0 > date }.count }
+  var next: Date? { readyTimes.filter { $0 > date }.min() }
   /// The next print's time in the developer, start to ready (the ring).
   var nextSpan: ClosedRange<Date>? {
-    guard let i = shared.ready.indices.filter({ shared.ready[$0] > date }).min(by: { shared.ready[$0] < shared.ready[$1] })
+    let ready = readyTimes, started = startTimes
+    guard let i = ready.indices.filter({ ready[$0] > date }).min(by: { ready[$0] < ready[$1] })
     else { return nil }
-    let end = shared.ready[i]
-    let start = i < shared.started.count ? shared.started[i] : end.addingTimeInterval(-300)
+    let end = ready[i]
+    let start = i < started.count ? started[i] : end.addingTimeInterval(-300)
     return min(start, end)...end
+  }
+  /// The camera tiles the settings ask for (a Party Roll's own while in it).
+  var cameras: [Shared.Camera] {
+    if let p = party, !p.cameras.isEmpty { return p.cameras }
+    switch options.cameras {
+    case .mostUsed: return shared.cameras
+    case .recent: return shared.recent.isEmpty ? shared.cameras : shared.recent
+    case .none: return []
+    }
   }
   var board: Int { shared.board + shared.ready.filter { $0 <= date }.count }
   /// The latest print to show at this entry's time (the last one in the
@@ -153,9 +194,16 @@ struct Entry: TimelineEntry {
   /// print (film, on the Corkboard) or photo (digital, in Darkroom 98);
   /// nothing at all, just the app.
   /// The Party Roll, while it hasn't ended.
-  var party: Shared.Party? { shared.party.flatMap { date < $0.ends ? $0 : nil } }
+  var party: Shared.Party? {
+    guard options.party else { return nil }
+    return shared.party.flatMap { date < $0.ends ? $0 : nil }
+  }
+  /// The party's block takes the count's place: in it, always; stepped out
+  /// or not open yet, once nothing of one's own is developing.
+  var showsParty: Bool { party != nil && (inParty || developing == 0) }
 
   var tapURL: URL {
+    if showsParty, let p = party { return link("partyinfo/\(p.id)") }
     if developing > 0 { return link("corkboard") }
     if let p = party { return link("partyinfo/\(p.id)") }
     if let p = print { return link(p.digital ? "photo/\(p.id)" : "print/\(p.id)") }
@@ -179,7 +227,33 @@ struct Entry: TimelineEntry {
   var look: String { ["classic", "eyeless", "instant", "lens"].contains(shared.look) ? shared.look : "classic" }
 }
 
-struct Provider: TimelineProvider {
+enum CameraPick: String, AppEnum {
+  case mostUsed, recent, none
+  static let typeDisplayRepresentation: TypeDisplayRepresentation = "Cameras"
+  static let caseDisplayRepresentations: [CameraPick: DisplayRepresentation] = [
+    .mostUsed: "Most used", .recent: "Used last", .none: "None",
+  ]
+}
+
+enum IdleShow: String, AppEnum {
+  case latestPrint, board
+  static let typeDisplayRepresentation: TypeDisplayRepresentation = "When nothing's developing"
+  static let caseDisplayRepresentations: [IdleShow: DisplayRepresentation] = [
+    .latestPrint: "Latest print", .board: "Photos on the board",
+  ]
+}
+
+struct DarkroomIntent: WidgetConfigurationIntent {
+  static let title: LocalizedStringResource = "Darkroom"
+  static let description = IntentDescription("What's developing, and your cameras.")
+  @Parameter(title: "Party Roll when you're at one", default: true) var party: Bool
+  @Parameter(title: "Cameras", default: .mostUsed) var cameras: CameraPick
+  @Parameter(title: "When nothing's developing", default: .latestPrint) var idle: IdleShow
+
+  var options: Options { Options(party: party, cameras: cameras, idle: idle) }
+}
+
+struct Provider: AppIntentTimelineProvider {
   /// The gallery's sample, wearing the icon picked: someone who left the
   /// original never sees its rabbit, even in a preview (none picked yet,
   /// or none readable: the rabbit with no face).
@@ -192,21 +266,21 @@ struct Provider: TimelineProvider {
 
   func placeholder(in context: Context) -> Entry { Entry(date: Date(), shared: sample()) }
 
-  func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) {
-    completion(Entry(date: Date(), shared: context.isPreview ? sample() : .load()))
+  func snapshot(for config: DarkroomIntent, in context: Context) async -> Entry {
+    Entry(date: Date(), shared: context.isPreview ? sample() : .load(), options: config.options)
   }
 
-  func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
+  func timeline(for config: DarkroomIntent, in context: Context) async -> Timeline<Entry> {
     let shared = Shared.load()
     let now = Date()
     // at each ready time (the count), and every half hour for a day (the
     // print's "2 hours ago")
-    var steps = Set([now] + shared.ready.filter { $0 > now }.prefix(40))
+    var steps = Set([now] + (shared.ready + (shared.party?.ready ?? [])).filter { $0 > now }.sorted().prefix(40))
     // (and when a Party Roll opens or ends)
     if let p = shared.party { for t in [p.starts, p.ends] where t > now { steps.insert(t) } }
     for i in 1...48 { steps.insert(now.addingTimeInterval(Double(i) * 1800)) }
-    let entries = steps.sorted().map { Entry(date: $0, shared: shared) }
-    completion(Timeline(entries: entries, policy: .atEnd))
+    let entries = steps.sorted().map { Entry(date: $0, shared: shared, options: config.options) }
+    return Timeline(entries: entries, policy: .atEnd)
   }
 }
 
@@ -265,8 +339,10 @@ private struct CountBlock: View {
   var big: CGFloat = 56
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 1) {
-      if entry.developing > 0 {
+    VStack(alignment: .leading, spacing: 2) {
+      if entry.showsParty, let p = entry.party {
+        PartyBlock(entry: entry, party: p, big: big)
+      } else if entry.developing > 0 {
         Text("\(entry.developing)")
           .font(.number(big))
           .foregroundStyle(Palette.ink)
@@ -278,37 +354,68 @@ private struct CountBlock: View {
           NextLine(next: next)
             .font(.body(12))
             .foregroundStyle(Palette.muted)
-            .padding(.top, 3)
+            .padding(.top, 4)
         }
-      } else if let p = entry.party {
-        let open = entry.date >= p.starts
-        if open {
-          Text("\(p.shots)")
-            .font(.number(big))
-            .foregroundStyle(Palette.ink)
-            .contentTransition(.numericText())
-          Text(p.label)
-            .font(.body(14))
-            .foregroundStyle(Palette.ink.opacity(0.85))
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-        }
-        Text(p.name)
+      } else if entry.options.idle == .board, entry.board > 0 {
+        Text("\(entry.board)")
+          .font(.number(big))
+          .foregroundStyle(Palette.ink)
+        Text(entry.board == 1 ? "print on the board" : "prints on the board")
           .font(.body(14))
           .foregroundStyle(Palette.ink.opacity(0.85))
-          .lineLimit(2)
-          .padding(.top, open ? 3 : 0)
-        Text(open ? p.live : p.opens)
-          .font(.body(12))
-          .foregroundStyle(Palette.muted)
-          .lineLimit(1)
-          .minimumScaleFactor(0.8)
       } else {
         Text("Nothing taken yet. Start shooting now!")
           .font(.body(14))
           .foregroundStyle(Palette.ink.opacity(0.85))
           .fixedSize(horizontal: false, vertical: true)
       }
+    }
+  }
+}
+
+/// A Party Roll: PARTY PHOTOS, one big number, how many are yours; the
+/// party and how long it's open (or when it opens) under it.
+private struct PartyBlock: View {
+  let entry: Entry
+  let party: Shared.Party
+  var big: CGFloat
+
+  var body: some View {
+    let open = entry.date >= party.starts
+    VStack(alignment: .leading, spacing: 0) {
+      if open {
+        Text("PARTY PHOTOS")
+          .font(.body(10))
+          .tracking(1.4)
+          .foregroundStyle(Palette.safelight)
+        Text("\(party.shots)")
+          .font(.number(big))
+          .foregroundStyle(Palette.ink)
+          .contentTransition(.numericText())
+          .padding(.top, -2)
+        if party.mine > 0 {
+          Text("\(party.mine) yours")
+            .font(.body(13))
+            .foregroundStyle(Palette.ink.opacity(0.8))
+        }
+        if entry.inParty, entry.developing > 0, let next = entry.next {
+          NextLine(next: next, prefix: "\(entry.developing) developing · ")
+            .font(.body(12))
+            .foregroundStyle(Palette.muted)
+            .padding(.top, 3)
+        }
+      }
+      Text(party.name)
+        .font(.body(13))
+        .foregroundStyle(Palette.ink.opacity(0.85))
+        .lineLimit(2)
+        .padding(.top, open ? 6 : 0)
+      Text(open ? party.live : party.opens)
+        .font(.body(12))
+        .foregroundStyle(Palette.muted)
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .padding(.top, 2)
     }
   }
 }
@@ -350,14 +457,14 @@ private struct SmallView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(alignment: .center) {
-        Wordmark(party: entry.party != nil)
+        Wordmark(party: entry.showsParty)
         Spacer(minLength: 4)
         Image("Mark-\(entry.look)")
           .resizable()
           .scaledToFit()
           .frame(width: 28, height: 28)
       }
-      if entry.developing == 0, entry.party == nil, let print = entry.print {
+      if entry.developing == 0, !entry.showsParty, entry.options.idle == .latestPrint, let print = entry.print {
         PrintView(entry: entry, print: print)
       } else {
         Spacer(minLength: 0)
@@ -370,11 +477,13 @@ private struct SmallView: View {
   }
 }
 
+/// A camera to open on: a square tile that shrinks in both directions to
+/// fit (never stretched tall), its picture and name.
 private struct CameraTile: View {
   let camera: Shared.Camera
   var body: some View {
     Link(destination: link("camera/\(camera.id)")) {
-      VStack(spacing: 4) {
+      VStack(spacing: 2) {
         Group {
           if let image = camera.image {
             Image(uiImage: image).resizable().scaledToFit()
@@ -384,18 +493,37 @@ private struct CameraTile: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         Text(camera.name)
-          .font(.body(11))
+          .font(.body(10.5))
           .foregroundStyle(Palette.ink)
           .multilineTextAlignment(.center)
           .lineLimit(2)
-          .minimumScaleFactor(0.85)
-          .frame(height: 28, alignment: .top)
+          .minimumScaleFactor(0.75)
       }
-      .padding(.horizontal, 4)
-      .padding(.top, 8)
-      .padding(.bottom, 4)
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .padding(6)
+      .aspectRatio(1, contentMode: .fit)
       .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.tile))
+    }
+  }
+}
+
+/// The camera tiles: one or two fill the space; three sit staggered, the
+/// middle one dropped, like prints pinned unevenly.
+private struct CameraTiles: View {
+  let cameras: [Shared.Camera]
+  var body: some View {
+    GeometryReader { g in
+      let n = max(1, cameras.count)
+      let gap: CGFloat = 6
+      let drop: CGFloat = n == 3 ? g.size.height * 0.16 : 0
+      let side = min((g.size.width - gap * CGFloat(n - 1)) / CGFloat(n), g.size.height - drop)
+      HStack(alignment: .top, spacing: gap) {
+        ForEach(Array(cameras.enumerated()), id: \.element.id) { i, c in
+          CameraTile(camera: c)
+            .frame(width: side, height: side)
+            .offset(y: n == 3 && i == 1 ? drop : 0)
+        }
+      }
+      .frame(width: g.size.width, height: g.size.height, alignment: n == 3 ? .top : .center)
     }
   }
 }
@@ -410,10 +538,10 @@ private struct MediumView: View {
         Link(destination: link("")) {
           HStack(spacing: 6) {
             Image("Mark-\(entry.look)").resizable().scaledToFit().frame(width: 20, height: 20)
-            Wordmark(party: entry.party != nil)
+            Wordmark(party: entry.showsParty)
           }
         }
-        if entry.developing == 0, entry.party == nil, let print = entry.print {
+        if entry.developing == 0, !entry.showsParty, entry.options.idle == .latestPrint, let print = entry.print {
           PrintView(entry: entry, print: print, center: false)
         } else {
           Spacer(minLength: 0)
@@ -422,7 +550,9 @@ private struct MediumView: View {
       }
       .frame(width: 120, alignment: .leading)
       .frame(maxHeight: .infinity, alignment: .topLeading)
-      if entry.shared.cameras.isEmpty {
+      if entry.cameras.isEmpty && entry.options.cameras == .none && entry.party == nil {
+        EmptyView()
+      } else if entry.cameras.isEmpty {
         Link(destination: link("camera")) {
           VStack(spacing: 6) {
             Image(systemName: "camera.aperture").font(.system(size: 26, weight: .light))
@@ -433,9 +563,7 @@ private struct MediumView: View {
           .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.tile))
         }
       } else {
-        HStack(spacing: 6) {
-          ForEach(entry.shared.cameras) { CameraTile(camera: $0) }
-        }
+        CameraTiles(cameras: entry.cameras)
       }
     }
     .padding(14)
@@ -591,7 +719,7 @@ struct DevelopingWidgetView: View {
 
 struct DevelopingWidget: Widget {
   var body: some WidgetConfiguration {
-    StaticConfiguration(kind: "DarkroomDeveloping", provider: Provider()) { entry in
+    AppIntentConfiguration(kind: "DarkroomDeveloping", intent: DarkroomIntent.self, provider: Provider()) { entry in
       DevelopingWidgetView(entry: entry)
         .containerBackground(for: .widget) { Palette.paper }
     }

@@ -404,6 +404,13 @@ class FakePartyServer implements PartyApi {
   int alertCount(String eventId) => 0;
 
   @override
+  Future<(PartyEvent, List<PartyGuest>)> refreshWithGuests(PartyEvent event) async {
+    // (the guests first: the event as late as it can be, as one request would be)
+    final g = await guests(event);
+    return (await refresh(event), g);
+  }
+
+  @override
   Future<List<PartyAlert>> alerts(PartyEvent event) async => const [];
 
   @override

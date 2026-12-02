@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as c;
 import 'package:http/http.dart' as http;
@@ -198,6 +199,10 @@ class HttpPartyApi implements PartyApi {
   @override
   Future<List<PartyGuest>> guests(PartyEvent event) async {
     final list = (await _call('GET', '/api/events/${event.id}/guests'))! as List;
+    return _guestsOf(list);
+  }
+
+  List<PartyGuest> _guestsOf(List<Object?> list) {
     return [
       for (final g in list.cast<Map<String, Object?>>())
         PartyGuest(
@@ -231,30 +236,29 @@ class HttpPartyApi implements PartyApi {
   @override
   Future<void> upload(PartyUploadRequest shot) async {
     final bytes = await File(shot.path).readAsBytes();
+    // The board's small copy (made on the phone: the server never processes
+    // pictures) rides along at the end: one request per shot.
+    final thumbPath = shot.thumbPath;
+    final thumb = thumbPath != null && File(thumbPath).existsSync()
+        ? await File(thumbPath).readAsBytes()
+        : null;
+    final small = thumb != null && thumb.length < 2 * 1024 * 1024 ? thumb : null;
     await _call(
       'PUT',
       '/api/events/${shot.eventId}/photos/${shot.shotId}',
-      bytes: bytes,
+      bytes: small == null
+          ? bytes
+          : (BytesBuilder(copy: false)
+                  ..add(bytes)
+                  ..add(small))
+                .takeBytes(),
       extra: {
         'x-dr-sha256': shot.sha256,
         'x-dr-camera': shot.cameraId,
         'x-dr-taken': shot.capturedAt.millisecondsSinceEpoch.toString(),
+        if (small != null) 'x-dr-thumb-bytes': small.length.toString(),
       },
     );
-    // the small copy for the board (made on the phone: the server never
-    // processes pictures)
-    final thumb = shot.thumbPath;
-    if (thumb != null && File(thumb).existsSync()) {
-      try {
-        await _call(
-          'PUT',
-          '/api/events/${shot.eventId}/photos/${shot.shotId}/thumb',
-          bytes: await File(thumb).readAsBytes(),
-        );
-      } catch (_) {
-        // (the full picture is there: the board uses it)
-      }
-    }
   }
 
   /// Each event's last photo list and its ETag: asked again, the server
@@ -312,9 +316,37 @@ class HttpPartyApi implements PartyApi {
     return out;
   }
 
+  /// Shots said to be taken, gathered for a few seconds per event: a burst
+  /// of shots is one request.
+  final _saying = <String, List<Map<String, Object>>>{};
+  final _sayTimers = <String, Timer>{};
+
   @override
-  Future<void> said(String eventId, String shotId, DateTime takenAt) =>
-      _call('POST', '/api/events/$eventId/taken/$shotId', json: {'taken': takenAt.millisecondsSinceEpoch});
+  Future<void> said(String eventId, String shotId, DateTime takenAt) async {
+    (_saying[eventId] ??= []).add({'id': shotId, 'taken': takenAt.millisecondsSinceEpoch});
+    if ((_saying[eventId]?.length ?? 0) >= 25) return _say(eventId);
+    _sayTimers[eventId] ??= Timer(const Duration(seconds: 4), () => unawaited(_say(eventId)));
+  }
+
+  Future<void> _say(String eventId) async {
+    _sayTimers.remove(eventId)?.cancel();
+    final list = _saying.remove(eventId);
+    if (list == null || list.isEmpty) return;
+    try {
+      await _call('POST', '/api/events/$eventId/taken', json: {'shots': list});
+    } catch (_) {
+      // (the uploads count them anyway, once they're sent)
+    }
+  }
+
+  /// The event and its guest list in one request (Party Info).
+  @override
+  Future<(PartyEvent, List<PartyGuest>)> refreshWithGuests(PartyEvent event) async {
+    final j = (await _call('GET', '/api/events/${event.id}?guests'))! as Map;
+    var e = _event(j);
+    if (e.hostName.isEmpty) e = _withHost(e, event.hostName);
+    return (e, _guestsOf((j['guestList'] as List?) ?? const []));
+  }
 
   final _live = <String, int>{};
 

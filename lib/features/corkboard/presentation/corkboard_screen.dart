@@ -1658,7 +1658,7 @@ class PartyTag extends StatelessWidget {
           clipBehavior: Clip.none,
           children: [
             print,
-            const Positioned(right: 3, bottom: 3, child: PartyTag()),
+            const Positioned(left: 3, bottom: 3, child: PartyTag()),
           ],
         );
 

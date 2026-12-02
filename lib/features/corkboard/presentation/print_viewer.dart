@@ -661,7 +661,12 @@ class _ActionBar extends StatelessWidget {
   final Future<void> Function(BuildContext anchor) onShare;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Consumer(builder: (context, ref, _) => _row(ref));
+
+  Widget _row(WidgetRef ref) {
+    // (the Viewfinder button only when Debug turned it on: an empty slot
+    // would push the others off centre)
+    final feed = feedPath != null && ref.watch(sampleFeedButtonProvider);
     return Padding(
       padding: vertical ? const EdgeInsets.fromLTRB(4, 12, 16, 12) : const EdgeInsets.fromLTRB(16, 4, 16, 14),
       child: Flex(
@@ -710,19 +715,15 @@ class _ActionBar extends StatelessWidget {
               onTap: onFrame,
               highlighted: framing,
             ),
-          if (feedPath != null)
-            Consumer(
-              builder: (context, ref, _) => ref.watch(sampleFeedButtonProvider)
-                  ? _RoundAction(
-                      icon: Icons.videocam_outlined,
-                      label: ref.watch(sampleFeedProvider) == feedPath ? 'In viewfinder' : 'Viewfinder',
-                      highlighted: ref.watch(sampleFeedProvider) == feedPath,
-                      onTap: () {
-                        final n = ref.read(sampleFeedProvider.notifier);
-                        n.use(ref.read(sampleFeedProvider) == feedPath ? null : feedPath);
-                      },
-                    )
-                  : const SizedBox.shrink(),
+          if (feed)
+            _RoundAction(
+              icon: Icons.videocam_outlined,
+              label: ref.watch(sampleFeedProvider) == feedPath ? 'In viewfinder' : 'Viewfinder',
+              highlighted: ref.watch(sampleFeedProvider) == feedPath,
+              onTap: () {
+                final n = ref.read(sampleFeedProvider.notifier);
+                n.use(ref.read(sampleFeedProvider) == feedPath ? null : feedPath);
+              },
             ),
         ],
       ),

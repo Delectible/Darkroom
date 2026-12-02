@@ -225,6 +225,20 @@ class PartyPhoto {
   /// The server's small copy, if the phone that shot it sent one.
   final String? thumbUrl;
 
+  /// The same photo, shown from this phone's own file.
+  PartyPhoto withPath(String file) => PartyPhoto(
+    id: id,
+    guestId: guestId,
+    guestName: guestName,
+    cameraId: cameraId,
+    takenAt: takenAt,
+    path: file,
+    url: url,
+    thumbUrl: thumbUrl,
+    sign: sign,
+    mine: true,
+  );
+
   /// The phone's signature for [url] / [thumbUrl], made when a picture is
   /// actually fetched (not for every photo on every refresh).
   final PartySigner? sign;

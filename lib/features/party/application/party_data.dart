@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' show AppLifecycleListener, AppLifecycleState, WidgetsBinding;
@@ -133,10 +134,14 @@ final partyPhotosProvider = FutureProvider.autoDispose.family<List<PartyPhoto>, 
   if (!out || shots == null) return server;
   final have = {for (final p in server) p.id};
   final own = <PartyPhoto>[];
+  // This phone's own shots already on the server: shown from the phone's
+  // file, never downloaded again.
+  final local = <String, String>{};
   DateTime? next;
   try {
     for (final m in await shots.shotsFor(eventId)) {
       final path = m.outputPath;
+      if (path != null && !m.isVideo && have.contains(m.id) && File(path).existsSync()) local[m.id] = path;
       if (have.contains(m.id) || m.isVideo || path == null || m.status != MediaStatus.ready) continue;
       final ready = m.capturedAt.add(CameraCatalog.byId(m.cameraId).developTime);
       if (ready.isAfter(now)) {
@@ -160,6 +165,9 @@ final partyPhotosProvider = FutureProvider.autoDispose.family<List<PartyPhoto>, 
   if (next != null) {
     final t = Timer(next.difference(now) + const Duration(milliseconds: 500), ref.invalidateSelf);
     ref.onDispose(t.cancel);
+  }
+  if (local.isNotEmpty) {
+    server = [for (final p in server) local.containsKey(p.id) ? p.withPath(local[p.id]!) : p];
   }
   if (own.isEmpty) return server;
   return [...server, ...own]..sort((a, b) => a.takenAt.compareTo(b.takenAt));

@@ -74,6 +74,11 @@ abstract class PartyApi {
 
   Future<List<PartyGuest>> guests(PartyEvent event);
 
+  /// The event and its guest list together (one request where the server
+  /// can).
+  Future<(PartyEvent, List<PartyGuest>)> refreshWithGuests(PartyEvent event) async =>
+      (await refresh(event), await guests(event));
+
   Future<void> setCohost(PartyEvent event, PartyGuest guest, {required bool on});
 
   Future<void> remove(PartyEvent event, PartyGuest guest);

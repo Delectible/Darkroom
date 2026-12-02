@@ -60,6 +60,9 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
     _poll = Timer.periodic(const Duration(seconds: 30), (_) {
       final front = WidgetsBinding.instance.lifecycleState;
       if (front != null && front != AppLifecycleState.resumed) return;
+      // (over and its photos out: nothing changes on its own any more)
+      final e = ref.read(partyProvider).active;
+      if (e != null && e.endedAt(DateTime.now()) && partyPhotosOut(e, DateTime.now())) return;
       unawaited(_refresh(guests: ref.read(partyProvider).active?.role.moderates ?? false));
     });
   }
@@ -75,9 +78,12 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
     if (e == null) return;
     final api = ref.read(partyApiProvider);
     try {
-      ref.read(partyProvider.notifier).update(await api.refresh(e));
-      if (!guests) return;
-      final g = await api.guests(e);
+      if (!guests) {
+        ref.read(partyProvider.notifier).update(await api.refresh(e));
+        return;
+      }
+      final (fresh, g) = await api.refreshWithGuests(e);
+      ref.read(partyProvider.notifier).update(fresh);
       if (mounted) setState(() => _guests = g);
     } catch (_) {
       // (offline: the saved copy shows)
@@ -627,7 +633,8 @@ class _ContactSheet extends ConsumerWidget {
     final latest = photos.reversed.take(8).toList();
     // Only what's real: the photos that are out, or (face down) one frame
     // for each shot taken; none taken, no sheet at all.
-    final frames = out ? latest.length : math.min(8, event.shots);
+    // (face down: nothing to show yet, so no sheet of blank frames)
+    final frames = out ? latest.length : 0;
     if (frames == 0) return const SizedBox.shrink();
     final roll = event.knownRolls.isEmpty ? 'PARTY ROLL' : CameraCatalog.byId(event.knownRolls.first).name;
     final developing = out ? math.max(0, event.shots - photos.length) : 0;

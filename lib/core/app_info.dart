@@ -3,13 +3,13 @@ class AppInfo {
   const AppInfo._();
 
   static const name = 'Darkroom';
-  static const version = '2.5.4';
+  static const version = '2.5.5';
   static const build = '1998.10.05';
 
   /// What changed in this build, in plain words: Google Play's "What's new"
   /// (tool/play/whats_new.py). Replace it every build.
   static const latest =
-      'Party Roll (preview): shared cameras for a party, everyone shooting into one roll. New photo widget for your home screen. Crash fixes.';
+      'Party Roll is faster and uses less data. Small fixes to the photo viewer and Party Roll labels.';
 
   /// Help > About: the main ideas of each version, a few words each.
   static const revisions = <(String, List<String>)>[

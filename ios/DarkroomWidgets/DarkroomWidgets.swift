@@ -1023,29 +1023,23 @@ struct OpenDarkroomIntent: AppIntent {
 @available(iOS 18.0, *)
 struct OpenDarkroomControl: ControlWidget {
   var body: some ControlWidgetConfiguration {
-    // The rabbit (custom symbols: controls draw only symbols), with its X
-    // eyes only for the original app icon, as everywhere else.
-    StaticControlConfiguration(kind: "com.dingo.darkroom.open", provider: LookProvider()) { look in
+    // The rabbit (a custom symbol: controls draw only symbols). A plain
+    // control, no value: with the icon picked read from the app first
+    // (a value provider), the lock screen showed the button blank, though
+    // the symbol compiles fine (CI's actool check). The face-less rabbit,
+    // right whichever icon is picked.
+    StaticControlConfiguration(kind: "com.dingo.darkroom.open.v2") {
       ControlWidgetButton(action: OpenDarkroomIntent()) {
-        // (the symbol given as the icon view itself: Label(_:image:) drew
-        // nothing on the lock screen)
         Label {
           Text("Darkroom")
         } icon: {
-          Image(look == "classic" ? "Rabbit-classic" : "Rabbit-eyeless")
+          Image("Rabbit-eyeless")
         }
       }
     }
     .displayName("Open Darkroom")
     .description("Opens Darkroom.")
   }
-}
-
-/// The app icon picked (what the app last shared): which rabbit the button shows.
-@available(iOS 18.0, *)
-struct LookProvider: ControlValueProvider {
-  var previewValue: String { "eyeless" }
-  func currentValue() async throws -> String { Shared.load(images: false).look }
 }
 
 // MARK: - Photo widget (a photo of yours, now and then)

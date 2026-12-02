@@ -20,6 +20,7 @@ import '../monetization/allowance.dart';
 import '../db/media_repository.dart';
 import '../../features/corkboard/application/sample_prints.dart';
 import '../../features/party/domain/party_event.dart';
+import '../../features/party/application/party_api.dart';
 import '../../features/party/application/party_state.dart';
 import '../../features/party/domain/party_invite.dart';
 import '../../features/party/presentation/party_text.dart';
@@ -318,7 +319,15 @@ abstract final class WidgetBridge {
   /// A link's route for the camera screen. A Party Roll invite is also kept
   /// at once (PartyNotifier.remember), so it outlives a restart or the tour.
   static void _request(ProviderContainer c, String route) {
-    if (route.startsWith('party:')) unawaited(c.read(partyProvider.notifier).remember(route.substring(6)));
+    if (route.startsWith('party:')) {
+      final code = route.substring(6);
+      unawaited(c.read(partyProvider.notifier).remember(code));
+      // The party asked about now, while the app starts: the join screen
+      // opens on the answer instead of waiting for it.
+      try {
+        unawaited(c.read(partyApiProvider).lookup(code).then<void>((_) {}, onError: (Object _) {}));
+      } catch (_) {}
+    }
     c.read(pendingRouteProvider.notifier).request(route);
   }
 

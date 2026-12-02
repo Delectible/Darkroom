@@ -157,7 +157,20 @@ class HttpPartyApi implements PartyApi {
   PartyEvent _event(Object? j) => PartyEvent.fromJson((j! as Map).cast<String, Object?>());
 
   @override
-  Future<PartyEvent> lookup(String code) async => _event(await _call('GET', '/api/codes/$code'));
+  Future<PartyEvent> lookup(String code) {
+    // (an invite link asks as soon as it opens the app, while the app is
+    // still starting: the join screen then picks up that same answer)
+    final kept = _lookups[code];
+    if (kept != null && DateTime.now().difference(kept.$1) < const Duration(minutes: 1)) return kept.$2;
+    Future<PartyEvent> ask() async => _event(await _call('GET', '/api/codes/$code'));
+    final f = ask();
+    _lookups[code] = (DateTime.now(), f);
+    // (a failed answer isn't kept: asked again next time)
+    unawaited(f.then<void>((_) {}, onError: (Object _) => _lookups.remove(code)));
+    return f;
+  }
+
+  final _lookups = <String, (DateTime, Future<PartyEvent>)>{};
 
   @override
   Future<PartyEvent> join(String code, {required String name}) async =>

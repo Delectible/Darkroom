@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/diagnostics/perf_recorder.dart';
+
 import 'package:material_ui/material_ui.dart' show AppLifecycleListener, AppLifecycleState, WidgetsBinding;
 
 import '../../../core/db/media_repository.dart';
@@ -142,7 +145,9 @@ final _serverPhotosProvider = FutureProvider.autoDispose.family<List<PartyPhoto>
   // morning-after party is on it is, for the live shot count alone)
   if (!out && !e.liveAt(now)) return const [];
   final api = ref.read(partyApiProvider);
+  final t = Stopwatch()..start();
   final list = await api.photos(e);
+  PerfRecorder.event('party list: ${t.elapsedMilliseconds} ms, ${list.length} photos');
   _fetchedAt[eventId] = DateTime.now();
   // (everyone's shots as they're taken, carried by the list)
   final live = api.liveShots(eventId);

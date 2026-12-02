@@ -3,6 +3,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/diagnostics/perf_recorder.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/navigation/back_to_camera.dart';
@@ -69,6 +72,7 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
   @override
   void initState() {
     super.initState();
+    PerfRecorder.event('screen: party info');
     PartyEventScreen._open++;
     unawaited(_refresh());
     // A party just started is shown while the server makes it (pending):

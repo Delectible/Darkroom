@@ -4,6 +4,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/diagnostics/perf_recorder.dart';
+
 import 'package:gal/gal.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
@@ -46,6 +49,7 @@ class _PartyBoardScreenState extends ConsumerState<PartyBoardScreen> {
   @override
   void initState() {
     super.initState();
+    PerfRecorder.event('screen: party board');
     // (opened after a while: what's new, at once)
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final e = ref.read(partyProvider).active;

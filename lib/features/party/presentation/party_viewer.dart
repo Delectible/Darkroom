@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/diagnostics/perf_recorder.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -54,6 +57,7 @@ class _PartyPhotoViewerState extends ConsumerState<PartyPhotoViewer> {
   @override
   void initState() {
     super.initState();
+    PerfRecorder.event('screen: party photo viewer');
     unawaited(_lookUp(_i));
   }
 

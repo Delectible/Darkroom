@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../../core/diagnostics/crumbs.dart';
 import '../../../core/diagnostics/launch_timer.dart';
+import '../../../core/diagnostics/perf_recorder.dart';
 
 import '../domain/party_event.dart';
 import 'party_api.dart';
@@ -188,6 +189,7 @@ class HttpPartyApi implements PartyApi {
 
   static void _note(String what) {
     LaunchTimer.after(what.split(' ').take(2).join(' '));
+    PerfRecorder.event(what);
     Crumbs.add(what);
   }
 

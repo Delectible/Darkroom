@@ -7,6 +7,9 @@ import 'package:cupertino_http/cupertino_http.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:http/http.dart' as http;
+
+import '../../../core/diagnostics/perf_recorder.dart';
+
 import 'package:http/io_client.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -172,8 +175,15 @@ class PartyNetworkImage extends ImageProvider<PartyNetworkImage> {
 
   Future<Codec> _load(PartyNetworkImage key, ImageDecoderCallback decode) async {
     try {
+      // (timed into the Performance Report: where a slow photo's wait goes)
+      final t = Stopwatch()..start();
       final f = await PartyFiles.file(key.url, key.sign);
-      return await decode(await ImmutableBuffer.fromFilePath(f.path));
+      final got = t.elapsedMilliseconds;
+      final c = await decode(await ImmutableBuffer.fromFilePath(f.path));
+      PerfRecorder.event(
+        'party photo${key.url.contains('thumb') ? ' (small)' : ''}: file $got ms, decoded ${t.elapsedMilliseconds} ms',
+      );
+      return c;
     } catch (_) {
       // (let it be tried again next time it's shown)
       scheduleMicrotask(() => PaintingBinding.instance.imageCache.evict(key));

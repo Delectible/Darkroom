@@ -49,6 +49,7 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
   /// Changes made here and not yet confirmed by the server: they show at
   /// once (guest id -> what it'll be: null = removed).
   final _pending = <String, PartyRole?>{};
+  int _ticks = 0;
 
   @override
   void initState() {
@@ -63,6 +64,8 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
       // (over and its photos out: nothing changes on its own any more)
       final e = ref.read(partyProvider).active;
       if (e != null && e.endedAt(DateTime.now()) && partyPhotosOut(e, DateTime.now())) return;
+      // (nobody else in it yet: every 2 minutes is plenty to see someone join)
+      if (e != null && partyAlone(e) && (++_ticks % 4) != 0) return;
       unawaited(_refresh(guests: ref.read(partyProvider).active?.role.moderates ?? false));
     });
   }

@@ -11,6 +11,7 @@ import '../../cameras/domain/camera_spec.dart';
 import '../domain/party_event.dart';
 import '../../../core/providers.dart' show notificationServiceProvider;
 import 'party_api.dart';
+import 'party_data.dart' show PartyMine;
 import 'party_reminders.dart';
 import 'party_vault.dart';
 
@@ -288,6 +289,7 @@ class PartyNotifier extends Notifier<PartyState> {
     final e = state.events.where((x) => x.id == partyId).firstOrNull;
     if (e == null) return;
     _floors[partyId] = (e.shots + 1, DateTime.now());
+    PartyMine.set(partyId, PartyMine.count(partyId) + 1);
     _set(
       state.copyWith(
         events: [for (final x in state.events) x.id == partyId ? x.copyWith(shots: e.shots + 1) : x],

@@ -261,18 +261,42 @@ class HttpPartyApi implements PartyApi {
     );
   }
 
-  /// Each event's last photo list and its ETag: asked again, the server
-  /// answers "not modified" (no body, no photo rows read) until something
-  /// changes.
-  final _lists = <String, ({String tag, List<PartyPhoto> photos})>{};
+  /// Each event's last photo list, its ETag and its cursor: asked again,
+  /// the server answers "not modified" (nothing read) or with just what
+  /// changed since the cursor (new photos, and the ids of ones gone).
+  final _lists = <String, ({String? tag, int? cursor, List<PartyPhoto> photos})>{};
+
+  PartyPhoto _photo(Map<String, Object?> p) {
+    final photoPath = p['url']! as String;
+    return PartyPhoto(
+      id: p['id']! as String,
+      guestId: p['guestId']! as String,
+      guestName: p['guestName']! as String,
+      cameraId: p['cameraId']! as String,
+      takenAt: DateTime.fromMillisecondsSinceEpoch((p['takenAt']! as num).toInt()),
+      url: '$base$photoPath',
+      thumbUrl: p['thumb'] == null ? null : '$base${p['thumb']}',
+      // (signed when a picture is fetched: good for a few minutes)
+      sign: () => _sign('GET', photoPath, const []),
+      mine: p['mine'] == true,
+    );
+  }
 
   @override
   Future<List<PartyPhoto>> photos(PartyEvent event) async {
-    final path = '/api/events/${event.id}/photos';
     final had = _lists[event.id];
+    // (a few seconds back: a change being written as the last list was read)
+    final since = had?.cursor == null ? null : had!.cursor! - 5000;
+    final path = '/api/events/${event.id}/photos';
     final http.Response res;
     try {
-      res = await _send('GET', path, const [], false, had == null ? null : {'if-none-match': had.tag});
+      res = await _send(
+        'GET',
+        since == null ? path : '$path?since=$since',
+        const [],
+        false,
+        had?.tag == null ? null : {'if-none-match': had!.tag!},
+      );
     } on PartyApiException {
       rethrow;
     } catch (_) {
@@ -281,40 +305,41 @@ class HttpPartyApi implements PartyApi {
     final live = int.tryParse(res.headers['x-dr-shots'] ?? '');
     if (live != null) _live[event.id] = live;
     _alerts[event.id] = int.tryParse(res.headers['x-dr-alerts'] ?? '') ?? 0;
-    if (res.statusCode == 304 && had != null) return had.photos;
+    final cursor = int.tryParse(res.headers['x-dr-cursor'] ?? '');
+    final tag = res.headers['etag'];
+    if (res.statusCode == 304 && had != null) {
+      _lists[event.id] = (tag: had.tag, cursor: cursor ?? had.cursor, photos: had.photos);
+      return had.photos;
+    }
     if (res.statusCode != 200) {
       _lists.remove(event.id);
       // (the usual errors, worded as every other call's)
       await _call('GET', path);
       return const [];
     }
-    final list = jsonDecode(utf8.decode(res.bodyBytes)) as List;
-    final out = <PartyPhoto>[];
-    for (final p in list.cast<Map<String, Object?>>()) {
-      final photoPath = p['url']! as String;
-      out.add(
-        PartyPhoto(
-          id: p['id']! as String,
-          guestId: p['guestId']! as String,
-          guestName: p['guestName']! as String,
-          cameraId: p['cameraId']! as String,
-          takenAt: DateTime.fromMillisecondsSinceEpoch((p['takenAt']! as num).toInt()),
-          url: '$base$photoPath',
-          thumbUrl: p['thumb'] == null ? null : '$base${p['thumb']}',
-          // (signed when a picture is fetched: good for a few minutes)
-          sign: () => _sign('GET', photoPath, const []),
-          mine: p['mine'] == true,
-        ),
-      );
-    }
-    final tag = res.headers['etag'];
-    if (tag == null) {
-      _lists.remove(event.id);
+    final body = jsonDecode(utf8.decode(res.bodyBytes));
+    List<PartyPhoto> out;
+    if (body is Map && had != null) {
+      // just the changes: merged into what's here
+      final gone = {...((body['removed'] as List?) ?? const []).cast<String>()};
+      final fresh = [for (final p in ((body['photos'] as List?) ?? const []).cast<Map<String, Object?>>()) _photo(p)];
+      final byId = {for (final p in had.photos) p.id: p};
+      for (final id in gone) {
+        byId.remove(id);
+      }
+      for (final p in fresh) {
+        byId[p.id] = p;
+      }
+      out = byId.values.toList()..sort((a, b) => a.takenAt.compareTo(b.takenAt));
     } else {
-      _lists[event.id] = (tag: tag, photos: out);
+      out = [for (final p in (body as List).cast<Map<String, Object?>>()) _photo(p)];
     }
+    _lists[event.id] = (tag: tag, cursor: cursor, photos: out);
     return out;
   }
+
+  /// Forgets [eventId]'s list: the next ask fetches all of it (a block, say).
+  void forgetList(String eventId) => _lists.remove(eventId);
 
   /// Shots said to be taken, gathered for a few seconds per event: a burst
   /// of shots is one request.
@@ -410,5 +435,9 @@ class HttpPartyApi implements PartyApi {
   }
 
   @override
-  Future<void> block(String guestId) => _call('POST', '/api/blocks/$guestId', json: {'on': true});
+  Future<void> block(String guestId) async {
+    await _call('POST', '/api/blocks/$guestId', json: {'on': true});
+    // (their photos already here go too: the whole list next time)
+    _lists.clear();
+  }
 }

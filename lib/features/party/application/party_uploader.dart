@@ -8,6 +8,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/db/party_shots.dart';
 import '../../../core/providers.dart';
 import 'party_api.dart';
+import 'party_state.dart';
+import 'party_data.dart' show partyAlone;
 import 'party_upload_files.dart';
 
 /// Sends Party Roll shots to the server, and keeps at it until each one is
@@ -64,15 +66,26 @@ abstract final class PartyUploader {
     }
   }
 
+  static DateTime? _heldUntil;
+
   static Future<void> _run() async {
     final c = _c!;
     _running = true;
+    _heldUntil = null;
     _timer?.cancel();
     try {
       do {
         _again = false;
         final shots = c.read(partyShotsProvider);
+        final events = {for (final e in c.read(partyProvider).events) e.id: e};
         for (final u in await shots.waiting(DateTime.now())) {
+          // (alone at a party that's still on: nobody to send to yet; sent
+          // once someone joins, or when it ends)
+          final e = events[u.partyId];
+          if (e != null && e.liveAt(DateTime.now()) && partyAlone(e)) {
+            _heldUntil = DateTime.now().add(const Duration(minutes: 2));
+            continue;
+          }
           await _send(c.read(partyApiProvider), shots, u);
         }
       } while (_again);
@@ -128,7 +141,11 @@ abstract final class PartyUploader {
     if (c == null) return;
     final next = await c.read(partyShotsProvider).nextTry();
     if (next == null) return;
-    final wait = next.difference(DateTime.now());
+    // (shots held back at a party with nobody else: looked at again in a
+    // couple of minutes, not straight away over and over)
+    final held = _heldUntil;
+    final at = held != null && held.isAfter(next) ? held : next;
+    final wait = at.difference(DateTime.now());
     _timer?.cancel();
     _timer = Timer(wait.isNegative ? Duration.zero : wait, kick);
   }

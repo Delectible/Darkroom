@@ -45,6 +45,18 @@ Duration? partyRefreshAfter(PartyEvent e, DateTime now) {
 bool partyPhotosOut(PartyEvent e, DateTime now) =>
     e.reveal == PartyReveal.instant ? !e.upcomingAt(now) : e.revealedAt(now);
 
+/// Nobody else is in [e] and every shot in it is this phone's: nothing to
+/// fetch from the server (standby).
+bool partyAlone(PartyEvent e) => e.guests < 2 && e.shots <= PartyMine.count(e.id);
+
+/// This phone's own shot count per party, as last counted (party_state's
+/// taken() and the shots database).
+abstract final class PartyMine {
+  static final _counts = <String, int>{};
+  static int count(String id) => _counts[id] ?? 0;
+  static void set(String id, int n) => _counts[id] = n;
+}
+
 /// When each event's list last came from the server.
 final _fetchedAt = <String, DateTime>{};
 
@@ -68,7 +80,7 @@ final _serverPhotosProvider = FutureProvider.autoDispose.family<List<PartyPhoto>
   ref.watch(
     partyProvider.select((s) {
       final x = s.events.where((x) => x.id == eventId).firstOrNull;
-      return x == null ? null : (x.reveal, x.startsAt, x.endsAt, x.revealAt, x.removed);
+      return x == null ? null : (x.reveal, x.startsAt, x.endsAt, x.revealAt, x.removed, partyAlone(x));
     }),
   );
   final e = ref.read(partyProvider).events.where((x) => x.id == eventId).firstOrNull;
@@ -93,6 +105,26 @@ final _serverPhotosProvider = FutureProvider.autoDispose.family<List<PartyPhoto>
     });
   }
   final out = partyPhotosOut(e, now);
+  try {
+    PartyMine.set(e.id, await ref.read(partyShotsProvider).countFor(e.id));
+  } catch (_) {}
+  // Standby: nobody else in it, nothing but this phone's own shots. Nothing
+  // to download (its own shots show from the phone); only the party itself
+  // now and then, to notice someone joining.
+  if (partyAlone(e)) {
+    if (e.liveAt(now) || e.upcomingAt(now)) {
+      final t = Timer(const Duration(minutes: 5), () async {
+        final front = WidgetsBinding.instance.lifecycleState;
+        if (front != null && front != AppLifecycleState.resumed) return;
+        try {
+          ref.read(partyProvider.notifier).update(await ref.read(partyApiProvider).refresh(e));
+        } catch (_) {}
+        ref.invalidateSelf();
+      });
+      ref.onDispose(t.cancel);
+    }
+    return const [];
+  }
   // (nothing to show and nothing going on: the server isn't asked; while a
   // morning-after party is on it is, for the live shot count alone)
   if (!out && !e.liveAt(now)) return const [];

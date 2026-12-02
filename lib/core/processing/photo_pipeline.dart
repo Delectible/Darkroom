@@ -270,6 +270,7 @@ class PhotoPipeline {
       ..model = spec.name
       ..software = 'Darkroom';
     TakenDate.stamp(image.exif, DateTime.fromMillisecondsSinceEpoch(job.capturedAtMs));
+    if (spec.supportsTimestamp) TakenDate.markStamped(image.exif, job.timestamp);
     final out = img.encodeJpg(image, quality: profile.jpegQuality);
     _writeAtomic(job.outputPath, out);
 

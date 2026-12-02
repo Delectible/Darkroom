@@ -382,7 +382,7 @@ class _PartyCreateScreenState extends ConsumerState<PartyCreateScreen> {
         title: const Text('Start a Party Roll (preview)', style: TextStyle(fontWeight: FontWeight.w800)),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
         children: [
           TextField(
             controller: _name,

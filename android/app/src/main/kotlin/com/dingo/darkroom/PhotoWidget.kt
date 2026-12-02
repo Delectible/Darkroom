@@ -46,14 +46,15 @@ class PhotoWidget : AppWidgetProvider() {
             for (id in manager.getAppWidgetIds(ComponentName(context, PhotoWidget::class.java))) draw(context, manager, id)
         }
 
-        class Photo(val id: String, val at: Long, val digital: Boolean, val cats: List<String>, val camera: String)
+        /** [stamped]: the photo carries its own date stamp (bottom right). */
+        class Photo(val id: String, val at: Long, val digital: Boolean, val cats: List<String>, val camera: String, val stamped: Boolean = false)
 
         fun pool(json: String?): List<Photo> {
             if (json == null) return emptyList()
             val a = JSONObject(json).optJSONArray("pool") ?: return emptyList()
             return (0 until a.length()).map { a.getJSONObject(it) }.map { p ->
                 val cats = p.optJSONArray("cats")?.let { c -> (0 until c.length()).map { c.getString(it) } } ?: emptyList()
-                Photo(p.optString("id"), p.optLong("at"), p.optBoolean("digital"), cats, p.optString("camera"))
+                Photo(p.optString("id"), p.optLong("at"), p.optBoolean("digital"), cats, p.optString("camera"), p.optBoolean("stamped"))
             }
         }
 
@@ -158,7 +159,10 @@ class PhotoWidget : AppWidgetProvider() {
             }
 
             fun bitmapOf(ph: Photo) = BitmapFactory.decodeFile(File(dir, "${ph.id}.jpg").path)
-            fun cover(b: Bitmap?, dst: RectF) {
+            // A photo with its own date stamp is cropped from its bottom right
+            // corner, where every stamp sits, so the stamp stays in view (and
+            // the widget adds none of its own).
+            fun cover(b: Bitmap?, dst: RectF, corner: Boolean = false) {
                 if (b == null) {
                     paint.shader = android.graphics.LinearGradient(
                         0f, dst.top, 0f, dst.bottom,
@@ -172,8 +176,8 @@ class PhotoWidget : AppWidgetProvider() {
                 val sc = maxOf(dst.width() / b.width, dst.height() / b.height)
                 val sw = dst.width() / sc
                 val sh = dst.height() / sc
-                val sx = (b.width - sw) / 2
-                val sy = (b.height - sh) / 2
+                val sx = if (corner) b.width - sw else (b.width - sw) / 2
+                val sy = if (corner) b.height - sh else (b.height - sh) / 2
                 c.drawBitmap(b, android.graphics.Rect(sx.toInt(), sy.toInt(), (sx + sw).toInt(), (sy + sh).toInt()), dst, paint)
                 b.recycle()
             }
@@ -212,9 +216,9 @@ class PhotoWidget : AppWidgetProvider() {
                     c.save()
                     val rr = android.graphics.Path().apply { addRoundRect(r, (if (print) 3 else 10) * u, (if (print) 3 else 10) * u, android.graphics.Path.Direction.CW) }
                     c.clipPath(rr)
-                    cover(bitmapOf(ph), r)
+                    cover(bitmapOf(ph), r, ph.stamped)
                     c.restore()
-                    if (showDate && style == "stamp") stamp(ph.at, r.right - 6 * u, r.bottom - 6 * u, 10 * u)
+                    if (showDate && style == "stamp" && !ph.stamped) stamp(ph.at, r.right - 6 * u, r.bottom - 6 * u, 10 * u)
                 }
                 return out
             }
@@ -227,7 +231,7 @@ class PhotoWidget : AppWidgetProvider() {
                     val inner = RectF(9 * u, 9 * u, bw - 9 * u, bh - 32 * u)
                     c.save()
                     c.clipRect(inner)
-                    cover(bitmapOf(ph), inner)
+                    cover(bitmapOf(ph), inner, ph.stamped)
                     c.restore()
                     if (showDate) {
                         paint.color = Color.rgb(74, 63, 53)
@@ -237,7 +241,7 @@ class PhotoWidget : AppWidgetProvider() {
                     }
                 }
                 "clean" -> {
-                    cover(bitmapOf(ph), full)
+                    cover(bitmapOf(ph), full, ph.stamped)
                     if (showDate) {
                         paint.shader = android.graphics.LinearGradient(0f, bh - 64 * u, 0f, bh.toFloat(), Color.TRANSPARENT, Color.argb(166, 0, 0, 0), android.graphics.Shader.TileMode.CLAMP)
                         c.drawRect(0f, bh - 64 * u, bw.toFloat(), bh.toFloat(), paint)
@@ -257,8 +261,8 @@ class PhotoWidget : AppWidgetProvider() {
                     }
                 }
                 else -> {
-                    cover(bitmapOf(ph), full)
-                    if (showDate) stamp(ph.at, bw - 12 * u, bh - 10 * u, 17 * u)
+                    cover(bitmapOf(ph), full, ph.stamped)
+                    if (showDate && !ph.stamped) stamp(ph.at, bw - 12 * u, bh - 10 * u, 17 * u)
                 }
             }
             return out

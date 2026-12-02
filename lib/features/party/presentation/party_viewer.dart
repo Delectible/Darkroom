@@ -122,7 +122,7 @@ class _PartyPhotoViewerState extends ConsumerState<PartyPhotoViewer> {
   void _info() {
     final s = ref.read(partyProvider);
     if (s.activeId != widget.event.id) ref.read(partyProvider.notifier).select(widget.event);
-    unawaited(Navigator.of(context).push(PartyEventScreen.route()));
+    PartyEventScreen.open(Navigator.of(context));
   }
 
   @override

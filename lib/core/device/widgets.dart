@@ -13,6 +13,8 @@ import 'package:image/image.dart' as img;
 import '../../features/cameras/domain/camera_catalog.dart';
 import '../brand/app_look.dart';
 import '../db/favourites.dart';
+import '../processing/taken_date.dart';
+import '../../features/settings/application/settings_controllers.dart';
 import '../monetization/pro.dart';
 import '../monetization/allowance.dart';
 import '../db/media_repository.dart';
@@ -240,13 +242,28 @@ abstract final class WidgetBridge {
     return picked.values.take(16).toList();
   }
 
-  /// A pool photo: a 360 px JPEG, made on the CPU.
-  static Future<Uint8List?> _poolPicture(String path) async {
+  static bool _stampsNow(ProviderContainer c, String cameraId) {
+    if (!CameraCatalog.byId(cameraId).supportsTimestamp) return false;
+    try {
+      return c.read(cameraSettingsProvider.notifier).of(cameraId).timestamp;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Pool photos with their own date stamp burned in (TakenDate.stamped):
+  /// the widget keeps it in view and adds none.
+  static final _stamped = <String, bool>{};
+
+  /// A pool photo: a 360 px JPEG, made on the CPU; and whether its file says
+  /// it has a date stamp (null: not said).
+  static Future<(Uint8List, bool?)?> _poolPicture(String path) async {
     try {
       final bytes = await File(path).readAsBytes();
       return await Isolate.run(() {
         final d = img.decodeImage(bytes);
         if (d == null) return null;
+        final stamped = TakenDate.stamped(d.exif);
         final long = math.max(d.width, d.height);
         final small = long > 360
             ? img.copyResize(
@@ -255,7 +272,7 @@ abstract final class WidgetBridge {
                 height: d.height > d.width ? 360 : null,
               )
             : d;
-        return img.encodeJpg(small, quality: 74);
+        return (img.encodeJpg(small, quality: 74), stamped);
       });
     } catch (_) {
       return null;
@@ -496,8 +513,11 @@ abstract final class WidgetBridge {
       for (final p in pool) {
         if (_sentPool.contains(p.item.id)) continue;
         final path = _pictureOf(p.item);
-        final jpg = path == null ? null : await _poolPicture(path);
-        if (jpg != null) images['pool_${p.item.id}'] = jpg;
+        final pic = path == null ? null : await _poolPicture(path);
+        if (pic == null) continue;
+        images['pool_${p.item.id}'] = pic.$1;
+        // (older photos don't say: the camera's setting now is the best guess)
+        _stamped[p.item.id] = pic.$2 ?? _stampsNow(c, p.item.cameraId);
       }
       final stats = await _statsOf(c, film, sd, pending, board, party, now);
       final json = jsonEncode({
@@ -522,6 +542,7 @@ abstract final class WidgetBridge {
               'digital': p.digital,
               'cats': p.cats,
               'camera': CameraCatalog.byId(p.item.cameraId).name,
+              if (_stamped[p.item.id] ?? false) 'stamped': true,
             },
         ],
       });

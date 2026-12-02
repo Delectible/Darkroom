@@ -1057,6 +1057,8 @@ struct PoolPhoto {
   let digital: Bool
   let cats: [String]
   let camera: String
+  /// It carries its own date stamp (always bottom right).
+  var stamped = false
 
   /// The pool the app shared ("pool" in the data item, pictures in "photos").
   static func load() -> (list: [PoolPhoto], pictures: [String: String]) {
@@ -1082,7 +1084,8 @@ struct PoolPhoto {
       guard let id = p["id"] as? String, let at = p["at"] as? Double else { return nil }
       return PoolPhoto(
         id: id, at: Date(timeIntervalSince1970: at / 1000), digital: p["digital"] as? Bool ?? false,
-        cats: p["cats"] as? [String] ?? [], camera: p["camera"] as? String ?? "")
+        cats: p["cats"] as? [String] ?? [], camera: p["camera"] as? String ?? "",
+        stamped: p["stamped"] as? Bool ?? false)
     }
     return (list, (item("photos") as? [String: String]) ?? [:])
   }
@@ -1210,11 +1213,19 @@ private struct DateStamp: View {
   }
 }
 
+/// A photo filling its space. One with its own date stamp is cropped from
+/// its bottom right corner, where every stamp sits, so the stamp stays in
+/// view (and the widget adds none of its own).
 private struct PhotoFill: View {
   let image: UIImage?
+  var corner = false
   var body: some View {
     if let image {
-      Image(uiImage: image).resizable().scaledToFill()
+      Color.clear
+        .overlay(alignment: corner ? .bottomTrailing : .center) {
+          Image(uiImage: image).resizable().scaledToFill()
+        }
+        .clipped()
     } else {
       LinearGradient(
         colors: [Color(red: 0.96, green: 0.81, blue: 0.54), Color(red: 0.89, green: 0.54, blue: 0.31),
@@ -1271,7 +1282,8 @@ struct PhotoWidgetView: View {
     switch entry.style {
     case .print:
       VStack(spacing: 0) {
-        PhotoFill(image: entry.image).frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
+        PhotoFill(image: entry.image, corner: entry.photo?.stamped == true)
+          .frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
           .clipShape(RoundedRectangle(cornerRadius: 3))
           .id(id)
           .transition(.opacity)
@@ -1310,18 +1322,22 @@ struct PhotoWidgetView: View {
           .transition(.opacity)
         }
       }
-      .containerBackground(for: .widget) { PhotoFill(image: entry.image).id(id).transition(.opacity) }
+      .containerBackground(for: .widget) {
+        PhotoFill(image: entry.image, corner: entry.photo?.stamped == true).id(id).transition(.opacity)
+      }
     case .stamp:
       ZStack(alignment: .bottomTrailing) {
         Color.clear
-        if entry.showDate, let p = entry.photo {
+        if entry.showDate, let p = entry.photo, !p.stamped {
           DateStamp(at: p.at)
             .padding(.trailing, 12).padding(.bottom, 9)
             .id(id)
             .transition(.opacity)
         }
       }
-      .containerBackground(for: .widget) { PhotoFill(image: entry.image).id(id).transition(.opacity) }
+      .containerBackground(for: .widget) {
+        PhotoFill(image: entry.image, corner: entry.photo?.stamped == true).id(id).transition(.opacity)
+      }
     }
   }
 }
@@ -1336,10 +1352,10 @@ private struct Collage: View {
   private func tile(_ t: (PoolPhoto, UIImage?)) -> some View {
     Link(destination: photoLink(t.0)) {
       ZStack(alignment: .bottomTrailing) {
-        PhotoFill(image: t.1)
+        PhotoFill(image: t.1, corner: t.0.stamped)
           .frame(maxWidth: .infinity, maxHeight: .infinity)
           .clipped()
-        if showDate && style == .stamp {
+        if showDate && style == .stamp && !t.0.stamped {
           DateStamp(at: t.0.at, size: 11).padding(6)
         }
       }

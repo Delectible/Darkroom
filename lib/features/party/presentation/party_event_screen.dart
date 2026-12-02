@@ -36,7 +36,22 @@ export 'party_style.dart';
 class PartyEventScreen extends ConsumerStatefulWidget {
   const PartyEventScreen({super.key});
 
-  static Route<void> route() => partyRoute<void>((_) => const PartyEventScreen());
+  static const _name = 'party-event';
+  static int _open = 0;
+
+  static Route<void> route() =>
+      partyRoute<void>((_) => const PartyEventScreen(), settings: const RouteSettings(name: _name));
+
+  /// Opens Party Info: back to the one already under this screen if there
+  /// is one (so Info from a photo doesn't stack board, photo, info, board...
+  /// that Back has to walk through), else a new one.
+  static void open(NavigatorState nav) {
+    if (_open > 0) {
+      nav.popUntil((r) => r.settings.name == _name || r.isFirst);
+    } else {
+      unawaited(nav.push(route()));
+    }
+  }
 
   @override
   ConsumerState<PartyEventScreen> createState() => _PartyEventScreenState();
@@ -54,6 +69,7 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
   @override
   void initState() {
     super.initState();
+    PartyEventScreen._open++;
     unawaited(_refresh());
     // While it's open and the app is in front: the event every 30 s (the
     // count, the end, being made co-host); the guest list too for hosts,
@@ -72,6 +88,7 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
 
   @override
   void dispose() {
+    PartyEventScreen._open--;
     _poll?.cancel();
     super.dispose();
   }
@@ -780,9 +797,15 @@ class _InOut extends ConsumerWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
       decoration: BoxDecoration(
-        color: PartyStyle.card,
+        // Stepped in: outlined in safelight, with a faint wash of it.
+        color: shooting
+            ? Color.alphaBlend(PartyColors.safelight.withValues(alpha: .07), PartyStyle.card)
+            : PartyStyle.card,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: PartyStyle.line),
+        border: Border.all(
+          color: shooting ? PartyColors.safelight : PartyStyle.line,
+          width: shooting ? 1.5 : 1,
+        ),
       ),
       child: Row(
         children: [

@@ -33,4 +33,21 @@ abstract final class TakenDate {
     '-metadata',
     'creation_time=${taken.toUtc().toIso8601String()}',
   ];
+
+  // Whether a camera that can burn the date in did, in the EXIF comment,
+  // so the home screen widget can keep the stamp in view instead of adding
+  // its own.
+  static const _mark = 'Darkroom date stamp: ';
+
+  static void markStamped(img.ExifData exif, bool on) => exif.exifIfd['UserComment'] =
+      img.IfdValueUndefined.list('ASCII\u0000\u0000\u0000$_mark${on ? 'on' : 'off'}'.codeUnits);
+
+  /// Null: not said (a photo from before this was written).
+  static bool? stamped(img.ExifData exif) {
+    final v = exif.exifIfd['UserComment'];
+    if (v == null) return null;
+    final t = String.fromCharCodes(v.toData());
+    final i = t.indexOf(_mark);
+    return i < 0 ? null : t.startsWith('on', i + _mark.length);
+  }
 }

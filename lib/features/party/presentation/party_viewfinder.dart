@@ -8,6 +8,7 @@ import '../../../core/device/physical_orientation.dart';
 import '../../../core/device/upright.dart';
 import '../../../core/providers.dart';
 import '../../camera/application/camera_ui_state.dart' show PrefKeys;
+import '../application/party_data.dart';
 import '../application/party_state.dart';
 import '../application/party_uploader.dart';
 import '../domain/party_event.dart';
@@ -384,6 +385,12 @@ class _DashedPill extends CustomPainter {
   bool shouldRepaint(_DashedPill old) => old.color != color;
 }
 
+/// Held back because nobody else is at the party yet (party_uploader.dart).
+bool _alone(WidgetRef ref, PartyEvent event) {
+  final e = ref.watch(partyProvider).events.where((e) => e.id == event.id).firstOrNull ?? event;
+  return e.liveAt(DateTime.now()) && partyAlone(e);
+}
+
 /// The chip's sheet: the event, what's waiting to send, Leave.
 Future<void> showPartyShootingSheet(BuildContext context, PartyEvent event) {
   return showUprightSheet<void>(
@@ -417,7 +424,7 @@ Future<void> showPartyShootingSheet(BuildContext context, PartyEvent event) {
                     : Padding(
                         padding: const EdgeInsets.only(top: 6),
                         child: Text(
-                          '$n ${n == 1 ? 'photo' : 'photos'} waiting to send. They go by themselves once there\'s signal.',
+                          '$n ${n == 1 ? 'photo' : 'photos'} waiting to send. ${_alone(ref, event) ? 'These will be uploaded when someone else joins the party.' : 'They go by themselves once there\'s signal.'}',
                           style: const TextStyle(color: PartyStyle.muted, fontSize: 13.5),
                         ),
                       ),

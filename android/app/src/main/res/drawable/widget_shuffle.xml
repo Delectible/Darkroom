@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The photo widget's refresh button: a round arrow (Material "refresh",
+     Apache 2.0) on a dark circle. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="oval">
+            <solid android:color="#73000000" />
+        </shape>
+    </item>
+    <item android:drawable="@drawable/widget_shuffle_arrow" android:top="7dp" android:bottom="7dp" android:left="7dp" android:right="7dp" />
+</layer-list>

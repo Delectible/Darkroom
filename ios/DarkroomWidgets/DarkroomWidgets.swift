@@ -80,7 +80,11 @@ struct Shared {
 
   /// What the app last wrote (AppDelegate.writeWidgets): one item in the
   /// keychain group the app and its widgets share.
-  static func load() -> Shared {
+  /// [images] false: none of the pictures decoded (the lock screen's
+  /// widgets show none, and get little memory: decoding every camera and
+  /// print there could run the widget out, and the lock screen showed
+  /// "nothing developing" for a moment, or caught up late).
+  static func load(images: Bool = true) -> Shared {
     guard let prefix = Bundle.main.object(forInfoDictionaryKey: "DarkroomKeychainPrefix") as? String,
       !prefix.isEmpty, !prefix.hasPrefix("$")
     else { return Shared() }
@@ -101,7 +105,7 @@ struct Shared {
     s.ready = (json["ready"] as? [Double] ?? []).map { Date(timeIntervalSince1970: $0 / 1000) }
     s.started = (json["started"] as? [Double] ?? []).map { Date(timeIntervalSince1970: $0 / 1000) }
     s.board = json["board"] as? Int ?? 0
-    let pictures = json["pictures"] as? [String: String] ?? [:]
+    let pictures = images ? json["pictures"] as? [String: String] ?? [:] : [:]
     func cams(_ list: Any?) -> [Camera] {
       (list as? [[String: Any]] ?? []).prefix(3).compactMap { c in
         guard let id = c["id"] as? String, let name = c["name"] as? String else { return nil }
@@ -288,12 +292,17 @@ struct Provider: AppIntentTimelineProvider {
 
   func placeholder(in context: Context) -> Entry { Entry(date: Date(), shared: sample()) }
 
+  private func light(_ context: Context) -> Bool {
+    let lockScreen: [WidgetFamily] = [.accessoryCircular, .accessoryRectangular, .accessoryInline]
+    return lockScreen.contains(context.family)
+  }
+
   func snapshot(for config: DarkroomIntent, in context: Context) async -> Entry {
-    Entry(date: Date(), shared: context.isPreview ? sample() : .load(), options: config.options)
+    Entry(date: Date(), shared: context.isPreview ? sample() : .load(images: !light(context)), options: config.options)
   }
 
   func timeline(for config: DarkroomIntent, in context: Context) async -> Timeline<Entry> {
-    let shared = Shared.load()
+    let shared = Shared.load(images: !light(context))
     let now = Date()
     // at each ready time (the count), and every half hour for a day (the
     // print's "2 hours ago")
@@ -723,7 +732,9 @@ private struct StatsGrid: View {
                 .minimumScaleFactor(0.8)
             }
             .padding(.horizontal, 9).padding(.vertical, 7)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
+            // (the boxes share the column's height: no gap above them on
+            // a tall widget)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Palette.tile))
           }
         }
@@ -926,7 +937,8 @@ private struct RectangularView: View {
             Text("Nothing developing")
               .font(.system(size: 16, weight: .semibold))
               .lineLimit(1)
-              .minimumScaleFactor(0.8)
+              .minimumScaleFactor(0.6)
+              .allowsTightening(true)
             Text("Tap to shoot")
               .font(.system(size: 13))
               .opacity(0.8)
@@ -1017,7 +1029,7 @@ struct OpenDarkroomControl: ControlWidget {
 @available(iOS 18.0, *)
 struct LookProvider: ControlValueProvider {
   var previewValue: String { "eyeless" }
-  func currentValue() async throws -> String { Shared.load().look }
+  func currentValue() async throws -> String { Shared.load(images: false).look }
 }
 
 // MARK: - Photo widget (a photo of yours, now and then)
@@ -1188,7 +1200,9 @@ struct PhotoProvider: AppIntentTimelineProvider {
       }
       if let i = times.lastIndex(where: { $0 <= now }) { times = Array(times[i...]) }
     }
-    let salt = UInt64(config.source.rawValue.utf8.reduce(0) { $0 &* 31 &+ Int($1) } & 0xffff)
+    // (the refresh button: each tap a new pick, now)
+    let shuffle = UInt64(max(0, UserDefaults.standard.integer(forKey: ShufflePhotoIntent.key)))
+    let salt = UInt64(config.source.rawValue.utf8.reduce(0) { $0 &* 31 &+ Int($1) } & 0xffff) ^ (shuffle &* 0x9E37_79B9)
     var entries: [PhotoEntry] = []
     for t in times {
       var rng = Seeded(UInt64(t.timeIntervalSince1970) ^ salt)
@@ -1198,6 +1212,33 @@ struct PhotoProvider: AppIntentTimelineProvider {
         style: config.style, showDate: config.showDate, collage: config.collage))
     }
     return Timeline(entries: entries, policy: .atEnd)
+  }
+}
+
+/// The photo widget's refresh button: another photo now (the widget's
+/// timeline is made again with a new pick).
+struct ShufflePhotoIntent: AppIntent {
+  static let title: LocalizedStringResource = "Another photo"
+  static let key = "photoShuffle"
+
+  func perform() async throws -> some IntentResult {
+    UserDefaults.standard.set(UserDefaults.standard.integer(forKey: Self.key) &+ 1, forKey: Self.key)
+    return .result()
+  }
+}
+
+/// The small round button in the corner.
+private struct ShuffleButton: View {
+  var body: some View {
+    Button(intent: ShufflePhotoIntent()) {
+      Image(systemName: "arrow.triangle.2.circlepath")
+        .font(.system(size: 12, weight: .semibold))
+        .foregroundStyle(.white)
+        .frame(width: 26, height: 26)
+        .background(Circle().fill(.black.opacity(0.45)))
+    }
+    .buttonStyle(.plain)
+    .padding(8)
   }
 }
 
@@ -1276,10 +1317,14 @@ struct PhotoWidgetView: View {
       .containerBackground(for: .widget) { Palette.paper }
     } else if let tiles = collage {
       Collage(tiles: tiles, style: entry.style, showDate: entry.showDate, grid: family == .systemLarge && tiles.count == 4)
+        .overlay(alignment: .topTrailing) { if !entry.sample { ShuffleButton() } }
         .widgetURL(url)
         .containerBackground(for: .widget) { entry.style == .print ? Color(red: 0.953, green: 0.933, blue: 0.902) : Palette.paper }
     } else {
-      content.widgetURL(url)
+      content
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .topTrailing) { if !entry.sample { ShuffleButton() } }
+        .widgetURL(url)
     }
   }
 

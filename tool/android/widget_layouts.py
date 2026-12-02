@@ -221,6 +221,7 @@ def stat(i):
                 android:layout_height="match_parent"
                 android:layout_weight="1"{gap}
                 android:background="@drawable/widget_tile"
+                android:gravity="center_vertical"
                 android:orientation="vertical"
                 android:paddingStart="9dp"
                 android:paddingTop="7dp"
@@ -285,13 +286,15 @@ large=f'''<?xml version="1.0" encoding="utf-8"?>
             <LinearLayout
                 android:id="@+id/statRow1"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="0dp"
+                android:layout_weight="1"
                 android:orientation="horizontal">
 {ind(stat(1),4)}{ind(stat(2),4)}            </LinearLayout>
             <LinearLayout
                 android:id="@+id/statRow2"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="0dp"
+                android:layout_weight="1"
                 android:layout_marginTop="6dp"
                 android:orientation="horizontal">
 {ind(stat(3),4)}{ind(stat(4),4)}            </LinearLayout>

@@ -162,7 +162,8 @@
             <LinearLayout
                 android:id="@+id/statRow1"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="0dp"
+                android:layout_weight="1"
                 android:orientation="horizontal">
                 <LinearLayout
                     android:id="@+id/stat1"
@@ -170,6 +171,7 @@
                     android:layout_height="match_parent"
                     android:layout_weight="1"
                     android:background="@drawable/widget_tile"
+                    android:gravity="center_vertical"
                     android:orientation="vertical"
                     android:paddingStart="9dp"
                     android:paddingTop="7dp"
@@ -204,6 +206,7 @@
                     android:layout_weight="1"
                     android:layout_marginStart="6dp"
                     android:background="@drawable/widget_tile"
+                    android:gravity="center_vertical"
                     android:orientation="vertical"
                     android:paddingStart="9dp"
                     android:paddingTop="7dp"
@@ -235,7 +238,8 @@
             <LinearLayout
                 android:id="@+id/statRow2"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="0dp"
+                android:layout_weight="1"
                 android:layout_marginTop="6dp"
                 android:orientation="horizontal">
                 <LinearLayout
@@ -244,6 +248,7 @@
                     android:layout_height="match_parent"
                     android:layout_weight="1"
                     android:background="@drawable/widget_tile"
+                    android:gravity="center_vertical"
                     android:orientation="vertical"
                     android:paddingStart="9dp"
                     android:paddingTop="7dp"
@@ -278,6 +283,7 @@
                     android:layout_weight="1"
                     android:layout_marginStart="6dp"
                     android:background="@drawable/widget_tile"
+                    android:gravity="center_vertical"
                     android:orientation="vertical"
                     android:paddingStart="9dp"
                     android:paddingTop="7dp"

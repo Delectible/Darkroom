@@ -373,6 +373,9 @@ class DarkroomWidget : AppWidgetProvider() {
             for ((i, raw) in polys.withIndex()) {
                 val q = inset(raw, 3 * d)
                 val path = roundedPath(q, 11 * d)
+                // (opaque: the outline's faint colour left on the paint made
+                // every slice after the first nearly see-through)
+                paint.color = Color.WHITE
                 paint.shader = android.graphics.LinearGradient(0f, 0f, 0f, h, Color.rgb(44, 44, 53), Color.rgb(27, 27, 33), android.graphics.Shader.TileMode.CLAMP)
                 paint.style = Paint.Style.FILL
                 c.drawPath(path, paint)

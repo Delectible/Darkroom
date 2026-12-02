@@ -51,7 +51,7 @@ class DarkroomWidget : AppWidgetProvider() {
                     listOfNotNull(
                         if (o.optJSONObject("latest") != null) "__latest" else null,
                         if (o.optJSONObject("upcoming") != null) "__upcoming" else null,
-                    )
+                    ) + (1..(o.optJSONArray("stack")?.length() ?: 0)).map { "__stack$it" }
                 dir.listFiles()?.forEach { if (it.nameWithoutExtension !in ids) it.delete() }
             } catch (e: Exception) {
                 // (kept as they were)
@@ -89,6 +89,8 @@ class DarkroomWidget : AppWidgetProvider() {
             val cameras: List<Pair<String, String>>,
             val recent: List<Pair<String, String>> = emptyList(),
             val latest: Print? = null,
+            /// A couple of the prints before the latest (stacked behind it).
+            val stack: List<Print> = emptyList(),
             val upcoming: Print? = null,
             val party: Party? = null,
         )
@@ -117,7 +119,14 @@ class DarkroomWidget : AppWidgetProvider() {
                 }
                 Data(
                     o.optString("look", "classic"), ready, o.optInt("board"), cams, camsOf(o.optJSONArray("recent")),
-                    print("latest", "__latest"), print("upcoming", "__upcoming"), party,
+                    print("latest", "__latest"),
+                    o.optJSONArray("stack")?.let { a ->
+                        (0 until a.length()).map { i ->
+                            val it = a.getJSONObject(i)
+                            Print("__stack${i + 1}", it.optString("id"), it.optBoolean("digital"), it.optLong("at"), it.optDouble("tilt", 0.0).toFloat())
+                        }
+                    } ?: emptyList(),
+                    print("upcoming", "__upcoming"), party,
                 )
             } catch (e: Exception) {
                 Data("classic", emptyList(), 0, emptyList())
@@ -183,7 +192,11 @@ class DarkroomWidget : AppWidgetProvider() {
             // developer, else the newest before it), or the board's count.
             val print = if (developing > 0 || showParty || opt.idle != "print") null
             else listOfNotNull(data.latest, data.upcoming).filter { it.at <= now }.maxByOrNull { it.at }
-            val printBitmap = print?.let { printBitmap(context, File(File(context.filesDir, "widget"), "${it.file}.png"), it) }
+            // (the prints before it, stacked behind: the last one out goes
+            // behind once the next takes its place; only as many as there are)
+            val behind = if (print == null) emptyList() else
+                (listOfNotNull(data.latest) + data.stack).filter { it.id != print.id && it.at <= now }.take(2)
+            val printBitmap = print?.let { printBitmap(context, it, behind) }
             views.setViewVisibility(R.id.printBox, if (printBitmap != null) View.VISIBLE else View.GONE)
             views.setViewVisibility(R.id.countBox, if (printBitmap != null) View.GONE else View.VISIBLE)
             views.setViewVisibility(R.id.spacer, if (printBitmap != null) View.GONE else View.VISIBLE)
@@ -194,6 +207,21 @@ class DarkroomWidget : AppWidgetProvider() {
             fun line(v: Int, text: String?) {
                 views.setViewVisibility(v, if (text == null) View.GONE else View.VISIBLE)
                 if (text != null) views.setTextViewText(v, text)
+            }
+            // The big number: a roll up to the new one when it changes.
+            fun count(n: Int?) {
+                views.setViewVisibility(R.id.countFlip, if (n == null) View.GONE else View.VISIBLE)
+                if (n == null) return
+                val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                val was = prefs.getInt("w$id.count", -1)
+                var side = prefs.getInt("w$id.countSide", 0)
+                if (was != n) {
+                    views.setTextViewText(if (side == 0) R.id.count0 else R.id.count1, if (was < 0) n.toString() else was.toString())
+                    side = 1 - side
+                    prefs.edit().putInt("w$id.count", n).putInt("w$id.countSide", side).apply()
+                }
+                views.setTextViewText(if (side == 0) R.id.count0 else R.id.count1, n.toString())
+                views.setDisplayedChild(R.id.countFlip, side)
             }
             fun countdown(prefix: String?) {
                 if (prefix == null || pending.isEmpty()) {
@@ -211,25 +239,25 @@ class DarkroomWidget : AppWidgetProvider() {
                 // and its hours under it.
                 val open = now >= party.starts
                 line(R.id.partyLabel, if (open) "PARTY PHOTOS" else null)
-                line(R.id.count, if (open) party.shots.toString() else null)
+                count(if (open) party.shots else null)
                 line(R.id.label, if (open && party.mine > 0) "${party.mine} yours" else null)
                 countdown(if (inParty && developing > 0) "$developing developing · " else null)
                 line(R.id.idle, party.name + "\n" + (if (open) party.live else party.opens))
             } else if (developing > 0) {
                 line(R.id.partyLabel, null)
-                line(R.id.count, developing.toString())
+                count(developing)
                 line(R.id.label, if (developing == 1) "photo developing" else "photos developing")
                 countdown("Next ready in ")
                 line(R.id.idle, null)
             } else if (opt.idle == "board" && data.board > 0) {
                 line(R.id.partyLabel, null)
-                line(R.id.count, data.board.toString())
+                count(data.board)
                 line(R.id.label, if (data.board == 1) "print on the board" else "prints on the board")
                 countdown(null)
                 line(R.id.idle, null)
             } else {
                 line(R.id.partyLabel, null)
-                line(R.id.count, null)
+                count(null)
                 line(R.id.label, null)
                 countdown(null)
                 line(R.id.idle, "Nothing taken yet. Start shooting now!")
@@ -336,17 +364,19 @@ class DarkroomWidget : AppWidgetProvider() {
             val minutes = ((now - p.at) / 60000).toInt()
             val ago = when {
                 minutes < 1 -> "just now"
-                minutes < 60 -> if (minutes == 1) "1 minute ago" else "$minutes minutes ago"
-                minutes < 24 * 60 -> (minutes / 60).let { if (it == 1) "1 hour ago" else "$it hours ago" }
-                else -> (minutes / (24 * 60)).let { if (it == 1) "1 day ago" else "$it days ago" }
+                minutes < 60 -> "${minutes}m ago"
+                minutes < 24 * 60 -> "${minutes / 60}h ago"
+                else -> "${minutes / (24 * 60)}d ago"
             }
             return (if (p.digital) "Took " else "Developed ") + ago
         }
 
         /// The photo as a little print: a white border, a soft shadow, and its
         /// own slight tilt (widgets can't turn a picture themselves).
-        private fun printBitmap(context: Context, file: File, p: Print): Bitmap? {
-            val photo = (if (file.exists()) BitmapFactory.decodeFile(file.path) else null) ?: return null
+        private fun printBitmap(context: Context, p: Print, behind: List<Print>): Bitmap? {
+            val dir = File(context.filesDir, "widget")
+            fun load(x: Print) = File(dir, "${x.file}.png").let { if (it.exists()) BitmapFactory.decodeFile(it.path) else null }
+            val photo = load(p) ?: return null
             val d = context.resources.displayMetrics.density
             val maxW = 120 * d
             val maxH = 92 * d
@@ -354,18 +384,34 @@ class DarkroomWidget : AppWidgetProvider() {
             val scale = minOf((maxW - 2 * border) / photo.width, (maxH - 2 * border) / photo.height)
             val w = photo.width * scale + 2 * border
             val h = photo.height * scale + 2 * border
-            val pad = 10 * d
+            val pad = 14 * d
             val out = Bitmap.createBitmap((w + 2 * pad).toInt(), (h + 2 * pad).toInt(), Bitmap.Config.ARGB_8888)
             val c = Canvas(out)
-            c.rotate(p.tilt, out.width / 2f, out.height / 2f)
-            val card = RectF(pad, pad, pad + w, pad + h)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-            paint.color = Color.rgb(244, 239, 230)
-            paint.setShadowLayer(3 * d, 0f, 2 * d, Color.argb(128, 0, 0, 0))
-            c.drawRoundRect(card, 3 * d, 3 * d, paint)
-            paint.clearShadowLayer()
-            c.drawBitmap(photo, null, RectF(card.left + border, card.top + border, card.right - border, card.bottom - border), paint)
-            photo.recycle()
+            fun card(b: Bitmap, angle: Float, dx: Float, dy: Float, k: Float) {
+                c.save()
+                c.translate(out.width / 2f + dx, out.height / 2f + dy)
+                c.rotate(angle)
+                c.scale(k, k)
+                // (each in its own shape, fitted to the same box)
+                val s = minOf((maxW - 2 * border) / b.width, (maxH - 2 * border) / b.height)
+                val cw = b.width * s + 2 * border
+                val ch = b.height * s + 2 * border
+                val r = RectF(-cw / 2, -ch / 2, cw / 2, ch / 2)
+                paint.color = Color.rgb(244, 239, 230)
+                paint.setShadowLayer(3 * d, 0f, 2 * d, Color.argb(128, 0, 0, 0))
+                c.drawRoundRect(r, 3 * d, 3 * d, paint)
+                paint.clearShadowLayer()
+                c.drawBitmap(b, null, RectF(r.left + border, r.top + border, r.right - border, r.bottom - border), paint)
+                c.restore()
+                b.recycle()
+            }
+            // the ones before it, stacked and staggered behind
+            for ((i, x) in behind.withIndex().reversed()) {
+                val b = load(x) ?: continue
+                card(b, (if (i == 0) -7f else 8f) + x.tilt * 0.5f, (if (i == 0) -7f else 8f) * d, (if (i == 0) -3f else 2f) * d, 0.9f - i * 0.05f)
+            }
+            card(photo, p.tilt, 0f, 0f, 1f)
             return out
         }
 

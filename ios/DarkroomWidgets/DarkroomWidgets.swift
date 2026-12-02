@@ -50,6 +50,8 @@ struct Shared {
   /// (shown once it's out).
   var latest: Print?
   var upcoming: Print?
+  /// A couple of the prints before the latest (stacked behind it).
+  var stack: [Print] = []
 
   /// The Party Roll the camera is in (or stepped out of, or waiting for):
   /// its numbers instead of the latest print, until it ends.
@@ -109,6 +111,14 @@ struct Shared {
     func print(_ key: String, _ name: String) -> Print? {
       guard let p = json[key] as? [String: Any], let at = p["at"] as? Double, let id = p["id"] as? String,
         let image = pictures[name].flatMap({ Data(base64Encoded: $0) }).flatMap({ UIImage(data: $0) })
+      else { return nil }
+      return Print(
+        id: id, digital: p["digital"] as? Bool ?? false, at: Date(timeIntervalSince1970: at / 1000),
+        tilt: p["tilt"] as? Double ?? 0, image: image)
+    }
+    s.stack = (json["stack"] as? [[String: Any]] ?? []).enumerated().compactMap { i, p in
+      guard let at = p["at"] as? Double, let id = p["id"] as? String,
+        let image = pictures["__stack\(i + 1)"].flatMap({ Data(base64Encoded: $0) }).flatMap({ UIImage(data: $0) })
       else { return nil }
       return Print(
         id: id, digital: p["digital"] as? Bool ?? false, at: Date(timeIntervalSince1970: at / 1000),
@@ -189,6 +199,11 @@ struct Entry: TimelineEntry {
   var print: Shared.Print? {
     [shared.latest, shared.upcoming].compactMap { $0 }.filter { $0.at <= date }.max { $0.at < $1.at }
   }
+  /// The prints stacked behind it, newest first (as many as there are, up to two).
+  var behind: [Shared.Print] {
+    let top = print?.id
+    return ([shared.latest].compactMap { $0 } + shared.stack).filter { $0.id != top && $0.at <= date }.prefix(2).map { $0 }
+  }
 
   /// Where a tap goes: developing, the Corkboard; the latest print, that
   /// print (film, on the Corkboard) or photo (digital, in Darkroom 98);
@@ -216,9 +231,9 @@ struct Entry: TimelineEntry {
     let ago: String
     switch minutes {
     case ..<1: ago = "just now"
-    case ..<60: ago = minutes == 1 ? "1 minute ago" : "\(minutes) minutes ago"
-    case ..<(24 * 60): let h = minutes / 60; ago = h == 1 ? "1 hour ago" : "\(h) hours ago"
-    default: let d = minutes / (24 * 60); ago = d == 1 ? "1 day ago" : "\(d) days ago"
+    case ..<60: ago = "\(minutes)m ago"
+    case ..<(24 * 60): ago = "\(minutes / 60)h ago"
+    default: ago = "\(minutes / (24 * 60))d ago"
     }
     return (p.digital ? "Took " : "Developed ") + ago
   }
@@ -327,8 +342,8 @@ private struct NextLine: View {
   var prefix = "Next ready in "
   var body: some View {
     (Text(prefix) + Text(next, style: .relative))
-      .lineLimit(1)
-      .minimumScaleFactor(0.8)
+      .lineLimit(2)
+      .minimumScaleFactor(0.7)
   }
 }
 
@@ -350,6 +365,8 @@ private struct CountBlock: View {
         Text(entry.developing == 1 ? "photo developing" : "photos developing")
           .font(.body(14))
           .foregroundStyle(Palette.ink.opacity(0.85))
+          .lineLimit(1)
+          .minimumScaleFactor(0.7)
         if let next = entry.next {
           NextLine(next: next)
             .font(.body(12))
@@ -360,13 +377,17 @@ private struct CountBlock: View {
         Text("\(entry.board)")
           .font(.number(big))
           .foregroundStyle(Palette.ink)
+          .contentTransition(.numericText())
         Text(entry.board == 1 ? "print on the board" : "prints on the board")
           .font(.body(14))
           .foregroundStyle(Palette.ink.opacity(0.85))
+          .lineLimit(2)
+          .minimumScaleFactor(0.7)
       } else {
         Text("Nothing taken yet. Start shooting now!")
           .font(.body(14))
           .foregroundStyle(Palette.ink.opacity(0.85))
+          .minimumScaleFactor(0.7)
           .fixedSize(horizontal: false, vertical: true)
       }
     }
@@ -427,27 +448,47 @@ private struct PrintView: View {
   let print: Shared.Print
   var center = true
 
+  private func card(_ p: Shared.Print) -> some View {
+    Image(uiImage: p.image)
+      .resizable()
+      .scaledToFill()
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .clipped()
+      .padding(4)
+      .background(Color(red: 0.957, green: 0.937, blue: 0.902))
+      .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+      .shadow(color: .black.opacity(0.5), radius: 3, y: 2)
+  }
+
   var body: some View {
     VStack(alignment: center ? .center : .leading, spacing: 6) {
-      Image(uiImage: print.image)
-        .resizable()
-        .scaledToFill()
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipped()
-        .padding(4)
-        .background(Color(red: 0.957, green: 0.937, blue: 0.902))
-        .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
-        .shadow(color: .black.opacity(0.5), radius: 3, y: 2)
-        .rotationEffect(.degrees(print.tilt))
-        // (room for the tilt and the shadow: the wide widget's print ran
-        // over the first camera tile)
-        .padding(.horizontal, 10)
-        .padding(.top, 6)
+      ZStack {
+        // the prints before it, stacked and staggered behind (as many as
+        // there are, up to two)
+        ForEach(Array(entry.behind.enumerated().reversed()), id: \.element.id) { i, p in
+          card(p)
+            .scaleEffect(0.9 - Double(i) * 0.05)
+            .rotationEffect(.degrees((i == 0 ? -7 : 8) + p.tilt * 0.5))
+            .offset(x: i == 0 ? -7 : 8, y: i == 0 ? -3 : 2)
+            .opacity(0.95)
+        }
+        card(print)
+          .rotationEffect(.degrees(print.tilt))
+          .id(print.id)
+          .transition(.push(from: .bottom).combined(with: .opacity))
+      }
+      // (room for the tilt and the shadow: the wide widget's print ran
+      // over the first camera tile)
+      .padding(.horizontal, 12)
+      .padding(.top, 6)
       Text(entry.caption(print))
         .font(.body(12))
         .foregroundStyle(Palette.muted)
-        .lineLimit(1)
-        .minimumScaleFactor(0.8)
+        .lineLimit(2)
+        .minimumScaleFactor(0.7)
+        .multilineTextAlignment(center ? .center : .leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .contentTransition(.opacity)
     }
   }
 }
@@ -802,6 +843,7 @@ struct PhotoIntent: WidgetConfigurationIntent {
   @Parameter(title: "Photos from", default: .everything) var source: PhotoSource
   @Parameter(title: "Style", default: .stamp) var style: PhotoStyle
   @Parameter(title: "Show the date", default: true) var showDate: Bool
+  @Parameter(title: "Collage when there's room", default: true) var collage: Bool
 }
 
 struct PoolPhoto {
@@ -843,11 +885,17 @@ struct PoolPhoto {
 
 struct PhotoEntry: TimelineEntry {
   let date: Date
-  let photo: PoolPhoto?
-  let image: UIImage?
+  /// The photo shown, then (collage) a few more.
+  var photos: [(PoolPhoto, UIImage?)] = []
   let style: PhotoStyle
   let showDate: Bool
+  var collage = true
   var sample = false
+  /// Nothing to show: why (nothing taken at all, or nothing of that kind).
+  var empty: String? = nil
+
+  var photo: PoolPhoto? { photos.first?.0 }
+  var image: UIImage? { photos.first?.1 }
 }
 
 /// A small seeded random (the same picks for the same slot, every redraw).
@@ -863,34 +911,46 @@ private struct Seeded: RandomNumberGenerator {
   }
 }
 
+/// What to say when a source has nothing yet.
+private func emptyText(_ source: PhotoSource, anything: Bool) -> String {
+  guard anything else { return "Nothing taken yet.\nStart shooting now!" }
+  switch source {
+  case .everything: return "Nothing taken yet.\nStart shooting now!"
+  case .film: return "No film prints yet.\nLoad a roll and shoot!"
+  case .digital: return "No digital photos yet.\nGrab a digital camera!"
+  case .favourites: return "No favourites yet.\nTap the star on a print you love."
+  case .party: return "No Party Roll photos yet.\nSave some from a party."
+  }
+}
+
 struct PhotoProvider: AppIntentTimelineProvider {
   func placeholder(in context: Context) -> PhotoEntry {
-    PhotoEntry(date: Date(), photo: nil, image: nil, style: .stamp, showDate: true, sample: true)
+    PhotoEntry(date: Date(), style: .stamp, showDate: true, sample: true)
+  }
+
+  private func image(_ p: PoolPhoto, _ pics: [String: String]) -> UIImage? {
+    pics[p.id].flatMap { Data(base64Encoded: $0) }.flatMap { UIImage(data: $0) }
   }
 
   func snapshot(for config: PhotoIntent, in context: Context) async -> PhotoEntry {
     let (list, pics) = PoolPhoto.load()
-    let p = list.first { pics[$0.id] != nil }
-    guard let p else {
-      return PhotoEntry(date: Date(), photo: nil, image: nil, style: config.style, showDate: config.showDate,
-        sample: context.isPreview)
+    let have = list.filter { pics[$0.id] != nil }
+    if have.isEmpty {
+      return PhotoEntry(date: Date(), style: config.style, showDate: config.showDate, collage: config.collage,
+        sample: context.isPreview, empty: context.isPreview ? nil : emptyText(.everything, anything: false))
     }
-    return entry(p, pics, Date(), config)
-  }
-
-  private func entry(_ p: PoolPhoto, _ pics: [String: String], _ date: Date, _ config: PhotoIntent) -> PhotoEntry {
-    let image = pics[p.id].flatMap { Data(base64Encoded: $0) }.flatMap { UIImage(data: $0) }
-    return PhotoEntry(date: date, photo: p, image: image, style: config.style, showDate: config.showDate)
+    return PhotoEntry(date: Date(), photos: have.prefix(4).map { ($0, image($0, pics)) }, style: config.style,
+      showDate: config.showDate, collage: config.collage)
   }
 
   func timeline(for config: PhotoIntent, in context: Context) async -> Timeline<PhotoEntry> {
     let (all, pics) = PoolPhoto.load()
-    let list = all.filter { p in
-      pics[p.id] != nil && (config.source == .everything || p.cats.contains(config.source.rawValue))
-    }
+    let have = all.filter { pics[$0.id] != nil }
+    let list = have.filter { config.source == .everything || $0.cats.contains(config.source.rawValue) }
     let now = Date()
     guard !list.isEmpty else {
-      let e = PhotoEntry(date: now, photo: nil, image: nil, style: config.style, showDate: config.showDate)
+      let e = PhotoEntry(date: now, style: config.style, showDate: config.showDate, collage: config.collage,
+        empty: emptyText(config.source, anything: !have.isEmpty))
       return Timeline(entries: [e], policy: .after(now.addingTimeInterval(6 * 3600)))
     }
     // Change times: each hour / day from a fixed start, or random gaps of
@@ -914,34 +974,41 @@ struct PhotoProvider: AppIntentTimelineProvider {
       }
       if let i = times.lastIndex(where: { $0 <= now }) { times = Array(times[i...]) }
     }
+    let salt = UInt64(config.source.rawValue.utf8.reduce(0) { $0 &* 31 &+ Int($1) } & 0xffff)
     var entries: [PhotoEntry] = []
     for t in times {
-      var rng = Seeded(UInt64(t.timeIntervalSince1970) ^ UInt64(config.source.rawValue.utf8.reduce(0) { $0 &* 31 &+ Int($1) } & 0xffff))
-      let p = list[Int.random(in: 0..<list.count, using: &rng)]
-      entries.append(entry(p, pics, max(t, now), config))
+      var rng = Seeded(UInt64(t.timeIntervalSince1970) ^ salt)
+      // (the photo, then up to three more for a collage, none twice)
+      let picks = list.shuffled(using: &rng).prefix(4)
+      entries.append(PhotoEntry(date: max(t, now), photos: picks.map { ($0, image($0, pics)) },
+        style: config.style, showDate: config.showDate, collage: config.collage))
     }
     return Timeline(entries: entries, policy: .atEnd)
   }
 }
 
-struct PhotoWidgetView: View {
-  let entry: PhotoEntry
-  @Environment(\.widgetFamily) var family
+private func photoLink(_ p: PoolPhoto) -> URL { link(p.digital ? "photo/\(p.id)" : "print/\(p.id)") }
 
-  private var stamp: String {
-    guard let at = entry.photo?.at else { return "" }
+/// The orange date a film camera burns into the corner.
+private struct DateStamp: View {
+  let at: Date
+  var size: CGFloat = 17
+  var body: some View {
     let f = DateFormatter()
     f.dateFormat = "''yy MM dd"
-    return f.string(from: at)
+    return Text(f.string(from: at))
+      .font(.system(size: size, weight: .medium, design: .monospaced))
+      .foregroundStyle(Color(red: 1, green: 0.6, blue: 0.18))
+      .shadow(color: Color(red: 1, green: 0.48, blue: 0).opacity(0.7), radius: 4)
+      .lineLimit(1)
+      .minimumScaleFactor(0.6)
   }
+}
 
-  private var url: URL {
-    guard let p = entry.photo else { return link("camera") }
-    return link(p.digital ? "photo/\(p.id)" : "print/\(p.id)")
-  }
-
-  @ViewBuilder private var picture: some View {
-    if let image = entry.image {
+private struct PhotoFill: View {
+  let image: UIImage?
+  var body: some View {
+    if let image {
       Image(uiImage: image).resizable().scaledToFill()
     } else {
       LinearGradient(
@@ -950,35 +1017,68 @@ struct PhotoWidgetView: View {
         startPoint: .top, endPoint: .bottom)
     }
   }
+}
+
+struct PhotoWidgetView: View {
+  let entry: PhotoEntry
+  @Environment(\.widgetFamily) var family
+
+  private var url: URL { entry.photo.map(photoLink) ?? link("camera") }
+
+  /// A collage when it's turned on, the widget is big enough and there are
+  /// enough photos: three across (wide), four in a grid (large).
+  private var collage: [(PoolPhoto, UIImage?)]? {
+    guard entry.collage else { return nil }
+    switch family {
+    case .systemMedium where entry.photos.count >= 3: return Array(entry.photos.prefix(3))
+    case .systemLarge where entry.photos.count >= 4: return Array(entry.photos.prefix(4))
+    case .systemLarge where entry.photos.count >= 2: return Array(entry.photos.prefix(2))
+    default: return nil
+    }
+  }
 
   var body: some View {
-    if entry.photo == nil && !entry.sample {
-      VStack(spacing: 6) {
-        Wordmark()
-        Text("Nothing taken yet.\nStart shooting now!")
-          .font(.body(15)).foregroundStyle(Palette.ink).multilineTextAlignment(.center)
+    if let why = entry.empty {
+      VStack(spacing: 8) {
+        Image(systemName: "photo.on.rectangle.angled")
+          .font(.system(size: 26, weight: .light))
+          .foregroundStyle(Palette.muted)
+        Text(why)
+          .font(.body(14))
+          .foregroundStyle(Palette.ink)
+          .multilineTextAlignment(.center)
+          .minimumScaleFactor(0.7)
       }
-      .padding(12)
+      .padding(14)
       .widgetURL(link("camera"))
       .containerBackground(for: .widget) { Palette.paper }
+    } else if let tiles = collage {
+      Collage(tiles: tiles, style: entry.style, showDate: entry.showDate, grid: family == .systemLarge && tiles.count == 4)
+        .widgetURL(url)
+        .containerBackground(for: .widget) { entry.style == .print ? Color(red: 0.953, green: 0.933, blue: 0.902) : Palette.paper }
     } else {
       content.widgetURL(url)
     }
   }
 
   @ViewBuilder private var content: some View {
+    let id = entry.photo?.id ?? "sample"
     switch entry.style {
     case .print:
       VStack(spacing: 0) {
-        picture.frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
+        PhotoFill(image: entry.image).frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
           .clipShape(RoundedRectangle(cornerRadius: 3))
+          .id(id)
+          .transition(.opacity)
         HStack {
           if entry.showDate, let at = entry.photo?.at {
             Text(at.formatted(.dateTime.month(.abbreviated).day().year(.twoDigits)))
               .font(.system(size: 14, weight: .medium, design: .serif).italic())
               .foregroundStyle(Color(red: 0.29, green: 0.25, blue: 0.21))
+              .lineLimit(1)
+              .minimumScaleFactor(0.7)
           }
-          Spacer()
+          Spacer(minLength: 0)
         }
         .frame(height: 24)
       }
@@ -993,26 +1093,75 @@ struct PhotoWidgetView: View {
           VStack(alignment: .leading, spacing: 1) {
             Text(p.at.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
               .font(.system(size: 13, weight: .semibold))
-            if !p.camera.isEmpty { Text(p.camera).font(.system(size: 11)).opacity(0.8) }
+              .lineLimit(1)
+              .minimumScaleFactor(0.7)
+            if !p.camera.isEmpty {
+              Text(p.camera).font(.system(size: 11)).opacity(0.8).lineLimit(1).minimumScaleFactor(0.7)
+            }
           }
           .foregroundStyle(.white)
-          .padding(.leading, 13).padding(.bottom, 10)
+          .padding(.horizontal, 13).padding(.bottom, 10)
+          .id(id)
+          .transition(.opacity)
         }
       }
-      .containerBackground(for: .widget) { picture }
+      .containerBackground(for: .widget) { PhotoFill(image: entry.image).id(id).transition(.opacity) }
     case .stamp:
       ZStack(alignment: .bottomTrailing) {
         Color.clear
-        if entry.showDate, entry.photo != nil {
-          Text(stamp)
-            .font(.system(size: 17, weight: .medium, design: .monospaced))
-            .foregroundStyle(Color(red: 1, green: 0.6, blue: 0.18))
-            .shadow(color: Color(red: 1, green: 0.48, blue: 0).opacity(0.7), radius: 4)
+        if entry.showDate, let p = entry.photo {
+          DateStamp(at: p.at)
             .padding(.trailing, 12).padding(.bottom, 9)
+            .id(id)
+            .transition(.opacity)
         }
       }
-      .containerBackground(for: .widget) { picture }
+      .containerBackground(for: .widget) { PhotoFill(image: entry.image).id(id).transition(.opacity) }
     }
+  }
+}
+
+/// A few photos together, each a tap to itself; the widget's style on each.
+private struct Collage: View {
+  let tiles: [(PoolPhoto, UIImage?)]
+  let style: PhotoStyle
+  let showDate: Bool
+  let grid: Bool
+
+  private func tile(_ t: (PoolPhoto, UIImage?)) -> some View {
+    Link(destination: photoLink(t.0)) {
+      ZStack(alignment: .bottomTrailing) {
+        PhotoFill(image: t.1)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .clipped()
+        if showDate && style == .stamp {
+          DateStamp(at: t.0.at, size: 11).padding(6)
+        }
+      }
+      .padding(style == .print ? 4 : 0)
+      .background(style == .print ? Color.white : Color.clear)
+      .clipShape(RoundedRectangle(cornerRadius: style == .print ? 3 : 10, style: .continuous))
+      .shadow(color: .black.opacity(style == .print ? 0.25 : 0), radius: 2, y: 1)
+      .id(t.0.id)
+      .transition(.opacity)
+    }
+  }
+
+  var body: some View {
+    let gap: CGFloat = style == .print ? 8 : 3
+    Group {
+      if grid {
+        VStack(spacing: gap) {
+          HStack(spacing: gap) { tile(tiles[0]); tile(tiles[1]) }
+          HStack(spacing: gap) { tile(tiles[2]); tile(tiles[3]) }
+        }
+      } else if tiles.count == 2 {
+        VStack(spacing: gap) { tile(tiles[0]); tile(tiles[1]) }
+      } else {
+        HStack(spacing: gap) { ForEach(0..<tiles.count, id: \.self) { tile(tiles[$0]) } }
+      }
+    }
+    .padding(style == .print ? 10 : 3)
   }
 }
 

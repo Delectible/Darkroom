@@ -36,7 +36,7 @@ void main() {
       onClosed: (u) => byUser = u,
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('no longer on your phone'), findsOneWidget);
+    expect(find.textContaining(RegExp('no longer on your phone', caseSensitive: false)), findsOneWidget);
     appNavigatorKey.currentState!.pop();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
@@ -62,9 +62,9 @@ void main() {
     var byUser = false;
     Notes.show('Saved prints missing.', action: 'Save again', context: board, onClosed: (u) => byUser = u);
     await tester.pumpAndSettle();
-    await tester.fling(find.text('Saved prints missing.'), const Offset(300, 0), 1000);
+    await tester.fling(find.textContaining(RegExp('Saved prints missing', caseSensitive: false)), const Offset(300, 0), 1000);
     await tester.pumpAndSettle();
-    expect(find.text('Saved prints missing.'), findsNothing);
+    expect(find.textContaining(RegExp('Saved prints missing', caseSensitive: false)), findsNothing);
     expect(byUser, isTrue);
     expect(tester.takeException(), isNull);
     await tester.pump(const Duration(seconds: 10));

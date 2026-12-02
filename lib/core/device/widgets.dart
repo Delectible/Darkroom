@@ -363,9 +363,26 @@ abstract final class WidgetBridge {
               'at': (digital ? m.capturedAt : m.readyAt).millisecondsSinceEpoch,
               'tilt': digital ? 0 : tiltOf(m.id),
             };
-      final printKey = '${shown?.id}:${upcoming?.id}';
+      // A couple of the prints before it, stacked behind it on the widget
+      // (only as many as there are: one or two prints, one or two shown).
+      final behind = <(MediaItem, bool)>[];
+      for (final (repo, digital) in [(film, false), (sd, true)]) {
+        for (final m in (await repo.readyItems()).reversed.take(8)) {
+          if (m.kind != MediaKind.photo || m.readyAt.isAfter(now) || SamplePrints.isSample(m)) continue;
+          if (m.id == shown?.id || m.id == upcoming?.id || _pictureOf(m) == null) continue;
+          behind.add((m, digital));
+        }
+      }
+      DateTime when((MediaItem, bool) x) => x.$2 ? x.$1.capturedAt : x.$1.readyAt;
+      behind.sort((a, b) => when(b).compareTo(when(a)));
+      final stack = behind.take(2).toList();
+      final printKey = '${shown?.id}:${upcoming?.id}:${stack.map((x) => x.$1.id).join(',')}';
       if (printKey != _sentPrints) {
-        for (final (name, m) in [('__latest', shown), ('__upcoming', upcoming)]) {
+        for (final (name, m) in [
+          ('__latest', shown),
+          ('__upcoming', upcoming),
+          for (final (i, x) in stack.indexed) ('__stack${i + 1}', x.$1),
+        ]) {
           final path = m == null ? null : _pictureOf(m);
           final png = path == null ? null : await _fileThumbnail(path);
           if (png != null) images[name] = png;
@@ -391,6 +408,7 @@ abstract final class WidgetBridge {
         'recent': [for (final id in recent) cam(id)],
         'latest': printOf(shown, digital: shown != null && identical(shown, shownSd)),
         'upcoming': printOf(upcoming, digital: false),
+        'stack': [for (final (m, digital) in stack) printOf(m, digital: digital)],
         'party': partyJson,
         'live': c.read(liveUpdateProvider),
         'pool': [

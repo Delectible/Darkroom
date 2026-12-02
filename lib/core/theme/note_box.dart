@@ -77,7 +77,7 @@ class NoteBox extends StatelessWidget {
     final label = _tap(
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 14, 7),
-        child: Text(text.toUpperCase(), textAlign: long ? TextAlign.start : TextAlign.center, style: t),
+        child: Text(text.toUpperCase(), semanticsLabel: text, textAlign: long ? TextAlign.start : TextAlign.center, style: t),
       ),
       onTap,
     );
@@ -158,6 +158,7 @@ class NoteBox extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(14, 8, 12, 7),
         child: Text(
           text.toUpperCase(),
+          semanticsLabel: text,
           textAlign: action == null ? TextAlign.center : TextAlign.start,
           style: t,
         ),

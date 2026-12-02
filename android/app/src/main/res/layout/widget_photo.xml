@@ -1,65 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The photo widget (PhotoWidget.kt): date stamp and clean styles. -->
+<!-- The photo widget (PhotoWidget.kt): the whole widget drawn as one
+     picture (square or a little wider, whatever the widget's shape), on two
+     sides of a flipper so a new one crossfades in. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/photo_root"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@drawable/widget_photo_bg"
-    android:clipToOutline="true">
-    <ImageView
-        android:id="@+id/photo_image"
+    android:layout_height="match_parent">
+    <ViewFlipper
+        android:id="@+id/photo_flip"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:scaleType="centerCrop"
-        android:importantForAccessibility="no" />
-    <TextView
-        android:id="@+id/photo_stamp"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom|end"
-        android:layout_marginEnd="12dp"
-        android:layout_marginBottom="8dp"
-        android:fontFamily="monospace"
-        android:letterSpacing="0.05"
-        android:shadowColor="#B3FF7A00"
-        android:shadowRadius="8"
-        android:textColor="#FF9A2E"
-        android:textSize="17sp" />
-    <LinearLayout
-        android:id="@+id/photo_clean"
-        android:layout_width="match_parent"
-        android:layout_height="64dp"
-        android:layout_gravity="bottom"
-        android:background="@drawable/widget_photo_fade"
-        android:gravity="bottom"
-        android:orientation="vertical"
-        android:paddingStart="13dp"
-        android:paddingBottom="10dp"
-        android:visibility="gone">
-        <TextView
-            android:id="@+id/photo_clean_date"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:textColor="#FFFFFF"
-            android:textSize="13sp"
-            android:textStyle="bold" />
-        <TextView
-            android:id="@+id/photo_clean_camera"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:alpha="0.8"
-            android:textColor="#FFFFFF"
-            android:textSize="11sp" />
-    </LinearLayout>
-    <TextView android:id="@+id/photo_hand" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
-    <TextView
-        android:id="@+id/photo_empty"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:gravity="center"
-        android:padding="12dp"
-        android:text="Nothing taken yet.\nStart shooting now!"
-        android:textColor="#F3EEE6"
-        android:textSize="15sp"
-        android:visibility="gone" />
+        android:inAnimation="@anim/widget_fade_in"
+        android:outAnimation="@anim/widget_fade_out">
+        <ImageView
+            android:id="@+id/photo_a"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:scaleType="fitCenter" />
+        <ImageView
+            android:id="@+id/photo_b"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:scaleType="fitCenter" />
+    </ViewFlipper>
 </FrameLayout>

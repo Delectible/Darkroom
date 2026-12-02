@@ -66,22 +66,39 @@
                 android:fontFamily="@font/barlow_semicondensed_medium"
                 android:visibility="gone"
                 android:text="PARTY PHOTOS" />
-            <TextView
-                android:id="@+id/count"
+            <ViewFlipper
+                android:id="@+id/countFlip"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textColor="#F3EEE6"
-                android:textSize="50sp"
-                android:includeFontPadding="false"
-                android:fontFamily="@font/barlow_condensed_semibold"
-                android:text="3" />
+                android:inAnimation="@anim/widget_count_in"
+                android:outAnimation="@anim/widget_count_out">
+                <TextView
+                    android:id="@+id/count0"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="#F3EEE6"
+                    android:textSize="50sp"
+                    android:includeFontPadding="false"
+                    android:fontFamily="@font/barlow_condensed_semibold"
+                    android:text="3" />
+                <TextView
+                    android:id="@+id/count1"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="#F3EEE6"
+                    android:textSize="50sp"
+                    android:includeFontPadding="false"
+                    android:fontFamily="@font/barlow_condensed_semibold"
+                    android:text="3" />
+            </ViewFlipper>
             <TextView
                 android:id="@+id/label"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:textColor="#D9F3EEE6"
                 android:textSize="14sp"
-                android:maxLines="1"
+                android:maxLines="2"
+                android:ellipsize="end"
                 android:fontFamily="@font/barlow_semicondensed_medium"
                 android:text="photos developing" />
             <Chronometer
@@ -95,13 +112,14 @@
                 android:fontFamily="@font/barlow_semicondensed_medium" />
             <TextView
                 android:id="@+id/idle"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:textColor="#D9F3EEE6"
                 android:textSize="13sp"
                 android:layout_marginTop="6dp"
                 android:lineSpacingExtra="3dp"
                 android:maxLines="4"
+                android:ellipsize="end"
                 android:fontFamily="@font/barlow_semicondensed_medium"
                 android:visibility="gone"
                 android:text="Nothing taken yet. Start shooting now!" />
@@ -127,7 +145,8 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:gravity="start"
-                android:maxLines="1"
+                android:maxLines="2"
+                android:ellipsize="end"
                 android:textColor="#9C978F"
                 android:textSize="12sp"
                 android:fontFamily="@font/barlow_semicondensed_medium" />

@@ -220,17 +220,17 @@ abstract class WidgetSettingsScreen : Activity() {
     }
 }
 
-/// The photo widget's choices, with a preview of the photo it shows now.
+/// The photo widget's choices, with a preview of what it will show.
 class PhotoWidgetSettings : WidgetSettingsScreen() {
     private lateinit var every: String
     private lateinit var source: String
     private lateinit var style: String
     private var date = true
+    private var collage = true
     private lateinit var image: ImageView
-    private val photo by lazy { PhotoWidget.previewPhoto(this, widget) }
 
     private fun refresh() {
-        image.setImageBitmap(PhotoWidget.previewBitmap(this, photo, style, date, 170))
+        image.setImageBitmap(PhotoWidget.preview(this, widget, style, date, collage, source, if (collage) 220 else 170))
     }
 
     override fun build() {
@@ -239,6 +239,7 @@ class PhotoWidgetSettings : WidgetSettingsScreen() {
         source = p.getString("$widget.source", "everything")!!
         style = p.getString("$widget.style", "stamp")!!
         date = p.getBoolean("$widget.date", true)
+        collage = p.getBoolean("$widget.collage", true)
         title("Photo widget", "One of your photos, changing now and then.")
         image = preview()
         refresh()
@@ -248,8 +249,9 @@ class PhotoWidgetSettings : WidgetSettingsScreen() {
             "Photos from",
             listOf("everything" to "Everything", "film" to "Film prints", "digital" to "Digital", "favourites" to "Favourites", "party" to "Party Rolls"),
             source,
-        ) { source = it }
+        ) { source = it; refresh() }
         toggle("Show the date", null, date) { date = it; refresh() }
+        toggle("Collage when it's big", "Three or four photos together on a large widget", collage) { collage = it; refresh() }
     }
 
     override fun save() {
@@ -258,6 +260,7 @@ class PhotoWidgetSettings : WidgetSettingsScreen() {
             .putString("$widget.source", source)
             .putString("$widget.style", style)
             .putBoolean("$widget.date", date)
+            .putBoolean("$widget.collage", collage)
             .apply()
         PhotoWidget.draw(this, AppWidgetManager.getInstance(this), widget)
     }

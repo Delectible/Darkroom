@@ -10,6 +10,8 @@
     android:minResizeWidth="110dp"
     android:minResizeHeight="110dp"
     android:previewLayout="@layout/widget_small"
+    android:maxResizeWidth="420dp"
+    android:maxResizeHeight="230dp"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="2"
     android:targetCellHeight="2"

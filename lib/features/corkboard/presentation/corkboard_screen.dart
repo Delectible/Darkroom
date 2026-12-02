@@ -1648,52 +1648,59 @@ class _DashedSpot extends CustomPainter {
   bool shouldRepaint(_DashedSpot old) => false;
 }
 
-/// The little label on a print saved from a Party Roll (on its front: it
-/// turns over with the print).
+/// The little label on a print that didn't come from this phone's own
+/// camera: yellow PARTY ROLL (saved from a Party Roll), grey SAMPLE (the
+/// three the Corkboard starts with). On its front: it turns over with it.
 class PartyTag extends StatelessWidget {
-  const PartyTag({super.key});
+  const PartyTag({super.key, this.sample = false});
 
-  /// [print] with the label in its bottom corner, when [item] came from a
-  /// Party Roll.
-  static Widget on(MediaItem item, Widget print) => !item.fromParty
-      ? print
-      : Stack(
-          clipBehavior: Clip.none,
-          children: [
-            print,
-            const Positioned(left: 3, bottom: 3, child: PartyTag()),
-          ],
-        );
+  final bool sample;
+
+  /// [print] with its label in the bottom corner, if it has one.
+  static Widget on(MediaItem item, Widget print) {
+    final sample = SamplePrints.isSample(item);
+    if (!item.fromParty && !sample) return print;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        print,
+        Positioned(left: 3, bottom: 3, child: PartyTag(sample: sample)),
+      ],
+    );
+  }
 
   @override
-  Widget build(BuildContext context) => Transform.rotate(
-    angle: -.06,
-    child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 3.5, vertical: 1.5),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF2C14E),
-        borderRadius: BorderRadius.circular(1.5),
-        boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 1.5, offset: Offset(0, .5))],
-      ),
-      child: const Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.celebration, size: 7, color: Color(0xFF2A1E10)),
-          SizedBox(width: 2),
-          Text(
-            'PARTY ROLL',
-            style: TextStyle(
-              color: Color(0xFF2A1E10),
-              fontSize: 6,
-              fontWeight: FontWeight.w900,
-              letterSpacing: .6,
-              height: 1.1,
+  Widget build(BuildContext context) {
+    final ink = sample ? const Color(0xFF3A3A3A) : const Color(0xFF2A1E10);
+    return Transform.rotate(
+      angle: -.06,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 3.5, vertical: 1.5),
+        decoration: BoxDecoration(
+          color: sample ? const Color(0xFFC9C6C0) : const Color(0xFFF2C14E),
+          borderRadius: BorderRadius.circular(1.5),
+          boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 1.5, offset: Offset(0, .5))],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(sample ? Icons.auto_awesome : Icons.celebration, size: 7, color: ink),
+            const SizedBox(width: 2),
+            Text(
+              sample ? 'SAMPLE' : 'PARTY ROLL',
+              style: TextStyle(
+                color: ink,
+                fontSize: 6,
+                fontWeight: FontWeight.w900,
+                letterSpacing: .6,
+                height: 1.1,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 const _pinColors = [

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The photo widget (PhotoWidget.kt): checked hourly for a new photo. -->
+<!-- The photo widget (PhotoWidget.kt): checked hourly for a new photo. Up
+     to 4x4 cells; drawn square or a little wider whatever its shape. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:configure="com.dingo.darkroom.PhotoWidgetSettings"
     android:description="@string/photo_widget_description"
@@ -8,7 +9,9 @@
     android:minHeight="110dp"
     android:minResizeWidth="110dp"
     android:minResizeHeight="110dp"
-    android:previewLayout="@layout/widget_photo"
+    android:previewImage="@drawable/widget_photo_preview"
+    android:maxResizeWidth="400dp"
+    android:maxResizeHeight="400dp"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="2"
     android:targetCellHeight="2"

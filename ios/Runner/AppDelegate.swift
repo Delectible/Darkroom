@@ -331,6 +331,7 @@ import os
     var ids = Set(lists.flatMap { (($0 as? [[String: Any]]) ?? []).compactMap { $0["id"] as? String } })
     if obj["latest"] is [String: Any] { ids.insert("__latest") }
     if obj["upcoming"] is [String: Any] { ids.insert("__upcoming") }
+    for i in 0..<((obj["stack"] as? [Any])?.count ?? 0) { ids.insert("__stack\(i + 1)") }
     pics = pics.filter { ids.contains($0.key) }
     obj["pictures"] = pics
     guard let blob = try? JSONSerialization.data(withJSONObject: obj) else { return false }

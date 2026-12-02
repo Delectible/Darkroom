@@ -17,7 +17,14 @@ def countbox(big):
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical">
-{tv('partyLabel', 10, '#F2C14E', chr(10)+'            android:letterSpacing="0.14"', 'PARTY PHOTOS', vis=False)}{tv('count', big, '#F3EEE6', chr(10)+'            android:includeFontPadding="false"', '3', num=True)}{tv('label', 14, '#D9F3EEE6', chr(10)+'            android:maxLines="1"', 'photos developing')}        <Chronometer
+{tv('partyLabel', 10, '#F2C14E', chr(10)+'            android:letterSpacing="0.14"', 'PARTY PHOTOS', vis=False)}        <ViewFlipper
+            android:id="@+id/countFlip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:inAnimation="@anim/widget_count_in"
+            android:outAnimation="@anim/widget_count_out">
+{ind(tv('count0', big, '#F3EEE6', chr(10)+'            android:includeFontPadding="false"', '3', num=True),4)}{ind(tv('count1', big, '#F3EEE6', chr(10)+'            android:includeFontPadding="false"', '3', num=True),4)}        </ViewFlipper>
+{tv('label', 14, '#D9F3EEE6', chr(10)+'            android:maxLines="2"'+chr(10)+'            AUTOSIZE', 'photos developing')}        <Chronometer
             android:id="@+id/next"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -26,7 +33,7 @@ def countbox(big):
             android:textColor="#9C978F"
             android:textSize="12sp"
             BODYFONT />
-{tv('idle', 13, '#D9F3EEE6', chr(10)+'            android:layout_marginTop="6dp"'+chr(10)+'            android:lineSpacingExtra="3dp"'+chr(10)+'            android:maxLines="4"', 'Nothing taken yet. Start shooting now!', vis=False)}    </LinearLayout>
+{tv('idle', 13, '#D9F3EEE6', chr(10)+'            android:layout_marginTop="6dp"'+chr(10)+'            android:lineSpacingExtra="3dp"'+chr(10)+'            android:maxLines="4"', 'Nothing taken yet. Start shooting now!', vis=False).replace('android:maxLines="4"', 'android:maxLines="4"'+chr(10)+'            AUTOSIZE')}    </LinearLayout>
 '''
 def printbox(center):
     return f'''    <LinearLayout
@@ -50,7 +57,8 @@ def printbox(center):
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:gravity="{'center_horizontal' if center else 'start'}"
-            android:maxLines="1"
+            android:maxLines="2"
+            AUTOSIZE
             android:textColor="#9C978F"
             android:textSize="12sp"
             BODYFONT />
@@ -196,8 +204,18 @@ medium=f'''<?xml version="1.0" encoding="utf-8"?>
         BODYFONT />
 </LinearLayout>
 '''
+def wide_text(t):
+    # (the words that can run long wrap to two lines instead of being cut)
+    for v in ('label', 'idle'):
+        t = t.replace(f'android:id="@+id/{v}"\n            android:layout_width="wrap_content"', f'android:id="@+id/{v}"\n            android:layout_width="match_parent"')
+        t = t.replace(f'android:id="@+id/{v}"\n                android:layout_width="wrap_content"', f'android:id="@+id/{v}"\n                android:layout_width="match_parent"')
+    return t
+
+small, medium = wide_text(small), wide_text(medium)
 for name, text in [('widget_small', small), ('widget_medium', medium)]:
     base = re.sub(r'\n\s*BODYFONT', '', text).replace('NUMFONT', 'android:fontFamily="sans-serif-condensed"')
+    base = base.replace('AUTOSIZE', 'android:ellipsize="end"')
+    text = text.replace('AUTOSIZE', 'android:ellipsize="end"')
     v26 = text.replace('NUMFONT','android:fontFamily="@font/barlow_condensed_semibold"').replace('BODYFONT','android:fontFamily="@font/barlow_semicondensed_medium"')
     assert 'FONT' not in base.replace('fontFamily','') , name
     open(f'{R}/layout/{name}.xml','w').write(base)

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Darkroom's home screen widget, wide (DarkroomWidget.kt): the count (or
      a Party Roll, or the latest print), and up to three cameras (tap one to
-     open on it), each drawn as a square tile that shrinks to fit, three of
-     them staggered. Made by tool/android/widget_layouts.py: edit that. -->
+     open on it) in a chevron band: slices of the same area split by lines
+     leaning apart, drawn as one picture with a tap over each. Made by tool/android/widget_layouts.py: edit that. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root"
     android:layout_width="match_parent"
@@ -152,37 +152,39 @@
                 android:fontFamily="@font/barlow_semicondensed_medium" />
         </LinearLayout>
     </LinearLayout>
-    <LinearLayout
+    <FrameLayout
         android:id="@+id/tiles"
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_marginStart="12dp"
-        android:layout_weight="1"
-        android:orientation="horizontal">
+        android:layout_weight="1">
         <ImageView
-            android:id="@+id/cell1"
-            android:layout_width="0dp"
+            android:id="@+id/band"
+            android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:layout_weight="1"
             android:contentDescription="@null"
-            android:scaleType="fitCenter" />
-        <ImageView
-            android:id="@+id/cell2"
-            android:layout_width="0dp"
+            android:scaleType="fitXY" />
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:layout_marginStart="6dp"
-            android:contentDescription="@null"
-            android:scaleType="fitCenter" />
-        <ImageView
-            android:id="@+id/cell3"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:layout_marginStart="6dp"
-            android:contentDescription="@null"
-            android:scaleType="fitCenter" />
-    </LinearLayout>
+            android:orientation="horizontal">
+            <FrameLayout
+                android:id="@+id/tap1"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1" />
+            <FrameLayout
+                android:id="@+id/tap2"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1" />
+            <FrameLayout
+                android:id="@+id/tap3"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1" />
+        </LinearLayout>
+    </FrameLayout>
     <TextView
         android:id="@+id/empty"
         android:layout_width="0dp"

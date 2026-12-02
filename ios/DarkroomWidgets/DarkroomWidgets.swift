@@ -52,6 +52,9 @@ struct Shared {
   var upcoming: Print?
   /// A couple of the prints before the latest (stacked behind it).
   var stack: [Print] = []
+  /// The big widget's stats (value, what it is): only ones that mean
+  /// something now (the app picks them).
+  var stats: [(String, String)] = []
 
   /// The Party Roll the camera is in (or stepped out of, or waiting for):
   /// its numbers instead of the latest print, until it ends.
@@ -123,6 +126,10 @@ struct Shared {
       return Print(
         id: id, digital: p["digital"] as? Bool ?? false, at: Date(timeIntervalSince1970: at / 1000),
         tilt: p["tilt"] as? Double ?? 0, image: image)
+    }
+    s.stats = (json["stats"] as? [[String: String]] ?? []).compactMap { d in
+      guard let v = d["value"], let l = d["label"] else { return nil }
+      return (v, l)
     }
     s.latest = print("latest", "__latest")
     s.upcoming = print("upcoming", "__upcoming")
@@ -549,23 +556,220 @@ private struct CameraTile: View {
 
 /// The camera tiles: one or two fill the space; three sit staggered, the
 /// middle one dropped, like prints pinned unevenly.
+// MARK: - Chevron camera band
+
+/// The camera band: slices split by two lines leaning apart (one line for
+/// two cameras, the whole band for one), every slice the same area, corners
+/// rounded. Each camera sits centred in its slice's wide half, sized to fit
+/// it, its name wrapping and shrinking inside.
+private enum Chevron {
+  static func slices(_ w: CGFloat, _ h: CGFloat, _ n: Int) -> [[CGPoint]] {
+    if n <= 1 { return [[.init(x: 0, y: 0), .init(x: w, y: 0), .init(x: w, y: h), .init(x: 0, y: h)]] }
+    let s = min(0.09 * w, h * 0.35)
+    var lines: [(CGFloat, CGFloat)] = []
+    for i in 1..<n {
+      let x = CGFloat(i) * w / CGFloat(n)
+      let lean = (n == 3 && i == 2) ? -s : s
+      lines.append((x - lean, x + lean))
+    }
+    var out: [[CGPoint]] = []
+    var prev: (CGFloat, CGFloat) = (0, 0)
+    for i in 0..<n {
+      let next = i < n - 1 ? lines[i] : (w, w)
+      out.append([.init(x: prev.0, y: 0), .init(x: next.0, y: 0), .init(x: next.1, y: h), .init(x: prev.1, y: h)])
+      prev = next
+    }
+    return out
+  }
+
+  /// [p] shrunk by [g] on every side (each edge moved in).
+  static func inset(_ p: [CGPoint], _ g: CGFloat) -> [CGPoint] {
+    let n = p.count
+    let c = CGPoint(x: p.map(\.x).reduce(0, +) / CGFloat(n), y: p.map(\.y).reduce(0, +) / CGFloat(n))
+    var lines: [(CGPoint, CGPoint)] = []
+    for i in 0..<n {
+      let a = p[i], b = p[(i + 1) % n]
+      var nx = b.y - a.y, ny = a.x - b.x
+      let l = max(0.001, (nx * nx + ny * ny).squareRoot())
+      nx /= l; ny /= l
+      let m = CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
+      if (c.x - m.x) * nx + (c.y - m.y) * ny < 0 { nx = -nx; ny = -ny }
+      lines.append((CGPoint(x: a.x + nx * g, y: a.y + ny * g), CGPoint(x: b.x + nx * g, y: b.y + ny * g)))
+    }
+    return (0..<n).map { i in cross(lines[(i - 1 + n) % n], lines[i]) }
+  }
+
+  static func cross(_ l1: (CGPoint, CGPoint), _ l2: (CGPoint, CGPoint)) -> CGPoint {
+    let (p1, p2) = l1, (p3, p4) = l2
+    let d = (p1.x - p2.x) * (p3.y - p4.y) - (p1.y - p2.y) * (p3.x - p4.x)
+    if abs(d) < 0.0001 { return p2 }
+    let t = ((p1.x - p3.x) * (p3.y - p4.y) - (p1.y - p3.y) * (p3.x - p4.x)) / d
+    return CGPoint(x: p1.x + t * (p2.x - p1.x), y: p1.y + t * (p2.y - p1.y))
+  }
+
+  static func rounded(_ p: [CGPoint], _ r: CGFloat) -> Path {
+    var path = Path()
+    let n = p.count
+    for i in 0..<n {
+      let p0 = p[(i - 1 + n) % n], p1 = p[i], p2 = p[(i + 1) % n]
+      let v1 = CGPoint(x: p0.x - p1.x, y: p0.y - p1.y), v2 = CGPoint(x: p2.x - p1.x, y: p2.y - p1.y)
+      let l1 = (v1.x * v1.x + v1.y * v1.y).squareRoot(), l2 = (v2.x * v2.x + v2.y * v2.y).squareRoot()
+      let rr = min(r, l1 / 2.2, l2 / 2.2)
+      let a = CGPoint(x: p1.x + v1.x / l1 * rr, y: p1.y + v1.y / l1 * rr)
+      let b = CGPoint(x: p1.x + v2.x / l2 * rr, y: p1.y + v2.y / l2 * rr)
+      if i == 0 { path.move(to: a) } else { path.addLine(to: a) }
+      path.addQuadCurve(to: b, control: p1)
+    }
+    path.closeSubpath()
+    return path
+  }
+
+  /// The slice's left and right edges at height y.
+  static func span(_ q: [CGPoint], _ y: CGFloat, _ h: CGFloat) -> (CGFloat, CGFloat) {
+    let t = y / max(1, h)
+    return (q[0].x + (q[3].x - q[0].x) * t, q[1].x + (q[2].x - q[1].x) * t)
+  }
+}
+
 private struct CameraTiles: View {
   let cameras: [Shared.Camera]
+
   var body: some View {
     GeometryReader { g in
-      let n = max(1, cameras.count)
-      let gap: CGFloat = 6
-      let drop: CGFloat = n == 3 ? g.size.height * 0.16 : 0
-      let side = min((g.size.width - gap * CGFloat(n - 1)) / CGFloat(n), g.size.height - drop)
-      HStack(alignment: .top, spacing: gap) {
-        ForEach(Array(cameras.enumerated()), id: \.element.id) { i, c in
-          CameraTile(camera: c)
-            .frame(width: side, height: side)
-            .offset(y: n == 3 && i == 1 ? drop : 0)
+      let w = g.size.width, h = g.size.height
+      let slices = Chevron.slices(w, h, max(1, cameras.count)).map { Chevron.inset($0, 3) }
+      ZStack(alignment: .topLeading) {
+        ForEach(Array(cameras.prefix(3).enumerated()), id: \.element.id) { i, cam in
+          slice(cam, slices[i], h)
         }
       }
-      .frame(width: g.size.width, height: g.size.height, alignment: n == 3 ? .top : .center)
     }
+  }
+
+  @ViewBuilder private func slice(_ cam: Shared.Camera, _ q: [CGPoint], _ h: CGFloat) -> some View {
+    // the slice's box, and the camera + name in its wide half
+    let minX = q.map(\.x).min()!, maxX = q.map(\.x).max()!
+    let wideTop = (q[1].x - q[0].x) >= (q[2].x - q[3].x)
+    let pad: CGFloat = 8
+    let half: (CGFloat, CGFloat) = wideTop ? (pad, h * 0.62) : (h * 0.38, h - pad)
+    let s1 = Chevron.span(q, half.0, h), s2 = Chevron.span(q, half.1, h)
+    let wideW = max(20, min(s1.1 - s1.0, s2.1 - s2.0) - 12)
+    let textH: CGFloat = 30
+    let art = max(18, min(wideW * 0.75, (half.1 - half.0) - textH - 4, 84))
+    let top = half.0 + ((half.1 - half.0) - (art + 4 + textH)) / 2
+    let mid = Chevron.span(q, top + (art + textH) / 2, h)
+    let cx = (mid.0 + mid.1) / 2 - minX
+    Link(destination: link("camera/\(cam.id)")) {
+      ZStack(alignment: .topLeading) {
+        Chevron.rounded(q.map { CGPoint(x: $0.x - minX, y: $0.y) }, 11)
+          .fill(LinearGradient(colors: [Color(red: 0.17, green: 0.17, blue: 0.21), Color(red: 0.106, green: 0.106, blue: 0.13)],
+            startPoint: .top, endPoint: .bottom))
+        Chevron.rounded(q.map { CGPoint(x: $0.x - minX, y: $0.y) }, 11)
+          .stroke(Color.white.opacity(0.07), lineWidth: 1)
+        VStack(spacing: 4) {
+          Group {
+            if let image = cam.image {
+              Image(uiImage: image).resizable().scaledToFit()
+            } else {
+              Image(systemName: "camera").font(.system(size: art * 0.4, weight: .light)).foregroundStyle(Palette.muted)
+            }
+          }
+          .frame(width: art, height: art)
+          .shadow(color: .black.opacity(0.55), radius: 2, y: 2)
+          Text(cam.name)
+            .font(.body(12.5))
+            .foregroundStyle(Palette.ink)
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
+            .minimumScaleFactor(0.6)
+            .frame(width: wideW, height: textH, alignment: .top)
+        }
+        .frame(width: wideW)
+        .position(x: cx, y: top + (art + 4 + textH) / 2)
+      }
+      .frame(width: maxX - minX, height: h)
+    }
+    .offset(x: minX)
+  }
+}
+
+/// The big widget's stats: two by two (one or three fill the row's width).
+private struct StatsGrid: View {
+  let stats: [(String, String)]
+  var body: some View {
+    let rows = stride(from: 0, to: stats.count, by: 2).map { Array(stats[$0..<min($0 + 2, stats.count)]) }
+    VStack(spacing: 6) {
+      ForEach(0..<rows.count, id: \.self) { r in
+        HStack(spacing: 6) {
+          ForEach(0..<rows[r].count, id: \.self) { i in
+            let st = rows[r][i]
+            VStack(alignment: .leading, spacing: 1) {
+              Text(st.0)
+                .font(.number(22))
+                .foregroundStyle(Palette.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.55)
+                .contentTransition(.numericText())
+              Text(st.1)
+                .font(.body(11))
+                .foregroundStyle(Palette.muted)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+            }
+            .padding(.horizontal, 9).padding(.vertical, 7)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Palette.tile))
+          }
+        }
+      }
+    }
+  }
+}
+
+/// The big square: the photo or count top left, stats top right, the
+/// cameras across the bottom in their chevron band.
+private struct LargeView: View {
+  let entry: Entry
+  var body: some View {
+    VStack(spacing: 10) {
+      HStack(alignment: .bottom, spacing: 12) {
+        VStack(alignment: .leading, spacing: 0) {
+          Link(destination: link("")) {
+            HStack(spacing: 6) {
+              Image("Mark-\(entry.look)").resizable().scaledToFit().frame(width: 20, height: 20)
+              Wordmark(party: entry.showsParty)
+            }
+          }
+          if entry.developing == 0, !entry.showsParty, entry.options.idle == .latestPrint, let print = entry.print {
+            PrintView(entry: entry, print: print, center: false)
+          } else {
+            Spacer(minLength: 0)
+            CountBlock(entry: entry, big: 50)
+          }
+        }
+        .frame(width: 130, alignment: .leading)
+        .frame(maxHeight: .infinity, alignment: .topLeading)
+        StatsGrid(stats: entry.shared.stats)
+          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+      }
+      .frame(maxHeight: .infinity)
+      Group {
+        if entry.cameras.isEmpty {
+          Link(destination: link("camera")) {
+            Text(entry.options.cameras == .none ? "" : "Your most-used cameras show here")
+              .font(.body(12)).foregroundStyle(Palette.muted)
+              .frame(maxWidth: .infinity, maxHeight: .infinity)
+              .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.tile))
+          }
+        } else {
+          CameraTiles(cameras: entry.cameras)
+        }
+      }
+      .frame(height: 132)
+      .opacity(entry.cameras.isEmpty && entry.options.cameras == .none ? 0 : 1)
+    }
+    .padding(14)
+    .widgetURL(entry.tapURL)
   }
 }
 
@@ -753,6 +957,7 @@ struct DevelopingWidgetView: View {
     case .accessoryRectangular: RectangularView(entry: entry)
     case .accessoryInline: InlineView(entry: entry)
     case .systemMedium: MediumView(entry: entry)
+    case .systemLarge: LargeView(entry: entry)
     default: SmallView(entry: entry)
     }
   }
@@ -766,7 +971,7 @@ struct DevelopingWidget: Widget {
     }
     .configurationDisplayName("Darkroom")
     .description("What's in the developer, and your favourite cameras.")
-    .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+    .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline])
     .contentMarginsDisabled()
   }
 }

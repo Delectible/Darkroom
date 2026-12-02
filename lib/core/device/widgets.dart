@@ -13,8 +13,11 @@ import 'package:image/image.dart' as img;
 import '../../features/cameras/domain/camera_catalog.dart';
 import '../brand/app_look.dart';
 import '../db/favourites.dart';
+import '../monetization/pro.dart';
+import '../monetization/allowance.dart';
 import '../db/media_repository.dart';
 import '../../features/corkboard/application/sample_prints.dart';
+import '../../features/party/domain/party_event.dart';
 import '../../features/party/application/party_state.dart';
 import '../../features/party/domain/party_invite.dart';
 import '../../features/party/presentation/party_text.dart';
@@ -93,6 +96,104 @@ abstract final class WidgetBridge {
     } catch (_) {
       return null;
     }
+  }
+
+  /// The big widget's stats: up to four that mean something right now,
+  /// most useful first, never a zero or something that doesn't apply (no
+  /// battery or roll on Pro; at a party, the party's numbers).
+  static Future<List<Map<String, String>>> _statsOf(
+    ProviderContainer c,
+    MediaRepository film,
+    MediaRepository sd,
+    List<MediaItem> pending,
+    int board,
+    PartyEvent? party,
+    DateTime now,
+  ) async {
+    final out = <Map<String, String>>[];
+    void add(String value, String label) {
+      if (out.length < 4) out.add({'value': value, 'label': label});
+    }
+
+    String clock(DateTime t) => PartyText.clock(t);
+    String left(Duration d) => d.inMinutes >= 120
+        ? '${d.inHours}h'
+        : d.inMinutes >= 1
+        ? '${d.inMinutes}m'
+        : 'now';
+
+    // At a Party Roll: its own numbers.
+    if (party != null && now.isBefore(party.endsAt)) {
+      if (party.guests >= 2) add('${party.guests}', 'guests');
+      final live = party.liveAt(now);
+      if (live) add(left(party.endsAt.difference(now)), 'left');
+      if (party.reveal == PartyReveal.morningAfter && now.isBefore(party.revealAt)) {
+        add(clock(party.revealAt), 'photos out');
+      }
+      if (!live) add(PartyText.when(party.startsAt, now), 'opens');
+      return out;
+    }
+
+    var pro = false;
+    try {
+      pro = c.read(proProvider);
+    } catch (_) {}
+
+    // Developing: when it'll all be out (more than one: the next is shown already).
+    final waiting = pending.where((m) => m.readyAt.isAfter(now)).toList();
+    if (waiting.length > 1) {
+      final last = waiting.map((m) => m.readyAt).reduce((a, b) => a.isAfter(b) ? a : b);
+      add(clock(last), 'all ready');
+    }
+
+    // The free version: today's roll and the digital battery (Pro has neither).
+    if (!pro) {
+      try {
+        final a = c.read(allowanceProvider.notifier).today;
+        final stock = a.stock;
+        if (stock == null) {
+          add('1 roll', 'ready to load today');
+        } else if (a.filmUsed >= a.rollSize) {
+          add('Out', 'new roll at ${Allowance.refillHour}am');
+        } else {
+          final spec = CameraCatalog.byId(stock);
+          final n = a.rollSize - a.filmUsed;
+          add(spec.recordsVideo ? '${n}s' : '$n left', '${spec.name} today');
+        }
+        if (a.batteryUsed > 0) {
+          add(
+            '${((Allowance.battery - a.batteryUsed).clamp(0, Allowance.battery) * 100 ~/ Allowance.battery)}%',
+            'digital battery',
+          );
+        }
+      } catch (_) {}
+    }
+
+    // What's been shot: the board, this week, a streak, and all-time.
+    if (board > 0) add('$board', board == 1 ? 'print on the board' : 'prints on the board');
+    final days = <String>{};
+    var week = 0, total = 0;
+    for (final repo in [film, sd]) {
+      for (final m in await repo.all()) {
+        if (SamplePrints.isSample(m)) continue;
+        total++;
+        final t = m.capturedAt;
+        if (now.difference(t) < const Duration(days: 7)) week++;
+        days.add('${t.year}-${t.month}-${t.day}');
+      }
+    }
+    if (week > 0 && week != board) add('$week', 'this week');
+    var streak = 0;
+    var d = DateTime(now.year, now.month, now.day);
+    // (today not shot yet doesn't break it: counted from yesterday)
+    if (!days.contains('${d.year}-${d.month}-${d.day}')) d = d.subtract(const Duration(days: 1));
+    while (days.contains('${d.year}-${d.month}-${d.day}')) {
+      streak++;
+      d = d.subtract(const Duration(days: 1));
+    }
+    if (streak >= 2) add('$streak days', 'in a row');
+    if (total >= 20 && total != board) add('$total', 'photos taken');
+    return out;
   }
 
   /// The photo widget's pool (see publish): (item, digital?, its kinds).
@@ -398,6 +499,7 @@ abstract final class WidgetBridge {
         final jpg = path == null ? null : await _poolPicture(path);
         if (jpg != null) images['pool_${p.item.id}'] = jpg;
       }
+      final stats = await _statsOf(c, film, sd, pending, board, party, now);
       final json = jsonEncode({
         'look': Look.current.name,
         'ready': [for (final m in pending) m.readyAt.millisecondsSinceEpoch],
@@ -411,6 +513,7 @@ abstract final class WidgetBridge {
         'stack': [for (final (m, digital) in stack) printOf(m, digital: digital)],
         'party': partyJson,
         'live': c.read(liveUpdateProvider),
+        'stats': stats,
         'pool': [
           for (final p in pool)
             {

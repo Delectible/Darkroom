@@ -93,6 +93,8 @@ class DarkroomWidget : AppWidgetProvider() {
             val stack: List<Print> = emptyList(),
             val upcoming: Print? = null,
             val party: Party? = null,
+            /// The big widget's stats (value, what it is).
+            val stats: List<Pair<String, String>> = emptyList(),
         )
 
         private fun load(context: Context): Data {
@@ -127,6 +129,9 @@ class DarkroomWidget : AppWidgetProvider() {
                         }
                     } ?: emptyList(),
                     print("upcoming", "__upcoming"), party,
+                    o.optJSONArray("stats")?.let { a ->
+                        (0 until a.length()).map { i -> a.getJSONObject(i).let { it.optString("value") to it.optString("label") } }
+                    } ?: emptyList(),
                 )
             } catch (e: Exception) {
                 Data("classic", emptyList(), 0, emptyList())
@@ -174,7 +179,12 @@ class DarkroomWidget : AppWidgetProvider() {
             val wDp = size?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) ?: 0
             val hDp = size?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT) ?: 0
             val wide = wDp >= 250
-            val views = RemoteViews(context.packageName, if (wide) R.layout.widget_medium else R.layout.widget_small)
+            // (big and roughly square: stats and the camera band underneath)
+            val large = wide && hDp >= 250
+            val views = RemoteViews(
+                context.packageName,
+                if (large) R.layout.widget_large else if (wide) R.layout.widget_medium else R.layout.widget_small,
+            )
             val now = System.currentTimeMillis()
             // In a Party Roll (and the setting on): while in it and shooting,
             // its own shots developing stand in for one's own.
@@ -281,82 +291,183 @@ class DarkroomWidget : AppWidgetProvider() {
                     opt.cameras == "none" -> emptyList()
                     else -> data.cameras
                 }
-                val cells = listOf(R.id.cell1, R.id.cell2, R.id.cell3)
                 val hide = opt.cameras == "none" && party == null
-                views.setViewVisibility(R.id.tiles, if (cams.isEmpty()) View.GONE else View.VISIBLE)
-                views.setViewVisibility(R.id.empty, if (cams.isEmpty() && !hide) View.VISIBLE else View.GONE)
+                val shownCams = cams.take(3)
+                views.setViewVisibility(R.id.tiles, if (shownCams.isEmpty()) View.GONE else View.VISIBLE)
+                views.setViewVisibility(R.id.empty, if (shownCams.isEmpty() && !hide) View.VISIBLE else View.GONE)
                 views.setOnClickPendingIntent(R.id.empty, link(context, "", 2))
-                // each cell's size: the widget less its padding and the left column
-                val n = cams.size.coerceIn(1, 3)
-                val cellW = ((wDp.coerceAtLeast(250) - 28 - 120 - 12 - 6 * (n - 1)) / n).coerceAtLeast(40)
-                val cellH = (hDp.coerceAtLeast(110) - 28).coerceAtLeast(60)
-                val dir = File(context.filesDir, "widget")
-                for ((i, cell) in cells.withIndex()) {
-                    val cam = cams.getOrNull(i)
-                    if (cam == null) {
-                        views.setViewVisibility(cell, View.GONE)
-                        continue
+                if (shownCams.isNotEmpty()) {
+                    // the band's size: the widget less its padding (and the left column, wide)
+                    val bandW = if (large) (wDp - 28) else (wDp.coerceAtLeast(250) - 28 - 120 - 12)
+                    val bandH = if (large) 132 else (hDp.coerceAtLeast(110) - 28)
+                    val dir = File(context.filesDir, "widget")
+                    val arts = shownCams.map { c -> File(dir, "${c.first}.png").let { if (it.exists()) BitmapFactory.decodeFile(it.path) else null } }
+                    views.setImageViewBitmap(R.id.band, band(context, arts, shownCams.map { it.second }, bandW.coerceAtLeast(60), bandH.coerceAtLeast(60)))
+                    // a tap over each slice (equal areas: each a third, half, or all of it)
+                    for ((i, tap) in listOf(R.id.tap1, R.id.tap2, R.id.tap3).withIndex()) {
+                        val cam = shownCams.getOrNull(i)
+                        views.setViewVisibility(tap, if (cam == null) View.GONE else View.VISIBLE)
+                        if (cam != null) {
+                            views.setOnClickPendingIntent(tap, link(context, "camera/${cam.first}", 10 + i))
+                            views.setContentDescription(tap, cam.second)
+                        }
                     }
-                    views.setViewVisibility(cell, View.VISIBLE)
-                    val file = File(dir, "${cam.first}.png")
-                    val art = if (file.exists()) BitmapFactory.decodeFile(file.path) else null
-                    // (three: the middle one dropped, staggered)
-                    val drop = n == 3 && i == 1
-                    views.setImageViewBitmap(cell, tile(context, art, cam.second, cellW, cellH, n == 3, drop))
-                    views.setContentDescription(cell, cam.second)
-                    views.setOnClickPendingIntent(cell, link(context, "camera/${cam.first}", 10 + i))
                 }
+            }
+            if (large) {
+                // the stats the app picked (only ones that mean something now)
+                val stats = data.stats.take(4)
+                val ids = listOf(
+                    Triple(R.id.stat1, R.id.statValue1, R.id.statLabel1),
+                    Triple(R.id.stat2, R.id.statValue2, R.id.statLabel2),
+                    Triple(R.id.stat3, R.id.statValue3, R.id.statLabel3),
+                    Triple(R.id.stat4, R.id.statValue4, R.id.statLabel4),
+                )
+                for ((i, t) in ids.withIndex()) {
+                    val st = stats.getOrNull(i)
+                    views.setViewVisibility(t.first, if (st == null) View.GONE else View.VISIBLE)
+                    if (st != null) {
+                        views.setTextViewText(t.second, st.first)
+                        views.setTextViewText(t.third, st.second)
+                    }
+                }
+                views.setViewVisibility(R.id.statRow2, if (stats.size > 2) View.VISIBLE else View.GONE)
             }
             manager.updateAppWidget(id, views)
         }
 
-        /// A camera tile drawn into its cell: a square that fits the cell
-        /// both ways (never stretched tall), the camera's picture and name;
-        /// [stagger]: a little smaller, at the top, or at the bottom ([drop]).
-        private fun tile(context: Context, art: Bitmap?, name: String, cellWdp: Int, cellHdp: Int, stagger: Boolean, drop: Boolean): Bitmap {
+        /// The camera band as one picture: chevron slices of the same area
+        /// (lines leaning apart; one line for two; the whole band for one),
+        /// rounded, each camera centred in its slice's wide half and sized
+        /// to it, its name wrapping and shrinking to fit.
+        private fun band(context: Context, arts: List<Bitmap?>, names: List<String>, wDp: Int, hDp: Int): Bitmap {
             val d = context.resources.displayMetrics.density.coerceAtMost(3f)
-            val w = (cellWdp * d).toInt().coerceAtLeast(1)
-            val h = (cellHdp * d).toInt().coerceAtLeast(1)
-            val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val w = wDp * d
+            val h = hDp * d
+            val out = Bitmap.createBitmap(w.toInt().coerceAtLeast(1), h.toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
             val c = Canvas(out)
-            val side = minOf(w.toFloat(), h * (if (stagger) 0.84f else 1f))
-            val left = (w - side) / 2
-            val top = if (!stagger) (h - side) / 2 else if (drop) h - side else 0f
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-            paint.color = Color.rgb(26, 26, 32)
-            val r = 14 * d * (side / (110 * d)).coerceIn(0.6f, 1f)
-            c.drawRoundRect(RectF(left, top, left + side, top + side), r, r, paint)
-            // the name, up to two lines, at the bottom
-            val text = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.rgb(243, 238, 230)
-                textSize = (side * 0.11f).coerceIn(9 * d, 12 * d)
-                typeface = try {
-                    if (Build.VERSION.SDK_INT >= 26) context.resources.getFont(R.font.barlow_semicondensed_medium) else null
-                } catch (e: Exception) { null } ?: android.graphics.Typeface.DEFAULT
+            val n = names.size.coerceIn(1, 3)
+            val s = minOf(0.09f * w, h * 0.35f)
+            val polys = if (n == 1) listOf(listOf(0f to 0f, w to 0f, w to h, 0f to h)) else {
+                val lines = (1 until n).map { i -> val x = i * w / n; val lean = if (n == 3 && i == 2) -s else s; (x - lean) to (x + lean) }
+                var prev = 0f to 0f
+                (0 until n).map { i ->
+                    val next = if (i < n - 1) lines[i] else (w to w)
+                    val p = listOf(prev.first to 0f, next.first to 0f, next.second to h, prev.second to h)
+                    prev = next
+                    p
+                }
             }
-            val pad = side * 0.07f
-            val layout = android.text.StaticLayout.Builder
-                .obtain(name, 0, name.length, text, (side - 2 * pad).toInt().coerceAtLeast(1))
-                .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
-                .setMaxLines(2)
-                .setEllipsize(android.text.TextUtils.TruncateAt.END)
-                .build()
-            val textTop = top + side - pad - layout.height
-            c.save()
-            c.translate(left + pad, textTop)
-            layout.draw(c)
-            c.restore()
-            // the picture above it, fitted
-            val box = RectF(left + pad, top + pad, left + side - pad, textTop - pad * 0.4f)
-            if (art != null && box.height() > 4) {
-                val s = minOf(box.width() / art.width, box.height() / art.height)
-                val aw = art.width * s
-                val ah = art.height * s
-                val dst = RectF(box.centerX() - aw / 2, box.centerY() - ah / 2, box.centerX() + aw / 2, box.centerY() + ah / 2)
-                c.drawBitmap(art, null, dst, paint)
-                art.recycle()
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            val font = try {
+                if (Build.VERSION.SDK_INT >= 26) context.resources.getFont(R.font.barlow_semicondensed_medium) else null
+            } catch (e: Exception) { null } ?: android.graphics.Typeface.DEFAULT
+            for ((i, raw) in polys.withIndex()) {
+                val q = inset(raw, 3 * d)
+                val path = roundedPath(q, 11 * d)
+                paint.shader = android.graphics.LinearGradient(0f, 0f, 0f, h, Color.rgb(44, 44, 53), Color.rgb(27, 27, 33), android.graphics.Shader.TileMode.CLAMP)
+                paint.style = Paint.Style.FILL
+                c.drawPath(path, paint)
+                paint.shader = null
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 1f * d
+                paint.color = Color.argb(18, 255, 255, 255)
+                c.drawPath(path, paint)
+                paint.style = Paint.Style.FILL
+                // the wide half, and the width across it
+                fun span(y: Float): Pair<Float, Float> {
+                    val t = y / h
+                    return (q[0].first + (q[3].first - q[0].first) * t) to (q[1].first + (q[2].first - q[1].first) * t)
+                }
+                val wideTop = (q[1].first - q[0].first) >= (q[2].first - q[3].first)
+                val pad = 8 * d
+                val half = if (wideTop) pad to h * 0.62f else h * 0.38f to h - pad
+                val a1 = span(half.first)
+                val a2 = span(half.second)
+                val wideW = (minOf(a1.second - a1.first, a2.second - a2.first) - 12 * d).coerceAtLeast(20 * d)
+                // the name: up to two lines, smaller until it fits
+                val text = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(243, 238, 230); typeface = font }
+                var size = 13f * d
+                var layout: android.text.StaticLayout
+                while (true) {
+                    text.textSize = size
+                    layout = android.text.StaticLayout.Builder.obtain(names[i], 0, names[i].length, text, wideW.toInt())
+                        .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER).build()
+                    val widest = (0 until layout.lineCount).maxOf { layout.getLineWidth(it) }
+                    if ((layout.lineCount <= 2 && widest <= wideW) || size <= 8f * d) break
+                    size -= 0.5f * d
+                }
+                val textH = minOf(layout.height.toFloat(), size * 2.4f)
+                val art = minOf(wideW * 0.75f, (half.second - half.first) - textH - 4 * d, 84 * d).coerceAtLeast(18 * d)
+                val top = half.first + ((half.second - half.first) - (art + 4 * d + textH)) / 2
+                val mid = span(top + (art + textH) / 2)
+                val cx = (mid.first + mid.second) / 2
+                arts.getOrNull(i)?.let { b ->
+                    val sc = minOf(art / b.width, art / b.height)
+                    val bw = b.width * sc
+                    val bh = b.height * sc
+                    paint.setShadowLayer(2 * d, 0f, 2 * d, Color.argb(140, 0, 0, 0))
+                    c.drawBitmap(b, null, RectF(cx - bw / 2, top + (art - bh) / 2, cx + bw / 2, top + (art + bh) / 2), paint)
+                    paint.clearShadowLayer()
+                    b.recycle()
+                }
+                c.save()
+                c.translate(cx - wideW / 2, top + art + 4 * d)
+                c.clipRect(0f, 0f, wideW, textH + 2 * d)
+                layout.draw(c)
+                c.restore()
             }
             return out
+        }
+
+        /// [p] with every edge moved in by [g].
+        private fun inset(p: List<Pair<Float, Float>>, g: Float): List<Pair<Float, Float>> {
+            val n = p.size
+            val cx = p.sumOf { it.first.toDouble() }.toFloat() / n
+            val cy = p.sumOf { it.second.toDouble() }.toFloat() / n
+            val lines = (0 until n).map { i ->
+                val a = p[i]
+                val b = p[(i + 1) % n]
+                var nx = b.second - a.second
+                var ny = a.first - b.first
+                val l = kotlin.math.hypot(nx, ny).coerceAtLeast(0.001f)
+                nx /= l; ny /= l
+                val mx = (a.first + b.first) / 2
+                val my = (a.second + b.second) / 2
+                if ((cx - mx) * nx + (cy - my) * ny < 0) { nx = -nx; ny = -ny }
+                (a.first + nx * g to a.second + ny * g) to (b.first + nx * g to b.second + ny * g)
+            }
+            return (0 until n).map { i -> cross(lines[(i - 1 + n) % n], lines[i]) }
+        }
+
+        private fun cross(l1: Pair<Pair<Float, Float>, Pair<Float, Float>>, l2: Pair<Pair<Float, Float>, Pair<Float, Float>>): Pair<Float, Float> {
+            val (p1, p2) = l1
+            val (p3, p4) = l2
+            val den = (p1.first - p2.first) * (p3.second - p4.second) - (p1.second - p2.second) * (p3.first - p4.first)
+            if (kotlin.math.abs(den) < 0.0001f) return p2
+            val t = ((p1.first - p3.first) * (p3.second - p4.second) - (p1.second - p3.second) * (p3.first - p4.first)) / den
+            return (p1.first + t * (p2.first - p1.first)) to (p1.second + t * (p2.second - p1.second))
+        }
+
+        private fun roundedPath(p: List<Pair<Float, Float>>, r: Float): android.graphics.Path {
+            val path = android.graphics.Path()
+            val n = p.size
+            for (i in 0 until n) {
+                val p0 = p[(i - 1 + n) % n]
+                val p1 = p[i]
+                val p2 = p[(i + 1) % n]
+                val v1x = p0.first - p1.first; val v1y = p0.second - p1.second
+                val v2x = p2.first - p1.first; val v2y = p2.second - p1.second
+                val l1 = kotlin.math.hypot(v1x, v1y)
+                val l2 = kotlin.math.hypot(v2x, v2y)
+                val rr = minOf(r, l1 / 2.2f, l2 / 2.2f)
+                val ax = p1.first + v1x / l1 * rr; val ay = p1.second + v1y / l1 * rr
+                val bx = p1.first + v2x / l2 * rr; val by = p1.second + v2y / l2 * rr
+                if (i == 0) path.moveTo(ax, ay) else path.lineTo(ax, ay)
+                path.quadTo(p1.first, p1.second, bx, by)
+            }
+            path.close()
+            return path
         }
 
         /// "Developed 2 hours ago" / "Took 3 days ago".

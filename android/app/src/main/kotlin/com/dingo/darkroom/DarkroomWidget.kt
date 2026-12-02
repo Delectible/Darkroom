@@ -323,6 +323,38 @@ class DarkroomWidget : AppWidgetProvider() {
                     }
                 }
             }
+            // Tall and narrow: the cameras underneath as stacked chevron rows.
+            val tall = !wide && hDp >= 330
+            views.setViewVisibility(R.id.column, View.GONE)
+            if (tall) {
+                val cams = when {
+                    party != null && party.cameras.isNotEmpty() -> party.cameras
+                    opt.cameras == "recent" -> data.recent.ifEmpty { data.cameras }
+                    opt.cameras == "none" -> emptyList()
+                    else -> data.cameras
+                }.take(3)
+                if (cams.isNotEmpty()) {
+                    // (what's left under the header and the count / party: at
+                    // least 120 dp, about 56 a row)
+                    val colW = (wDp - 32).coerceAtLeast(60)
+                    val colH = (hDp - 32 - 28 - 10 - 190).coerceIn(120, cams.size * 64)
+                    if (Build.VERSION.SDK_INT >= 31) {
+                        views.setViewLayoutHeight(R.id.column, colH.toFloat(), android.util.TypedValue.COMPLEX_UNIT_DIP)
+                    }
+                    val dir = File(context.filesDir, "widget")
+                    val arts = cams.map { c -> File(dir, "${c.first}.png").let { if (it.exists()) BitmapFactory.decodeFile(it.path) else null } }
+                    views.setImageViewBitmap(R.id.columnBand, column(context, arts, cams.map { it.second }, colW, if (Build.VERSION.SDK_INT >= 31) colH else 150))
+                    views.setViewVisibility(R.id.column, View.VISIBLE)
+                    for ((i, row) in listOf(R.id.row1, R.id.row2, R.id.row3).withIndex()) {
+                        val cam = cams.getOrNull(i)
+                        views.setViewVisibility(row, if (cam == null) View.GONE else View.VISIBLE)
+                        if (cam != null) {
+                            views.setOnClickPendingIntent(row, link(context, "camera/${cam.first}", 20 + i))
+                            views.setContentDescription(row, cam.second)
+                        }
+                    }
+                }
+            }
             if (large) {
                 // the stats the app picked (only ones that mean something now)
                 val stats = data.stats.take(4)
@@ -351,6 +383,87 @@ class DarkroomWidget : AppWidgetProvider() {
                 views.setViewVisibility(R.id.statRow2, if (stats.size > 2) View.VISIBLE else View.GONE)
             }
             manager.updateAppWidget(id, views)
+        }
+
+        /// The cameras as rows stacked down a tall, narrow widget: the band's
+        /// chevron turned on its side (lines leaning apart across it, rounded
+        /// slices of the same height), each camera's picture on the left and
+        /// its name beside it.
+        private fun column(context: Context, arts: List<Bitmap?>, names: List<String>, wDp: Int, hDp: Int): Bitmap {
+            val d = context.resources.displayMetrics.density.coerceAtMost(3f)
+            val w = wDp * d
+            val h = hDp * d
+            val out = Bitmap.createBitmap(w.toInt().coerceAtLeast(1), h.toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+            val c = Canvas(out)
+            val n = names.size.coerceIn(1, 3)
+            val s = minOf(0.09f * h, w * 0.08f)
+            val polys = if (n == 1) listOf(listOf(0f to 0f, w to 0f, w to h, 0f to h)) else {
+                // (a line: its left end's height, its right end's)
+                val lines = (1 until n).map { i -> val y = i * h / n; val lean = if (n == 3 && i == 2) -s else s; (y - lean) to (y + lean) }
+                var prev = 0f to 0f
+                (0 until n).map { i ->
+                    val next = if (i < n - 1) lines[i] else (h to h)
+                    val p = listOf(0f to prev.first, w to prev.second, w to next.second, 0f to next.first)
+                    prev = next
+                    p
+                }
+            }
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            val font = try {
+                if (Build.VERSION.SDK_INT >= 26) context.resources.getFont(R.font.barlow_semicondensed_medium) else null
+            } catch (e: Exception) { null } ?: android.graphics.Typeface.DEFAULT
+            for ((i, raw) in polys.withIndex()) {
+                val q = inset(raw, 3 * d)
+                val path = roundedPath(q, 11 * d)
+                paint.color = Color.WHITE
+                paint.shader = android.graphics.LinearGradient(0f, q[0].second, 0f, q[3].second, Color.rgb(44, 44, 53), Color.rgb(27, 27, 33), android.graphics.Shader.TileMode.CLAMP)
+                paint.style = Paint.Style.FILL
+                c.drawPath(path, paint)
+                paint.shader = null
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 1f * d
+                paint.color = Color.argb(18, 255, 255, 255)
+                c.drawPath(path, paint)
+                paint.style = Paint.Style.FILL
+                // the slice's middle and its narrowest height
+                val top = maxOf(q[0].second, q[1].second)
+                val bottom = minOf(q[2].second, q[3].second)
+                val cy = (q.sumOf { it.second.toDouble() } / 4).toFloat()
+                val art = minOf((bottom - top) - 8 * d, 40 * d, w * 0.3f).coerceAtLeast(16 * d)
+                val left = 10 * d
+                arts.getOrNull(i)?.let { b ->
+                    val sc = minOf(art / b.width, art / b.height)
+                    val bw = b.width * sc
+                    val bh = b.height * sc
+                    val pic = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                    pic.setShadowLayer(2 * d, 0f, 2 * d, Color.argb(140, 0, 0, 0))
+                    c.drawBitmap(b, null, RectF(left + (art - bw) / 2, cy - bh / 2, left + (art + bw) / 2, cy + bh / 2), pic)
+                    b.recycle()
+                }
+                // the name: whole words, up to two lines, smaller until it fits
+                val textW = (w - left - art - 8 * d - 8 * d).coerceAtLeast(24 * d)
+                val text = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(243, 238, 230); typeface = font }
+                val words = names[i].split(' ').filter { it.isNotEmpty() }
+                var size = 13f * d
+                var layout: android.text.StaticLayout
+                while (true) {
+                    text.textSize = size
+                    layout = android.text.StaticLayout.Builder.obtain(names[i], 0, names[i].length, text, textW.toInt())
+                        .setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE)
+                        .setMaxLines(2)
+                        .setEllipsize(android.text.TextUtils.TruncateAt.END)
+                        .build()
+                    val fits = words.all { text.measureText(it) <= textW } && layout.getEllipsisCount(layout.lineCount - 1) == 0 &&
+                        layout.height <= (bottom - top) - 4 * d
+                    if (fits || size <= 9f * d) break
+                    size -= 0.5f * d
+                }
+                c.save()
+                c.translate(left + art + 8 * d, cy - layout.height / 2f)
+                layout.draw(c)
+                c.restore()
+            }
+            return out
         }
 
         /// The camera band as one picture: chevron slices of the same area

@@ -72,27 +72,26 @@ def header(small):
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal">
+        <!-- (the name takes what's left and shrinks to fit: the rabbit is
+             never pushed off a narrow widget; no party tag here) -->
         <TextView
             android:id="@+id/wordmark"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_width="0dp"
+            android:layout_height="16dp"
+            android:layout_weight="1"
+            android:gravity="center_vertical"
             android:letterSpacing="0.15"
+            android:maxLines="1"
             android:text="DARKROOM"
             android:textColor="#FF5A4F"
             android:textSize="11sp"
-            BODYFONT />
+            BODYFONT WORDSIZE />
         <ImageView
             android:id="@+id/partyTag"
-            android:layout_width="16dp"
-            android:layout_height="4dp"
-            android:layout_marginStart="6dp"
-            android:contentDescription="@null"
-            android:src="@drawable/widget_party_tag"
-            android:visibility="gone" />
-        <FrameLayout
             android:layout_width="0dp"
-            android:layout_height="1dp"
-            android:layout_weight="1" />
+            android:layout_height="0dp"
+            android:contentDescription="@null"
+            android:visibility="gone" />
         <ImageView
             android:id="@+id/mark"
             android:layout_width="28dp"
@@ -152,7 +151,29 @@ small=f'''<?xml version="1.0" encoding="utf-8"?>
     android:background="@drawable/widget_bg"
     android:orientation="vertical"
     android:padding="16dp">
-{header(True)}{spacer}{countbox(56)}{printbox(True)}</LinearLayout>
+{header(True)}{spacer}{countbox(56)}{printbox(True)}    <!-- tall and narrow: the cameras as stacked chevron rows (DarkroomWidget.column) -->
+    <FrameLayout
+        android:id="@+id/column"
+        android:layout_width="match_parent"
+        android:layout_height="150dp"
+        android:layout_marginTop="10dp"
+        android:visibility="gone">
+        <ImageView
+            android:id="@+id/columnBand"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:scaleType="fitXY" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical">
+            <FrameLayout android:id="@+id/row1" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+            <FrameLayout android:id="@+id/row2" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+            <FrameLayout android:id="@+id/row3" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+        </LinearLayout>
+    </FrameLayout>
+</LinearLayout>
 '''
 
 def band(extra=''):
@@ -326,7 +347,8 @@ for name, text in [('widget_small', small), ('widget_medium', medium), ('widget_
     base = re.sub(r'\n\s*BODYFONT', '', text).replace('NUMFONT', 'android:fontFamily="sans-serif-condensed"')
     base = base.replace('AUTOSIZE', 'android:ellipsize="end"')
     text = text.replace('AUTOSIZE', 'android:ellipsize="end"')
-    base = base.replace(' STATSIZE', '')
+    base = base.replace(' STATSIZE', '').replace(' WORDSIZE', '')
+    text = text.replace(' WORDSIZE', chr(10)+'            android:autoSizeTextType="uniform"'+chr(10)+'            android:autoSizeMinTextSize="7sp"'+chr(10)+'            android:autoSizeMaxTextSize="11sp"'+chr(10)+'            android:autoSizeStepGranularity="0.5sp"')
     v26 = text.replace(' STATSIZE', chr(10)+'                    android:autoSizeTextType="uniform"'+chr(10)+'                    android:autoSizeMinTextSize="12sp"'+chr(10)+'                    android:autoSizeMaxTextSize="21sp"'+chr(10)+'                    android:autoSizeStepGranularity="1sp"').replace('NUMFONT','android:fontFamily="@font/barlow_condensed_semibold"').replace('BODYFONT','android:fontFamily="@font/barlow_semicondensed_medium"')
     assert 'FONT' not in base.replace('fontFamily','') , name
     open(f'{R}/layout/{name}.xml','w').write(base)

@@ -107,6 +107,23 @@ jobs:
           if [ "${sdk%%.*}" -lt 27 ]; then
             echo "::warning::Built with the iOS $sdk SDK: from April 2027 App Store uploads need the iOS 27 SDK (Xcode 27). No Xcode 27 on the runner yet (picked automatically once there is)."
           fi
+      # The lock screen button's rabbit (custom symbols, tool/icon/make_symbols.py):
+      # Xcode's own compiler says whether it takes them (the button showed blank).
+      - name: Check the rabbit symbols
+        continue-on-error: true
+        run: |
+          out="$RUNNER_TEMP/symbols"; mkdir -p "$out"
+          xcrun actool ios/DarkroomWidgets/Assets.xcassets --compile "$out" --platform iphoneos \
+            --minimum-deployment-target 17.0 --warnings --errors --notices \
+            --output-format human-readable-text --output-partial-info-plist "$out/info.plist" 2>&1 | tee "$out/log.txt"
+          xcrun assetutil --info "$out/Assets.car" > "$out/car.json"
+          python3 - "$out/car.json" <<'PY'
+          import json, sys
+          rows = [r for r in json.load(open(sys.argv[1])) if 'Rabbit' in str(r.get('Name', ''))]
+          for r in rows: print({k: r.get(k) for k in ('Name', 'AssetType', 'SymbolScale', 'SymbolWeight', 'Template Mode', 'Encoding')})
+          if not rows: print('::warning::No Rabbit symbol in the compiled catalog')
+          PY
+          grep -i 'rabbit' "$out/log.txt" | sed 's/^/::warning::/' || true
       - uses: subosito/flutter-action@v2
         with: { channel: stable, flutter-version: 3.50.0, cache: true }
       - name: Fill in the Xcode project

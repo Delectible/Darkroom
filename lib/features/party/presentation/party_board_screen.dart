@@ -684,15 +684,25 @@ class PartyPicture extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final full = !thumb && cap != null;
+    // (a fat-pixel camera's photo comes at its true size: drawn up crisp)
+    final crisp = CameraCatalog.byId(photo.cameraId).output.upscale > 1
+        ? FilterQuality.none
+        : FilterQuality.medium;
     Widget img = Image(
       image: providerOf(photo, thumb: thumb, cap: cap),
       fit: thumb || full ? BoxFit.cover : BoxFit.contain,
+      filterQuality: crisp,
       gaplessPlayback: true,
       frameBuilder: (_, child, frame, sync) => sync || frame != null
           ? child
           : full
           // (the board's small copy, already in memory, until it's ready)
-          ? Image(image: providerOf(photo, thumb: true), fit: BoxFit.cover, gaplessPlayback: true)
+          ? Image(
+              image: providerOf(photo, thumb: true),
+              fit: BoxFit.cover,
+              filterQuality: crisp,
+              gaplessPlayback: true,
+            )
           : const SizedBox.expand(),
       errorBuilder: (_, _, _) => const ColoredBox(
         color: PartyStyle.card,

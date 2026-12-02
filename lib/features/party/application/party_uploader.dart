@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/db/party_shots.dart';
 import '../../../core/providers.dart';
+import '../../cameras/domain/camera_catalog.dart';
 import 'party_api.dart';
 import 'party_state.dart';
 import 'party_data.dart' show partyAlone;
@@ -110,7 +111,12 @@ abstract final class PartyUploader {
       final video = u.item.kind.name == 'video';
       final (send, thumb) = video
           ? (path, u.item.thumbPath)
-          : await PartyUploadFiles.prepare(u.item.id, path, u.item.thumbPath);
+          : await PartyUploadFiles.prepare(
+              u.item.id,
+              path,
+              u.item.thumbPath,
+              upscale: CameraCatalog.byId(u.item.cameraId).output.upscale,
+            );
       // (the checksum is of what's sent; one remembered from an older build's
       // full-size file doesn't match it)
       final fresh = (await sha256.bind(File(send).openRead()).first).toString();

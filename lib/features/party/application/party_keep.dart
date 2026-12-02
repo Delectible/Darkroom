@@ -1,13 +1,18 @@
 import 'dart:io';
+import 'dart:isolate';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 
 import '../../../core/providers.dart';
+import '../../cameras/domain/camera_catalog.dart';
 import '../domain/party_event.dart';
 import 'party_http.dart';
+import 'party_upload_files.dart';
 
 /// "Save to Corkboard": Party Roll photos pinned to the person's own
 /// board, as prints of their own (they remember the event and who took
@@ -53,8 +58,16 @@ abstract final class PartyKeep {
     for (final photo in photos) {
       final id = idOf(photo);
       if (await repo.byId(id) != null) continue;
-      final bytes = await _bytes(photo);
+      var bytes = await _bytes(photo);
       if (bytes == null) continue;
+      // (a fat-pixel camera's photo comes at its true size: blown back up, to
+      // match the camera's own files; one sent blown up already stays as it is)
+      final out0 = CameraCatalog.byId(photo.cameraId).output;
+      if (out0.upscale > 1) {
+        final b = bytes;
+        final grown = await Isolate.run(() => _grown(b, out0.upscale, out0.maxLongEdge));
+        if (grown != null) bytes = grown;
+      }
       final out = File(p.join(paths.filmDir.path, '$id.jpg'));
       await out.writeAsBytes(bytes);
       // the size, and a small copy for the board
@@ -98,4 +111,13 @@ abstract final class PartyKeep {
     if (photo.url != null) return PartyHttp.bytes(photo.url!, photo.sign);
     return null;
   }
+}
+
+/// A fat-pixel camera's true-size photo blown up [factor] times; null when
+/// it's already full size (sent before photos went at their true size).
+Uint8List? _grown(Uint8List bytes, int factor, int maxLongEdge) {
+  final d = img.decodeImage(bytes);
+  if (d == null) return null;
+  if (math.max(d.width, d.height) * factor > maxLongEdge * 1.05) return null;
+  return PartyUploadFiles.blowUp(bytes, factor);
 }

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/theme/note_box.dart';
+import 'features/cameras/domain/camera_spec.dart' show AppMode;
 
 import 'core/device/upright.dart';
 import 'core/diagnostics/fps_meter.dart';
@@ -95,6 +96,12 @@ class _DarkroomAppState extends ConsumerState<DarkroomApp> {
 
   @override
   Widget build(BuildContext context) {
+    // (passing messages: label tape on the film side, the amber display on
+    // the digital side)
+    final noteLook = ref.watch(appModeProvider) == AppMode.film ? NoteLook.tape : NoteLook.lcd;
+    if (NoteBox.look.value != noteLook) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => NoteBox.look.value = noteLook);
+    }
     return MaterialApp(
       title: 'Darkroom',
       navigatorKey: appNavigatorKey,

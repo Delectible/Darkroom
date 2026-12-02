@@ -40,116 +40,199 @@ class NoteBox extends StatelessWidget {
     return DefaultTextStyle(style: base.merge(style), child: _box());
   }
 
-  Widget _box() {
-    final label = GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Text(text, textAlign: action == null ? TextAlign.center : TextAlign.start, style: style),
+  /// Which look passing messages wear: label tape on the film side
+  /// (camera, Corkboard and theirs), the camera's amber display on the
+  /// digital side (camera, Darkroom 98). Follows the mode (app.dart).
+  static final look = ValueNotifier<NoteLook>(NoteLook.tape);
+
+  Widget _box() => ValueListenableBuilder<NoteLook>(
+    valueListenable: look,
+    builder: (context, l, _) => l == NoteLook.tape ? _tape() : _lcd(),
+  );
+
+  Widget _tap(Widget child, VoidCallback? onTap, {String? label}) => Semantics(
+    button: onTap != null,
+    label: label,
+    child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, child: child),
+  );
+
+  /// Raised white letters on black embossed tape, stuck on a little crooked;
+  /// the action on a strip of yellow tape at its end.
+  Widget _tape() {
+    const ink = Color(0xFFF4F1EA);
+    const t = TextStyle(
+      fontFamily: 'Dial',
+      fontWeight: FontWeight.w600,
+      fontSize: 16,
+      letterSpacing: 2.1,
+      height: 1.25,
+      color: ink,
+      decoration: TextDecoration.none,
+      shadows: [
+        Shadow(color: Color(0x33FFFFFF), offset: Offset(0, 1)),
+        Shadow(color: Color(0xAA000000), offset: Offset(0, -1)),
+      ],
     );
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: fill,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: edge),
-        boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 12, offset: Offset(0, 3))],
+    final long = text.length > 34;
+    final label = _tap(
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 14, 7),
+        child: Text(text.toUpperCase(), textAlign: long ? TextAlign.start : TextAlign.center, style: t),
       ),
-      child: action == null
-          ? Padding(padding: const EdgeInsets.fromLTRB(18, 11, 18, 12), child: label)
-          // (a long message gets the whole width, its action underneath)
-          : text.length > 48
-          ? Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(padding: const EdgeInsets.fromLTRB(18, 11, 18, 10), child: label),
-                const Divider(height: 1, thickness: 1, color: edge),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Semantics(
-                        button: true,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: onAction,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 11),
-                            child: Text(
-                              action!.toUpperCase(),
-                              textAlign: TextAlign.center,
-                              style: style.copyWith(color: accent, fontSize: 13, letterSpacing: 1.2),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    if (onClose != null)
-                      Semantics(
-                        button: true,
-                        label: 'Close',
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: onClose,
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(12, 4, 16, 4),
-                            child: Text(
-                              '×',
-                              style: style.copyWith(color: ink.withValues(alpha: 0.6), fontSize: 20),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ],
-            )
-          : IntrinsicHeight(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: Padding(padding: const EdgeInsets.fromLTRB(18, 11, 14, 12), child: label),
-                  ),
-                  const VerticalDivider(width: 1, thickness: 1, color: edge),
-                  Semantics(
-                    button: true,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: onAction,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: Center(
-                          child: Text(
-                            action!.toUpperCase(),
-                            style: style.copyWith(color: accent, fontSize: 13, letterSpacing: 1.2),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (onClose != null)
-                    Semantics(
-                      button: true,
-                      label: 'Close',
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: onClose,
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(4, 0, 12, 0),
-                          child: Center(
-                            child: Text(
-                              '×',
-                              style: style.copyWith(color: ink.withValues(alpha: 0.6), fontSize: 20),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
+      onTap,
+    );
+    final act = action == null
+        ? null
+        : _tap(
+            Container(
+              margin: const EdgeInsets.symmetric(vertical: 5),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              color: const Color(0xFFF2C14E),
+              child: Text(
+                action!.toUpperCase(),
+                style: t.copyWith(color: const Color(0xFF141414), fontSize: 14, shadows: const []),
               ),
             ),
+            onAction,
+          );
+    final close = onClose == null
+        ? null
+        : _tap(
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 12, 0),
+              child: Text('×', style: t.copyWith(fontSize: 20, color: ink.withValues(alpha: 0.6))),
+            ),
+            onClose,
+            label: 'Close',
+          );
+    final body = long && act != null
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              label,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(0, 0, 10, 6),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [act, ?close]),
+              ),
+            ],
+          )
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(child: label),
+              ?act,
+              if (act != null && close == null) const SizedBox(width: 12),
+              ?close,
+            ],
+          );
+    return Transform.rotate(
+      angle: -0.03,
+      child: ClipPath(
+        clipper: const _TapeEdges(),
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            color: Color(0xFF151515),
+            boxShadow: [BoxShadow(color: Color(0x88000000), blurRadius: 10, offset: Offset(0, 4))],
+          ),
+          child: body,
+        ),
+      ),
+    );
+  }
+
+  /// The camera's amber dot-matrix display; the action after a divider.
+  Widget _lcd() {
+    const amber = Color(0xFFFFB23E);
+    const t = TextStyle(
+      fontFamily: 'W98',
+      fontSize: 16,
+      letterSpacing: 1.2,
+      height: 1.3,
+      color: amber,
+      decoration: TextDecoration.none,
+      shadows: [Shadow(color: Color(0x88FF8A00), blurRadius: 6)],
+    );
+    final label = _tap(
+      Padding(
+        padding: const EdgeInsets.fromLTRB(14, 8, 12, 7),
+        child: Text(
+          text.toUpperCase(),
+          textAlign: action == null ? TextAlign.center : TextAlign.start,
+          style: t,
+        ),
+      ),
+      onTap,
+    );
+    final act = action == null
+        ? null
+        : _tap(
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: const BoxDecoration(
+                border: Border(left: BorderSide(color: Color(0xFF3A4235))),
+              ),
+              alignment: Alignment.center,
+              child: Text(action!.toUpperCase(), style: t.copyWith(color: const Color(0xFFFFD27A))),
+            ),
+            onAction,
+          );
+    final close = onClose == null
+        ? null
+        : _tap(
+            Padding(
+              padding: const EdgeInsets.fromLTRB(6, 0, 12, 0),
+              child: Center(
+                child: Text('×', style: t.copyWith(fontSize: 18, color: amber.withValues(alpha: 0.55))),
+              ),
+            ),
+            onClose,
+            label: 'Close',
+          );
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF1B211A), Color(0xFF121612)],
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+        ),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: const Color(0xFF3A4235), width: 1.5),
+        boxShadow: const [BoxShadow(color: Color(0x77000000), blurRadius: 12, offset: Offset(0, 4))],
+      ),
+      child: IntrinsicHeight(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(child: label),
+            ?act,
+            ?close,
+          ],
+        ),
+      ),
     );
   }
 }
+
+/// The tape's cut ends: a shallow notch at each.
+class _TapeEdges extends CustomClipper<Path> {
+  const _TapeEdges();
+
+  @override
+  Path getClip(Size s) => Path()
+    ..moveTo(0, 0)
+    ..lineTo(s.width, 0)
+    ..lineTo(s.width - 4, s.height / 2)
+    ..lineTo(s.width, s.height)
+    ..lineTo(0, s.height)
+    ..lineTo(4, s.height / 2)
+    ..close();
+
+  @override
+  bool shouldReclip(_TapeEdges oldClipper) => false;
+}
+
+enum NoteLook { tape, lcd }
 
 /// Passing messages anywhere in the app (saved, couldn't, undo): a
 /// [NoteBox] at the foot of the screen over whatever is there, fading in

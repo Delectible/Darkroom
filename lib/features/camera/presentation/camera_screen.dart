@@ -1115,7 +1115,10 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
     final cork = page is CorkboardScreen;
     // The corkboard and the PC monitor both slide in on a whoosh and land
     // with a soft knock.
-    final slides = cork || page is ExplorerScreen;
+    // (a widget's print or photo: no slide, so no whoosh or thud)
+    final link =
+        (page is CorkboardScreen && page.openId != null) || (page is ExplorerScreen && page.openId != null);
+    final slides = (cork || page is ExplorerScreen) && !link;
     final name = cork ? 'corkboard' : (page is ExplorerScreen ? 'win98' : 'screen');
     PerfRecorder.mark('$name slide in', hold: const Duration(milliseconds: 1300));
     PerfRecorder.screen = name;

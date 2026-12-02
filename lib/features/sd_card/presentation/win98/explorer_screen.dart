@@ -66,9 +66,11 @@ class ExplorerScreen extends ConsumerStatefulWidget {
   /// The explorer arrives on its monitor: an off-white plastic set slides
   /// in from the right (the way the swipe went) and comes to rest against
   /// the left edge; however the explorer is closed, it slides back out.
+  /// [openId] (a widget's photo): there at once, no slide, the photo
+  /// opened straight away.
   static PageRouteBuilder<void> slideIn({bool playGame = false, String? openId}) => PageRouteBuilder<void>(
     settings: UprightApp.landscape,
-    transitionDuration: slideDuration,
+    transitionDuration: openId != null ? Duration.zero : slideDuration,
     reverseTransitionDuration: const Duration(milliseconds: 460),
     pageBuilder: (context, _, _) {
       final off = GlobalKey<CrtSwitchOffState>();
@@ -171,16 +173,22 @@ class _ExplorerScreenState extends ConsumerState<ExplorerScreen> with SingleTick
     for (final s in Sfx.windows98) {
       unawaited(s.preload());
     }
-    Sfx.w98Login.play();
     final openId = widget.openId;
+    // (straight to a widget's photo: no login chime)
+    if (openId == null) Sfx.w98Login.play();
     if (openId != null) {
-      // Opened from a widget's photo: that picture, once the monitor is in.
-      unawaited(
-        Future<void>.delayed(ExplorerScreen.slideDuration + const Duration(milliseconds: 250), () async {
-          final item = await ref.read(sdCardRepositoryProvider).byId(openId);
-          if (item != null && mounted) await _open(item);
-        }),
-      );
+      // Opened from a widget's photo: that picture, at once.
+      unawaited(() async {
+        final item = await ref.read(sdCardRepositoryProvider).byId(openId);
+        if (item == null || !mounted) return;
+        // (its folder's list may still be loading: a moment for it, no more)
+        final drive = CameraCatalog.isPhotoRoom(item.cameraId) ? Drive.photoRoom : Drive.c;
+        for (var i = 0; i < 40 && mounted; i++) {
+          if (ref.read(explorerItemsProvider(drive)).any((m) => m.id == openId) || item.onSdCard) break;
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+        if (mounted) await _open(item);
+      }());
     }
     if (widget.playGame) {
       // (no gallery check: its message would land on the game)

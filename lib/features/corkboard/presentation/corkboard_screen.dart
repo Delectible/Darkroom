@@ -58,9 +58,11 @@ class CorkboardScreen extends ConsumerStatefulWidget {
   /// The board slides in from the left in its wooden frame, unhurried, and
   /// comes to rest against the right edge without overshooting it (and
   /// slides back out).
+  /// [openId] (a widget's print): there at once, no slide, the print
+  /// opened straight away.
   static PageRouteBuilder<void> slideIn({String? openId}) => PageRouteBuilder<void>(
     settings: UprightApp.landscape,
-    transitionDuration: slideDuration,
+    transitionDuration: openId != null ? Duration.zero : slideDuration,
     reverseTransitionDuration: const Duration(milliseconds: 460),
     pageBuilder: (context, _, _) => UprightPage(child: CorkboardScreen(openId: openId)),
     transitionsBuilder: (context, a, _, child) => SlideTransition(
@@ -559,7 +561,7 @@ class _CorkboardScreenState extends ConsumerState<CorkboardScreen> with TickerPr
     if (back == true) await ref.read(studioProvider.notifier).remove([m.id]);
   }
 
-  void _open(BuildContext context, List<MediaItem> developed, MediaItem item) {
+  void _open(BuildContext context, List<MediaItem> developed, MediaItem item, {bool lift = true}) {
     final reels = developed.where((m) => m.isVideo).toList();
     final prints = developed.where((m) => !m.isVideo).toList();
     // (by id: the board reloads its prints as new copies, and a widget's
@@ -567,7 +569,7 @@ class _CorkboardScreenState extends ConsumerState<CorkboardScreen> with TickerPr
     int at(List<MediaItem> list) => math.max(0, list.indexWhere((m) => m.id == item.id));
     final route = item.isVideo
         ? ProjectorScreen.route(reels, at(reels))
-        : PrintViewerScreen.route(prints, at(prints), originOf: _spotOf);
+        : PrintViewerScreen.route(prints, at(prints), originOf: lift ? _spotOf : null);
     PerfRecorder.mark(item.isVideo ? 'projector open' : 'print viewer open');
     Navigator.of(context).push(route);
   }
@@ -616,16 +618,16 @@ class _CorkboardScreenState extends ConsumerState<CorkboardScreen> with TickerPr
       WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_reflow()));
     }
     final shown = _shown!;
-    // Opened from a widget's print: that print, once the board has landed.
+    // Opened from a widget's print: that print, at once.
     if (widget.openId != null && !_openedLink) {
       final m = shown.where((m) => m.id == widget.openId).firstOrNull;
       if (m != null) {
         _openedLink = true;
-        unawaited(
-          Future<void>.delayed(CorkboardScreen.slideDuration, () {
-            if (mounted) _open(this.context, _shown ?? shown, m);
-          }),
-        );
+        // (no slide to wait for: straight to it, faded in, not lifted off
+        // the board)
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _open(this.context, _shown ?? shown, m, lift: false);
+        });
       }
     }
     // Every print's tiny copy, decoded ahead (see BoardPhoto): a fast

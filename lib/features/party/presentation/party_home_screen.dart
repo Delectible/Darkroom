@@ -10,6 +10,7 @@ import '../../cameras/domain/camera_catalog.dart';
 import '../../cameras/domain/camera_spec.dart';
 import '../../monetization/pro_sheet.dart';
 import '../application/party_api.dart';
+import '../application/party_data.dart';
 import '../application/party_state.dart';
 import '../domain/party_event.dart';
 import '../domain/party_invite.dart';
@@ -29,9 +30,6 @@ class PartyHomeScreen extends ConsumerStatefulWidget {
 
   static Route<void> route() => partyRoute<void>((_) => const PartyHomeScreen());
 
-  /// (mockups: how a party that hasn't opened yet looks in the list)
-  static int look = 1;
-
   @override
   ConsumerState<PartyHomeScreen> createState() => _PartyHomeScreenState();
 }
@@ -44,6 +42,30 @@ class _PartyHomeScreenState extends ConsumerState<PartyHomeScreen> {
   void dispose() {
     _code.dispose();
     super.dispose();
+  }
+
+  static List<(String, List<PartyEvent>)> _sections(List<PartyEvent> events, DateTime now) {
+    final live = [
+      for (final e in events)
+        if (e.liveAt(now)) e,
+    ];
+    final soon = [
+      for (final e in events)
+        if (e.upcomingAt(now)) e,
+    ]..sort((a, b) => a.startsAt.compareTo(b.startsAt));
+    final ended =
+        [
+          for (final e in events)
+            if (e.endedAt(now)) e,
+        ]..sort((a, b) {
+          final out = (partyPhotosOut(b, now) ? 1 : 0) - (partyPhotosOut(a, now) ? 1 : 0);
+          return out != 0 ? out : b.endsAt.compareTo(a.endsAt);
+        });
+    return [
+      if (live.isNotEmpty) ('Happening now', live),
+      if (soon.isNotEmpty) ('Coming up', soon),
+      if (ended.isNotEmpty) ('Ended', ended),
+    ];
   }
 
   void _openCode() {
@@ -98,31 +120,12 @@ class _PartyHomeScreenState extends ConsumerState<PartyHomeScreen> {
             style: PartyStyle.body,
           ),
           const SizedBox(height: 22),
-          if (s.events.isNotEmpty && PartyHomeScreen.look == 2) ...[
-            for (final (head, list) in [
-              ('Your parties', [for (final e in s.events) if (!e.upcomingAt(now)) e]),
-              ('Coming up', [for (final e in s.events) if (e.upcomingAt(now)) e]),
-            ])
-              if (list.isNotEmpty) ...[
-                Text(head, style: PartyStyle.label),
-                const SizedBox(height: 8),
-                for (final e in list)
-                  _EventRow(
-                    event: e,
-                    inIt: s.shooting && s.activeId == e.id,
-                    line: partyStatusLine(e, now),
-                    onTap: () {
-                      if (s.activeId != e.id) ref.read(partyProvider.notifier).select(e);
-                      unawaited(Navigator.of(context).push(PartyEventScreen.route()));
-                    },
-                  ),
-                const SizedBox(height: 14),
-              ],
+          // Happening now, then Coming up (soonest first), then Ended (the
+          // revealed ones first, then the latest first).
+          for (final (head, list) in _sections(s.events, now)) ...[
+            Text(head, style: PartyStyle.label),
             const SizedBox(height: 8),
-          ] else if (s.events.isNotEmpty) ...[
-            const Text('Your parties', style: PartyStyle.label),
-            const SizedBox(height: 8),
-            for (final e in s.events)
+            for (final e in list)
               _EventRow(
                 event: e,
                 inIt: s.shooting && s.activeId == e.id,
@@ -132,8 +135,9 @@ class _PartyHomeScreenState extends ConsumerState<PartyHomeScreen> {
                   unawaited(Navigator.of(context).push(PartyEventScreen.route()));
                 },
               ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 14),
           ],
+          if (s.events.isNotEmpty) const SizedBox(height: 8),
           const Text('Got an invite?', style: PartyStyle.label),
           const SizedBox(height: 8),
           Row(
@@ -222,99 +226,45 @@ class _EventRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final soon = event.upcomingAt(DateTime.now());
-    final look = PartyHomeScreen.look;
-    Widget? lead;
-    if (soon && look == 1) {
-      const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
-      lead = Container(
-        width: 46,
-        margin: const EdgeInsets.only(right: 12),
-        padding: const EdgeInsets.symmetric(vertical: 5),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: const Color(0x80F2C14E)),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: inIt ? PartyColors.night : PartyStyle.card,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: inIt ? PartyColors.safelight : PartyStyle.line, width: inIt ? 1.5 : 1),
         ),
-        child: Column(
-          children: [
-            Text(
-              months[event.startsAt.month - 1],
-              style: const TextStyle(color: PartyColors.safelight, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1),
-            ),
-            Text(
-              '${event.startsAt.day}',
-              style: const TextStyle(color: PartyStyle.ink, fontSize: 19, fontWeight: FontWeight.w800, height: 1.1),
-            ),
-          ],
-        ),
-      );
-    }
-    final tail = soon && look == 3
-        ? const PartyChip('Planned', lit: false)
-        : const Icon(Icons.chevron_right, color: PartyStyle.muted);
-    final row = Padding(
-      padding: const EdgeInsets.all(14),
-      child: Row(
-        children: [
-          ?lead,
-          if (soon && look == 2)
-            const Padding(
-              padding: EdgeInsets.only(right: 12),
-              child: Icon(Icons.event_outlined, color: PartyColors.safelight, size: 22),
-            ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
               children: [
-                Text(event.name, style: PartyStyle.label.copyWith(color: soon && look == 3 ? PartyStyle.muted : null)),
-                const SizedBox(height: 2),
-                Text(inIt ? "You're in · $line" : line, style: PartyStyle.body.copyWith(fontSize: 13)),
+                // (not open yet: a calendar)
+                if (soon)
+                  const Padding(
+                    padding: EdgeInsets.only(right: 12),
+                    child: Icon(Icons.event_outlined, color: PartyColors.safelight, size: 22),
+                  ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(event.name, style: PartyStyle.label),
+                      const SizedBox(height: 2),
+                      Text(inIt ? "You're in · $line" : line, style: PartyStyle.body.copyWith(fontSize: 13)),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.chevron_right, color: PartyStyle.muted),
               ],
             ),
           ),
-          tail,
-        ],
+        ),
       ),
     );
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: soon && look == 3
-          ? CustomPaint(
-              painter: _Dashed(),
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(borderRadius: BorderRadius.circular(12), onTap: onTap, child: row),
-              ),
-            )
-          : Material(
-              color: inIt ? PartyColors.night : PartyStyle.card,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-                side: BorderSide(color: inIt ? PartyColors.safelight : PartyStyle.line, width: inIt ? 1.5 : 1),
-              ),
-              child: InkWell(borderRadius: BorderRadius.circular(12), onTap: onTap, child: row),
-            ),
-    );
   }
-}
-
-/// A dashed rounded outline: a party that hasn't opened yet.
-class _Dashed extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final path = Path()..addRRect(RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(12)));
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.3
-      ..color = const Color(0x99A89E8F);
-    for (final m in path.computeMetrics()) {
-      for (var d = 0.0; d < m.length; d += 9) {
-        canvas.drawPath(m.extractPath(d, d + 5), paint);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_Dashed old) => false;
 }
 
 /// A host's new event: a name, when it opens and closes, when the photos

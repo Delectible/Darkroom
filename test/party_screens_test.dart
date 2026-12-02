@@ -124,7 +124,7 @@ void main() {
     await save(tester, 'event_guests');
   });
 
-  testWidgets('home: a planned party (mockups)', (tester) async {
+  testWidgets('home: Happening now, then Coming up', (tester) async {
     final (c, e) = await setUpEvent(tester);
     final later = (await tester.runAsync(
       () => c
@@ -140,12 +140,10 @@ void main() {
     ))!;
     await tester.runAsync(() => c.read(partyProvider.notifier).joined(later));
     await tester.runAsync(() => c.read(partyProvider.notifier).joined(e));
-    for (final look in [1, 2, 3]) {
-      PartyHomeScreen.look = look;
-      await show(tester, c, PartyHomeScreen(key: ValueKey(look)));
-      await save(tester, 'home_look$look');
-    }
-    PartyHomeScreen.look = 1;
+    await show(tester, c, const PartyHomeScreen());
+    expect(find.text('Happening now'), findsOneWidget);
+    expect(find.text('Coming up'), findsOneWidget);
+    await save(tester, 'home_sections');
   });
 
   testWidgets('What are Party Rolls?', (tester) async {

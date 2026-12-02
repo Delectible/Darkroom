@@ -17,7 +17,6 @@ import Foundation
 
 #if os(iOS)
   import Flutter
-  import UIKit
 
   final class DarkroomControls: NSObject {
     static let shared = DarkroomControls()
@@ -62,42 +61,6 @@ import Foundation
         self.delegateSet = false
         self.log("session closed")
       }
-      DispatchQueue.main.async { self.unwatch(session) }
-    }
-
-    // The overlay never opened (2.5.6: controls added, delegate set, before
-    // the session ran; the light press did nothing at all). The plugin draws
-    // its viewfinder from a video data output into a Flutter texture: the
-    // session has no AVCaptureVideoPreviewLayer, which every camera app the
-    // overlay works in has. A 1x1 point one, nearly see-through, in the
-    // window's corner, tied to the session, so the system sees the camera
-    // shown on screen.
-    private var watcher: AVCaptureVideoPreviewLayer?
-
-    private func watch(_ session: AVCaptureSession) {
-      guard watcher?.session !== session else { return }
-      watcher?.removeFromSuperlayer()
-      let window = UIApplication.shared.connectedScenes
-        .compactMap { ($0 as? UIWindowScene)?.windows.first { $0.isKeyWindow } ?? ($0 as? UIWindowScene)?.windows.first }
-        .first
-      guard let host = window?.layer else {
-        log("preview layer: no window")
-        return
-      }
-      let layer = AVCaptureVideoPreviewLayer(session: session)
-      layer.frame = CGRect(x: 0, y: 0, width: 1, height: 1)
-      layer.opacity = 0.02
-      layer.videoGravity = .resizeAspectFill
-      host.addSublayer(layer)
-      watcher = layer
-      log("preview layer attached")
-    }
-
-    private func unwatch(_ session: AVCaptureSession) {
-      guard let w = watcher, w.session === session || w.session == nil else { return }
-      w.removeFromSuperlayer()
-      w.session = nil
-      watcher = nil
     }
 
     /// The plugin's session is about to start (DefaultCamera.start): its
@@ -106,10 +69,6 @@ import Foundation
     /// no overlay at all). Waits for them, on the controls' queue.
     func attach(_ session: AVCaptureSession) {
       lastShape = nil
-      if Self.supports(session) {
-        // (never waited for: the main thread may be waiting on this queue)
-        DispatchQueue.main.async { self.watch(session) }
-      }
       queue.sync {
         self.session = session
         self.delegateSet = false

@@ -192,6 +192,7 @@ class _CorkboardScreenState extends ConsumerState<CorkboardScreen> with TickerPr
 
   @override
   void dispose() {
+    if (_DarkroomCloseUp.handoff == _handoff) _DarkroomCloseUp.handoff = null;
     _nextOut?.cancel();
     _galleryTimer?.cancel();
     _scroll.dispose();
@@ -211,9 +212,39 @@ class _CorkboardScreenState extends ConsumerState<CorkboardScreen> with TickerPr
       m.readyAt.isAfter(_openedAt) ||
       (index < 12 && DateTime.now().difference(_openedAt) < const Duration(milliseconds: 900));
 
+  /// A print the darkroom close-up watched develop: opened in the viewer
+  /// as if tapped, lifted from where the close-up held it (then, going
+  /// back, onto its spot on the board).
+  void _handoff(String id, PrintSpot spot) {
+    var list = _developed.where((m) => !m.isVideo).toList();
+    var i = list.indexWhere((m) => m.id == id);
+    if (i < 0) {
+      final m = (ref.read(filmItemsProvider).value ?? const <MediaItem>[])
+          .where((x) => x.id == id)
+          .firstOrNull;
+      if (m == null) return;
+      list = [m, ...list];
+      i = 0;
+    }
+    final opened = DateTime.now();
+    PerfRecorder.mark('print viewer open');
+    unawaited(
+      Navigator.of(context).push(
+        PrintViewerScreen.route(
+          list,
+          i,
+          originOf: (x) => x == id && DateTime.now().difference(opened) < const Duration(milliseconds: 700)
+              ? spot
+              : _spotOf(x),
+        ),
+      ),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
+    _DarkroomCloseUp.handoff = _handoff;
     WidgetsBinding.instance.addPostFrameCallback((_) => _buildMore());
     // Looking at the board clears "new print" badges and the notification.
     Future.microtask(() => ref.read(darkroomEngineProvider).markSeen());
@@ -2553,13 +2584,73 @@ Future<void> showDarkroomCloseUp(BuildContext context, String id) => showGeneral
   ),
 );
 
-class _DarkroomCloseUp extends ConsumerWidget {
+/// The board opens a print the close-up hands over once it's developed
+/// (set by the Corkboard while it's up): the viewer lifts it from [spot].
+typedef DevelopedHandoff = void Function(String id, PrintSpot spot);
+
+class _DarkroomCloseUp extends ConsumerStatefulWidget {
   const _DarkroomCloseUp({required this.id});
 
   final String id;
 
+  static DevelopedHandoff? handoff;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_DarkroomCloseUp> createState() => _DarkroomCloseUpState();
+}
+
+class _DarkroomCloseUpState extends ConsumerState<_DarkroomCloseUp> {
+  String get id => widget.id;
+
+  /// Developed while watched: the tray print turned into a plain print
+  /// ([_card]), then handed to the viewer ([_gone]: this copy hidden).
+  bool _card = false;
+  bool _gone = false;
+  final _cardKey = GlobalKey();
+
+  void _developed(MediaItem item, {required bool tray}) {
+    if (_card || _DarkroomCloseUp.handoff == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || _card) return;
+      setState(() => _card = true);
+      // (the tray washes into a plain print first; an instant print is one)
+      await Future<void>.delayed(Duration(milliseconds: tray ? 700 : 350));
+      if (!mounted) return;
+      final box = _cardKey.currentContext?.findRenderObject() as RenderBox?;
+      final open = _DarkroomCloseUp.handoff;
+      if (box == null || !box.hasSize || open == null) return;
+      final rect = box.localToGlobal(Offset.zero) & box.size;
+      setState(() => _gone = true);
+      Navigator.of(context).pop();
+      open(item.id, (rect: rect, angle: 0.0));
+    });
+  }
+
+  /// The developed print, plain (its photo in a cream border), fitted to
+  /// the tray's space.
+  Widget _plain(MediaItem item, double w, double h) {
+    final path = item.outputPath;
+    final aspect = (item.width ?? 4) / (item.height ?? 5);
+    return Center(
+      child: AspectRatio(
+        aspectRatio: aspect,
+        child: Container(
+          key: _cardKey,
+          padding: EdgeInsets.all(w * 0.03),
+          decoration: const BoxDecoration(
+            color: Color(0xFFF4EFE6),
+            boxShadow: [BoxShadow(color: Color(0x66000000), blurRadius: 12, offset: Offset(0, 4))],
+          ),
+          child: path == null
+              ? const SizedBox.expand()
+              : Image.file(File(path), fit: BoxFit.cover, cacheWidth: 900, gaplessPlayback: true),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final items = ref.watch(filmItemsProvider).value ?? const <MediaItem>[];
     final now = ref.watch(secondTickerProvider).value ?? DateTime.now();
     final item = items.where((m) => m.id == id).firstOrNull;
@@ -2599,11 +2690,13 @@ class _DarkroomCloseUp extends ConsumerWidget {
             : instantDev
             ? taking
             : 'Developing  0:${left.inSeconds.clamp(0, 59).toString().padLeft(2, '0')}';
+        if (done && item.outputPath != null) _developed(item, tray: false);
         body = SizedBox(
+          key: _cardKey,
           width: width * 0.8,
           child: TweenAnimationBuilder<double>(
             tween: Tween(
-              end: instantDev
+              end: instantDev || done
                   ? 1.0
                   : _instantDevelop(item, (1 - left.inMilliseconds / total).clamp(0.0, 1.0)),
             ),
@@ -2622,15 +2715,25 @@ class _DarkroomCloseUp extends ConsumerWidget {
             : instantDev
             ? taking
             : (processing && left.isNegative ? 'Fixing…' : '${stage.name}  $mm:$ss');
+        if (done && item.outputPath != null) _developed(item, tray: true);
+        // (developed while watched: the tray print fades into the plain
+        // print in the same place, then goes to the viewer)
         body = SizedBox(
           width: width,
           height: width * 1.25,
-          child: _PrintTray(
-            progress: progress,
-            thumb: thumb,
-            cacheWidth: 900,
-            large: true,
-            still: instantDev,
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 600),
+            switchInCurve: Curves.easeOut,
+            child: _card
+                ? KeyedSubtree(key: const ValueKey('plain'), child: _plain(item, width, width * 1.25))
+                : _PrintTray(
+                    key: const ValueKey('tray'),
+                    progress: progress,
+                    thumb: thumb,
+                    cacheWidth: 900,
+                    large: true,
+                    still: instantDev,
+                  ),
           ),
         );
       }
@@ -2642,9 +2745,9 @@ class _DarkroomCloseUp extends ConsumerWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            body,
+            Opacity(opacity: _gone ? 0 : 1, child: body),
             const SizedBox(height: 14),
-            if (label.isNotEmpty)
+            if (label.isNotEmpty && !_card)
               DecoratedBox(
                 decoration: BoxDecoration(
                   color: Colors.black.withValues(alpha: 0.8),
@@ -3430,6 +3533,7 @@ class _WaterOverPaper extends CustomPainter {
 /// surfacing during the developer stage, all seen by red safelight.
 class _PrintTray extends StatefulWidget {
   const _PrintTray({
+    super.key,
     required this.progress,
     required this.thumb,
     this.cacheWidth = 160,

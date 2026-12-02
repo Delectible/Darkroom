@@ -8,6 +8,7 @@ import '../application/party_data.dart';
 import '../application/party_state.dart';
 import '../domain/party_event.dart';
 import 'party_board_screen.dart';
+import 'party_viewer.dart';
 import 'party_colors.dart';
 import 'party_event_screen.dart';
 import 'party_text.dart';
@@ -132,7 +133,16 @@ class _Strip extends ConsumerWidget {
         IgnorePointer(
           child: FittedBox(child: SizedBox(width: 90, height: 112, child: tray(m, now))),
         ),
-      for (final p in out.reversed.take(slots - developing.length.clamp(0, slots))) _Out(photo: p),
+      for (final p in out.reversed.take(slots - developing.length.clamp(0, slots)))
+        // (a photo that's out: straight to it in the viewer)
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            if (ref.read(partyProvider).activeId != event.id) ref.read(partyProvider.notifier).select(event);
+            unawaited(Navigator.of(context).push(PartyPhotoViewer.route(event, out, out.indexOf(p))));
+          },
+          child: _Out(photo: p),
+        ),
     ];
     final more = total - slots;
     // (the board shows the selected party: this one first, or it opened
@@ -141,6 +151,7 @@ class _Strip extends ConsumerWidget {
       if (ref.read(partyProvider).activeId != event.id) ref.read(partyProvider.notifier).select(event);
       unawaited(Navigator.of(context).push(PartyBoardScreen.route()));
     }
+
     return GestureDetector(
       // (the developing trays don't take taps themselves: the whole strip
       // opens the board)
@@ -158,19 +169,23 @@ class _Strip extends ConsumerWidget {
                         fit: StackFit.expand,
                         children: [
                           items[i],
-                          // (square, like the print under it)
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: const Color(0x99000000),
-                              borderRadius: BorderRadius.circular(2),
-                            ),
-                            child: Center(
-                              child: Text(
-                                '+${more + 1}',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 20,
+                          // (square, like the print under it; "+n" opens the board)
+                          GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: board,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: const Color(0x99000000),
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                              child: Center(
+                                child: Text(
+                                  '+${more + 1}',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 20,
+                                  ),
                                 ),
                               ),
                             ),

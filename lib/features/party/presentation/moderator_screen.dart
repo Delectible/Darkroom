@@ -157,6 +157,19 @@ class ModeratorScreen extends ConsumerStatefulWidget {
 
   static Route<void> route() => partyRoute<void>((_) => const ModeratorScreen());
 
+  /// A moderator device, a little after launch: the reports' kept copy
+  /// brought up to date (an empty answer when nothing changed), so the
+  /// screen opens on the latest without waiting.
+  static void warm(ProviderContainer c) {
+    Timer(const Duration(seconds: 20), () async {
+      try {
+        if (!c.read(partyModeratorProvider)) return;
+        final api = c.read(partyApiProvider);
+        if (api is HttpPartyApi) await api.modReports();
+      } catch (_) {}
+    });
+  }
+
   @override
   ConsumerState<ModeratorScreen> createState() => _ModeratorScreenState();
 }
@@ -174,17 +187,36 @@ class _ModeratorScreenState extends ConsumerState<ModeratorScreen> {
   @override
   void initState() {
     super.initState();
-    unawaited(_load());
+    unawaited(_open());
+  }
+
+  /// Both tabs from the copies kept on the phone at once, then a check of
+  /// the one in view (an empty answer when nothing changed).
+  Future<void> _open() async {
+    final kept = await _api.modReportsKept();
+    final stats = await _api.modStatsKept();
+    if (mounted) {
+      setState(() {
+        _reports ??= kept?.$2;
+        _stats ??= stats;
+      });
+    }
+    await _load();
   }
 
   /// Only what the tab in view needs, and only when asked (opening it, the
   /// refresh button, pulling down): nothing checks on its own; the push says
-  /// when to look.
-  Future<void> _load() => _tab == 0 ? _loadReports() : _loadStats();
+  /// when to look. [check]: only sent if it changed since the kept copy.
+  Future<void> _load({bool check = true}) {
+    _checked.add(_tab);
+    return _tab == 0 ? _loadReports(check: check) : _loadStats(check: check);
+  }
 
-  Future<void> _loadReports() async {
+  final _checked = <int>{};
+
+  Future<void> _loadReports({bool check = true}) async {
     try {
-      final (topic, list) = await _api.modReports();
+      final (topic, list) = await _api.modReports(check: check);
       if (topic.isNotEmpty) await ref.read(partyModeratorProvider.notifier).set(true, topic: topic);
       if (mounted) {
         setState(() {
@@ -200,9 +232,9 @@ class _ModeratorScreenState extends ConsumerState<ModeratorScreen> {
   }
 
   /// The server's numbers as counted on the hour ([fresh]: counted now).
-  Future<void> _loadStats({bool fresh = false}) async {
+  Future<void> _loadStats({bool fresh = false, bool check = true}) async {
     try {
-      final st = await _api.modStats(fresh: fresh);
+      final st = await _api.modStats(fresh: fresh, check: check);
       if (mounted) {
         setState(() {
           _stats = st;
@@ -388,7 +420,7 @@ class _ModeratorScreenState extends ConsumerState<ModeratorScreen> {
       body: SafeArea(
         child: RefreshIndicator(
           color: _Mod.safe,
-          onRefresh: _load,
+          onRefresh: () => _load(check: false),
           child: ListView(
             padding: const EdgeInsets.fromLTRB(18, 4, 18, 48),
             children: [
@@ -404,7 +436,7 @@ class _ModeratorScreenState extends ConsumerState<ModeratorScreen> {
                   IconButton(
                     tooltip: 'Refresh',
                     icon: const Icon(Icons.refresh, color: _Mod.muted),
-                    onPressed: () => unawaited(_load()),
+                    onPressed: () => unawaited(_load(check: false)),
                   ),
                   PopupMenuButton<String>(
                     iconColor: _Mod.muted,
@@ -455,9 +487,9 @@ class _ModeratorScreenState extends ConsumerState<ModeratorScreen> {
           _tab = i;
           _flash = null;
         });
-        // (each tab fetches the first time it's opened; after that, on request)
-        if (i == 1 && _stats == null) unawaited(_loadStats());
-        if (i == 0 && _reports == null) unawaited(_loadReports());
+        // (the kept copy shows at once; checked once for changes, then only
+        // on request)
+        if (_checked.add(i)) unawaited(i == 1 ? _loadStats() : _loadReports());
       },
       child: Container(
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),

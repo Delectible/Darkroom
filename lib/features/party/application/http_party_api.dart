@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as c;
 import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
 
 import '../domain/party_event.dart';
 import 'party_api.dart';
@@ -351,9 +352,59 @@ class HttpPartyApi implements PartyApi {
 
   Future<void> modLeave() => _call('POST', '/api/mod/leave');
 
+  // Moderation's two lists are kept on the phone with the server's tag for
+  // them: the screen opens on the copy at once, and asking again sends the
+  // tag, so an unchanged list comes back as an empty 304 (the server doesn't
+  // even make it). [check] false: the whole list, whatever the tag.
+  static Future<File> _modFile(String key) async =>
+      File('${(await getApplicationSupportDirectory()).path}/moderation_$key.json');
+
+  static Future<Map<String, Object?>?> _modKept(String key) async {
+    try {
+      final f = await _modFile(key);
+      if (!f.existsSync()) return null;
+      return (jsonDecode(await f.readAsString()) as Map).cast<String, Object?>();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<Map<String, Object?>> _modGet(String key, String path, {bool check = true}) async {
+    final kept = await _modKept(key);
+    final tag = check ? (kept?['etag'] as String?) : null;
+    final res = await _send('GET', path, const [], false, {'if-none-match': ?tag});
+    if (res.statusCode == 304 && kept != null) return (kept['body']! as Map).cast<String, Object?>();
+    final data = res.bodyBytes.isEmpty ? null : jsonDecode(utf8.decode(res.bodyBytes, allowMalformed: true));
+    if (res.statusCode < 200 || res.statusCode >= 300 || data is! Map) {
+      throw PartyApiException(
+        data is Map && data['error'] is String ? data['error'] as String : 'Something went wrong. Try again.',
+        retry: res.statusCode >= 500,
+      );
+    }
+    try {
+      await (await _modFile(key)).writeAsString(jsonEncode({'etag': res.headers['etag'], 'body': data}));
+    } catch (_) {}
+    return data.cast<String, Object?>();
+  }
+
+  /// The reports as last fetched (no network), or null.
+  Future<(String, List<ModReport>)?> modReportsKept() async {
+    final kept = await _modKept('reports');
+    final body = kept?['body'];
+    return body is Map ? _reportsOf(body) : null;
+  }
+
+  /// The Parties numbers as last fetched (no network), or null.
+  Future<Map<String, Object?>?> modStatsKept() async {
+    final body = (await _modKept('stats'))?['body'];
+    return body is Map ? body.cast<String, Object?>() : null;
+  }
+
   /// The reported photos waiting, oldest first, and the push topic.
-  Future<(String, List<ModReport>)> modReports() async {
-    final j = (await _call('GET', '/api/mod/reports'))! as Map;
+  Future<(String, List<ModReport>)> modReports({bool check = true}) async =>
+      _reportsOf(await _modGet('reports', '/api/mod/reports', check: check));
+
+  (String, List<ModReport>) _reportsOf(Map<dynamic, dynamic> j) {
     int? ms(Object? v) => (v as num?)?.toInt();
     final list = [
       for (final r in ((j['reports'] as List?) ?? const []).cast<Map<String, Object?>>())
@@ -368,7 +419,10 @@ class HttpPartyApi implements PartyApi {
           at: DateTime.fromMillisecondsSinceEpoch(ms(r['at']) ?? 0),
           state: r['state'] as String? ?? '',
           tone: r['tone'] as String? ?? '',
-          due: Duration(milliseconds: ms(r['due']) ?? 0),
+          // (from when it came in: right for a kept copy too)
+          due: DateTime.fromMillisecondsSinceEpoch(ms(r['at']) ?? 0)
+              .add(const Duration(days: 1))
+              .difference(DateTime.now()),
           seenBy: r['seenBy'] as String? ?? '',
           byRemoved: r['byRemoved'] == true,
           takenAt: ms(r['takenAt']) == null ? null : DateTime.fromMillisecondsSinceEpoch(ms(r['takenAt'])!),
@@ -392,8 +446,8 @@ class HttpPartyApi implements PartyApi {
 
   /// The server's numbers (counts and sizes only), for the Parties tab: as
   /// counted on the hour, or now ([fresh]).
-  Future<Map<String, Object?>> modStats({bool fresh = false}) async =>
-      ((await _call('GET', '/api/mod/stats${fresh ? '?fresh' : ''}'))! as Map).cast<String, Object?>();
+  Future<Map<String, Object?>> modStats({bool fresh = false, bool check = true}) =>
+      _modGet('stats', '/api/mod/stats${fresh ? '?fresh' : ''}', check: check && !fresh);
 
   /// A server tool ('cleanup', 'recount', 'tests', 'ping', 'delete' with a
   /// code); its message.

@@ -13,6 +13,7 @@ import 'app.dart';
 import 'core/brand/app_look.dart';
 import 'core/device/camera_control.dart';
 import 'core/device/widgets.dart';
+import 'features/party/presentation/moderator_screen.dart';
 import 'features/party/application/party_http.dart';
 import 'features/party/application/party_uploader.dart';
 import 'features/party/application/party_state.dart';
@@ -207,6 +208,7 @@ Future<void> _start() async {
   // The home (and iPhone lock) screen widgets, and their links.
   WidgetBridge.start(container);
   PartyUploader.start(container);
+  ModeratorScreen.warm(container);
   // (a shot into a Party Roll counts the moment it's taken)
   CaptureProcessor.onPartyShot = (party, shot, at) =>
       container.read(partyProvider.notifier).taken(party, shot, at);

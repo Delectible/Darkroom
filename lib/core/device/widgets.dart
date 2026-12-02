@@ -215,7 +215,8 @@ abstract final class WidgetBridge {
     for (final (repo, digital) in [(film, false), (sd, true)]) {
       for (final m in await repo.readyItems()) {
         if (m.kind != MediaKind.photo || m.readyAt.isAfter(now) || SamplePrints.isSample(m)) continue;
-        if (_pictureOf(m) == null) continue;
+        // (Photo Room makes: collages, cards and strips don't fit a photo's frame)
+        if (_pictureOf(m) == null || CameraCatalog.isPhotoRoom(m.cameraId)) continue;
         all.add((
           item: m,
           digital: digital,
@@ -488,6 +489,7 @@ abstract final class WidgetBridge {
         for (final m in (await repo.readyItems()).reversed.take(8)) {
           if (m.kind != MediaKind.photo || m.readyAt.isAfter(now) || SamplePrints.isSample(m)) continue;
           if (m.id == shown?.id || m.id == upcoming?.id || _pictureOf(m) == null) continue;
+          if (CameraCatalog.isPhotoRoom(m.cameraId)) continue;
           behind.add((m, digital));
         }
       }

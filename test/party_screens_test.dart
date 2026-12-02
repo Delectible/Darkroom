@@ -16,6 +16,7 @@ import 'package:darkroom/features/party/presentation/party_board_screen.dart';
 import 'package:darkroom/features/party/presentation/party_cork_panel.dart';
 import 'package:darkroom/features/party/presentation/party_event_screen.dart';
 import 'package:darkroom/features/party/presentation/party_rules_screen.dart';
+import 'package:darkroom/features/party/presentation/party_about_screen.dart';
 import 'package:darkroom/features/party/presentation/party_home_screen.dart';
 import 'package:darkroom/features/party/presentation/party_join_screen.dart';
 import 'package:darkroom/features/party/presentation/party_viewfinder.dart';
@@ -121,6 +122,37 @@ void main() {
     await tester.drag(find.byType(ListView), const Offset(0, -1100));
     await tester.pump();
     await save(tester, 'event_guests');
+  });
+
+  testWidgets('home: a planned party (mockups)', (tester) async {
+    final (c, e) = await setUpEvent(tester);
+    final later = (await tester.runAsync(
+      () => c
+          .read(partyApiProvider)
+          .create(
+            name: "Sam's 30th",
+            hostName: 'Maya',
+            rolls: const ['portra400'],
+            startsAt: DateTime.now().add(const Duration(days: 9)),
+            endsAt: DateTime.now().add(const Duration(days: 9, hours: 5)),
+            reveal: PartyReveal.morningAfter,
+          ),
+    ))!;
+    await tester.runAsync(() => c.read(partyProvider.notifier).joined(later));
+    await tester.runAsync(() => c.read(partyProvider.notifier).joined(e));
+    for (final look in [1, 2, 3]) {
+      PartyHomeScreen.look = look;
+      await show(tester, c, PartyHomeScreen(key: ValueKey(look)));
+      await save(tester, 'home_look$look');
+    }
+    PartyHomeScreen.look = 1;
+  });
+
+  testWidgets('What are Party Rolls?', (tester) async {
+    final (c, _) = await setUpEvent(tester);
+    await show(tester, c, const PartyAboutScreen());
+    expect(find.text('How it works'), findsOneWidget);
+    await save(tester, 'about');
   });
 
   testWidgets('home and new event', (tester) async {

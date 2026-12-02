@@ -117,7 +117,9 @@ class PartyRollTile extends StatelessWidget {
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.fromLTRB(6, 10, 6, 8),
+        // (the selected border is a pixel wider: the padding a pixel less,
+        // so the name keeps the same room and wraps the same way)
+        padding: selected ? const EdgeInsets.fromLTRB(6, 10, 6, 8) : const EdgeInsets.fromLTRB(7, 11, 7, 9),
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: selected ? PartyColors.night : PartyStyle.card,

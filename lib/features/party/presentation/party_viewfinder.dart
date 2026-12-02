@@ -417,17 +417,28 @@ Future<void> showPartyShootingSheet(BuildContext context, PartyEvent event) {
               const SizedBox(height: 6),
               for (final l in [PartyText.open(event), PartyText.available(event)])
                 Text(l, style: const TextStyle(color: PartyStyle.muted, fontSize: 14)),
-              ValueListenableBuilder<int>(
-                valueListenable: PartyUploader.unsent,
-                builder: (_, n, _) => n == 0
-                    ? const SizedBox.shrink()
-                    : Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Text(
-                          '$n ${n == 1 ? 'photo' : 'photos'} waiting to send. ${_alone(ref, event) ? 'These will be uploaded when someone else joins the party.' : 'They go by themselves once there\'s signal.'}',
-                          style: const TextStyle(color: PartyStyle.muted, fontSize: 13.5),
+              ValueListenableBuilder<Map<String, int>>(
+                valueListenable: PartyUploader.unsentByParty,
+                builder: (_, by, _) {
+                  final n = by[event.id] ?? 0;
+                  final others = by.entries.where((e) => e.key != event.id).fold(0, (a, e) => a + e.value);
+                  String shots(int k) => '$k ${k == 1 ? 'photo' : 'photos'}';
+                  final lines = [
+                    if (n > 0)
+                      '${shots(n)} waiting to send. ${_alone(ref, event) ? 'These will be uploaded when someone else joins the party.' : 'They go by themselves once there\'s signal.'}',
+                    if (others > 0) '${shots(others)} still waiting to upload to other parties.',
+                  ];
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final l in lines)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(l, style: const TextStyle(color: PartyStyle.muted, fontSize: 13.5)),
                         ),
-                      ),
+                    ],
+                  );
+                },
               ),
               const SizedBox(height: 18),
               FilledButton(

@@ -33,6 +33,9 @@ abstract final class PartyUploader {
   /// Shots not yet confirmed, for the camera's "N waiting to send".
   static final unsent = ValueNotifier<int>(0);
 
+  /// The same, per party (a new party joined with an old one's still going).
+  static final unsentByParty = ValueNotifier<Map<String, int>>(const {});
+
   static void start(ProviderContainer c) {
     _c = c;
     WidgetsBinding.instance.addObserver(_Resume());
@@ -61,7 +64,9 @@ abstract final class PartyUploader {
     final c = _c;
     if (c == null) return;
     try {
-      unsent.value = await c.read(partyShotsProvider).unsent();
+      final by = await c.read(partyShotsProvider).unsentByParty();
+      unsentByParty.value = by;
+      unsent.value = by.values.fold(0, (a, b) => a + b);
     } catch (_) {
       // (closing)
     }

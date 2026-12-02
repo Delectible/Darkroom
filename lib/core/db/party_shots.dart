@@ -63,6 +63,15 @@ class PartyShots extends MediaRepository {
     return Sqflite.firstIntValue(rows) ?? 0;
   }
 
+  /// Shots waiting to send, per party.
+  Future<Map<String, int>> unsentByParty() async {
+    final rows = await sql.rawQuery(
+      "SELECT party_id, COUNT(*) AS n FROM $table WHERE upload_state = 'waiting' AND status != ? GROUP BY party_id",
+      [MediaStatus.failed.name],
+    );
+    return {for (final r in rows) r['party_id']! as String: r['n']! as int};
+  }
+
   /// Every shot taken for [partyId] on this phone.
   Future<int> countFor(String partyId) async {
     final rows = await sql.rawQuery('SELECT COUNT(*) AS n FROM $table WHERE party_id = ?', [partyId]);

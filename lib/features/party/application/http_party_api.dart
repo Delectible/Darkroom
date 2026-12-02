@@ -339,6 +339,16 @@ class HttpPartyApi implements PartyApi {
     }
   }
 
+  @override
+  Future<void> warmUp() async {
+    try {
+      await _identity;
+      await _probe();
+      // (a connection open and ready: the create that follows skips its handshake)
+      await _client.get(Uri.parse('$base/api/health')).timeout(const Duration(seconds: 8));
+    } catch (_) {}
+  }
+
   /// The event and its guest list in one request (Party Info).
   @override
   Future<(PartyEvent, List<PartyGuest>)> refreshWithGuests(PartyEvent event) async {

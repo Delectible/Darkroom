@@ -72,7 +72,8 @@ final _serverPhotosProvider = FutureProvider.autoDispose.family<List<PartyPhoto>
     }),
   );
   final e = ref.read(partyProvider).events.where((x) => x.id == eventId).firstOrNull;
-  if (e == null) return const [];
+  // (still being made: nothing on the server yet)
+  if (e == null || e.pending) return const [];
   final now = DateTime.now();
   final after = partyRefreshAfter(e, now);
   if (after != null) {

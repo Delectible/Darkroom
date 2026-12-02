@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/monetization/pro.dart';
+import '../../../core/theme/note_box.dart';
 import '../../camera/application/camera_ui_state.dart';
 import '../../cameras/domain/camera_catalog.dart';
 import '../../cameras/domain/camera_spec.dart';
@@ -210,6 +211,13 @@ class _PartyCreateScreenState extends ConsumerState<PartyCreateScreen> {
     text: ref.read(userNameProvider) == null ? '' : "${ref.read(userNameProvider)}'s party",
   );
 
+  @override
+  void initState() {
+    super.initState();
+    // (the phone's key and a connection ready while the form is filled in)
+    unawaited(ref.read(partyApiProvider).warmUp());
+  }
+
   /// Opens now (to the minute), closes six hours later.
   late DateTime _start = _minute(DateTime.now());
   late DateTime _end = _start.add(const Duration(hours: 6));
@@ -220,7 +228,6 @@ class _PartyCreateScreenState extends ConsumerState<PartyCreateScreen> {
     if (!CameraCatalog.byId(ref.read(selectedCameraProvider)[AppMode.film]!).recordsVideo)
       ref.read(selectedCameraProvider)[AppMode.film]!,
   ];
-  bool _busy = false;
   String? _error;
 
   static DateTime _minute(DateTime t) => DateTime(t.year, t.month, t.day, t.hour, t.minute);
@@ -271,31 +278,45 @@ class _PartyCreateScreenState extends ConsumerState<PartyCreateScreen> {
       setState(() => _error = error);
       return;
     }
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      final e = await ref
-          .read(partyApiProvider)
-          .create(
-            name: name,
-            hostName: ref.read(userNameProvider) ?? 'Host',
-            rolls: _rolls,
-            startsAt: start,
-            endsAt: _end,
-            reveal: _reveal,
-          );
-      await ref.read(partyProvider.notifier).joined(e);
-      if (!mounted) return;
-      unawaited(Navigator.of(context).pushReplacement(PartyEventScreen.route()));
-    } on PartyApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
-    } catch (_) {
-      if (mounted) setState(() => _error = "Couldn't start it. Check your signal and try again.");
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+    // Checked here as the server checks it, so it's sure to go through: on
+    // screen at once, the server finishing behind "Working out the details…".
+    final made = ref
+        .read(partyApiProvider)
+        .create(
+          name: name,
+          hostName: ref.read(userNameProvider) ?? 'Host',
+          rolls: _rolls,
+          startsAt: start,
+          endsAt: _end,
+          reveal: _reveal,
+        );
+    final revealAt = _reveal == PartyReveal.instant ? start : _morningAfter(_end);
+    final pending = PartyEvent(
+      id: 'pending:${DateTime.now().microsecondsSinceEpoch}',
+      code: '',
+      name: name,
+      hostName: ref.read(userNameProvider) ?? 'Host',
+      rolls: List.of(_rolls),
+      startsAt: start,
+      endsAt: _end,
+      revealAt: revealAt,
+      keptUntil: (revealAt.isAfter(_end) ? revealAt : _end).add(const Duration(days: 30)),
+      reveal: _reveal,
+      role: PartyRole.host,
+      guests: 1,
+    );
+    unawaited(
+      ref
+          .read(partyProvider.notifier)
+          .create(pending, made, onFailed: (why) => Notes.show("Couldn't start the party. $why")),
+    );
+    unawaited(Navigator.of(context).pushReplacement(PartyEventScreen.route()));
+  }
+
+  /// 9am the morning after [end] (the same morning when it ends before 9).
+  static DateTime _morningAfter(DateTime end) {
+    final nine = DateTime(end.year, end.month, end.day, 9);
+    return end.isBefore(nine) ? nine : nine.add(const Duration(days: 1));
   }
 
   Widget _when(String label, String value, VoidCallback onTap, {Widget? trailing}) => Material(
@@ -432,11 +453,8 @@ class _PartyCreateScreenState extends ConsumerState<PartyCreateScreen> {
             height: 54,
             child: FilledButton(
               style: PartyStyle.yellow,
-              onPressed: _busy ? null : _create,
-              child: Text(
-                _busy ? 'Starting…' : 'Start the party',
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-              ),
+              onPressed: _create,
+              child: const Text('Start the party', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
             ),
           ),
         ],

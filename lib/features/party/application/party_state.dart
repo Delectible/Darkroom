@@ -70,7 +70,7 @@ class PartyNotifier extends Notifier<PartyState> {
     final t = now();
     final kept = [
       for (final e in events)
-        if (e.keptAt(t)) e,
+        if (e.keptAt(t) && !e.pending) e,
     ];
     final activeId = prefs?.getString(PartyKeys.active);
     final s = PartyState(
@@ -320,6 +320,27 @@ class PartyNotifier extends Notifier<PartyState> {
       return;
     }
     _set(state.copyWith(events: [for (final x in state.events) x.id == e.id ? e : x]));
+  }
+
+  /// A new party, on screen at once: [pending] stands in (Working out the
+  /// details…) while [made] finishes on the server, then the real one takes
+  /// its place and the camera goes in. If the server says no, it goes and
+  /// [onFailed] hears why.
+  Future<void> create(PartyEvent pending, Future<PartyEvent> made, {void Function(String why)? onFailed}) async {
+    _set(state.copyWith(events: [pending, ...state.events], activeId: pending.id, shooting: false));
+    try {
+      final e = await made;
+      final events = [
+        e,
+        for (final x in state.events)
+          if (x.id != pending.id && x.id != e.id) x,
+      ];
+      _set(state.copyWith(events: events, activeId: e.id, clearPending: true));
+      await shootIn();
+    } catch (err) {
+      await forget(pending.id);
+      onFailed?.call(err is PartyApiException ? err.message : "Couldn't start it. Check your signal and try again.");
+    }
   }
 
   /// Makes [e] the one in hand without shooting into it (an event opened

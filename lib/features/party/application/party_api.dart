@@ -74,6 +74,11 @@ abstract class PartyApi {
 
   Future<List<PartyGuest>> guests(PartyEvent event);
 
+  /// Gets ready to talk to the server (this phone's key, a connection),
+  /// before the person is done filling in a form: the request after it is
+  /// quick.
+  Future<void> warmUp() async {}
+
   /// The event and its guest list together (one request where the server
   /// can).
   Future<(PartyEvent, List<PartyGuest>)> refreshWithGuests(PartyEvent event) async =>

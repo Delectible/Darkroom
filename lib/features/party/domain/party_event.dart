@@ -67,6 +67,9 @@ class PartyEvent {
   /// A host took this phone out of the event: it can't rejoin.
   final bool removed;
 
+  /// Shown at once while the server is still making it (PartyNotifier.create).
+  bool get pending => id.startsWith('pending:');
+
   /// The rolls the catalog still has (an id from a newer app is skipped).
   List<String> get knownRolls => [
     for (final id in rolls)

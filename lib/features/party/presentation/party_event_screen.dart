@@ -75,7 +75,7 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
 
   Future<void> _refresh({bool guests = true}) async {
     final e = ref.read(partyProvider).active;
-    if (e == null) return;
+    if (e == null || e.pending) return;
     final api = ref.read(partyApiProvider);
     try {
       if (!guests) {
@@ -120,6 +120,11 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // (a party that couldn't be made after all: back where they were; the
+    // note says why)
+    ref.listen(partyProvider.select((p) => p.active), (was, now) {
+      if (was != null && was.pending && now == null) Navigator.of(context).maybePop();
+    });
     final s = ref.watch(partyProvider);
     final e = s.active;
     ref.watch(partyMinuteProvider); // (built again each minute)
@@ -189,6 +194,23 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
 
   List<Widget> _open(PartyEvent e, bool shooting, DateTime now) {
     final upcoming = e.upcomingAt(now);
+    if (e.pending) {
+      // (on screen at once; the server still making it)
+      return [
+        const SizedBox(height: 18),
+        const _Working(),
+        const SizedBox(height: 26),
+        _Section(
+          title: 'Everyone shoots with',
+          child: Row(
+            children: [
+              for (final id in e.knownRolls) Expanded(child: PartyRollTile(id: id, boxed: false)),
+              for (var i = e.knownRolls.length; i < PartyEvent.maxRolls; i++) const Expanded(child: SizedBox()),
+            ],
+          ),
+        ),
+      ];
+    }
     return [
       const SizedBox(height: 18),
       if (e.removed)
@@ -386,6 +408,7 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
   }
 
   void _guestSheet(PartyEvent e) {
+    if (e.pending) return;
     unawaited(
       showModalBottomSheet<void>(
         context: context,
@@ -492,6 +515,29 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
 }
 
 // ---- pieces -------------------------------------------------------------------------
+
+/// "Working out the details…": a party on screen before the server has
+/// finished making it (its invite comes a moment later).
+class _Working extends StatelessWidget {
+  const _Working();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+    decoration: BoxDecoration(color: PartyStyle.card, borderRadius: BorderRadius.circular(14)),
+    child: const Row(
+      children: [
+        SizedBox(
+          width: 18,
+          height: 18,
+          child: CircularProgressIndicator(strokeWidth: 2.2, color: PartyColors.safelight),
+        ),
+        SizedBox(width: 12),
+        Expanded(child: Text('Working out the details…', style: PartyStyle.label)),
+      ],
+    ),
+  );
+}
 
 class _Section extends StatelessWidget {
   const _Section({required this.title, required this.child});

@@ -1172,6 +1172,15 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
       await _settled(route);
     }
     if (!mounted) return;
+    // Another page went on top while this one was going (a notification's
+    // Party Info, say, after closing the Corkboard): the camera stays off
+    // under it, and comes back when that one goes (didPopNext). Turned back
+    // on here, it ran under Party Info and held the phone near 30 fps.
+    if (ModalRoute.of(context)?.isCurrent != true) {
+      _coveredByPage = true;
+      _releaseEdges();
+      return;
+    }
     PerfRecorder.mark('camera reopen', hold: const Duration(milliseconds: 1500));
     session.setScreenVisible(true);
     _dropWhenLive();

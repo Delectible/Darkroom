@@ -108,10 +108,11 @@ final _serverPhotosProvider = FutureProvider.autoDispose.family<List<PartyPhoto>
   try {
     PartyMine.set(e.id, await ref.read(partyShotsProvider).countFor(e.id));
   } catch (_) {}
-  // Standby: nobody else in it, nothing but this phone's own shots. Nothing
-  // to download (its own shots show from the phone); only the party itself
-  // now and then, to notice someone joining.
-  if (partyAlone(e)) {
+  // Standby: nobody else in it, nothing but this phone's own shots, or
+  // people in it but nothing shot by anyone yet. Nothing to download (its
+  // own shots show from the phone); only the party itself now and then, to
+  // notice someone joining or the first shot.
+  if (partyAlone(e) || e.shots == 0) {
     if (e.liveAt(now) || e.upcomingAt(now)) {
       final t = Timer(const Duration(minutes: 5), () async {
         final front = WidgetsBinding.instance.lifecycleState;

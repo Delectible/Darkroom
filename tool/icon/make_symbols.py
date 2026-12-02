@@ -93,13 +93,16 @@ def svg(eyes):
 '''
 
 
-root = os.path.join(os.path.dirname(__file__), '..', '..', 'ios', 'DarkroomWidgets', 'Assets.xcassets')
-for name, eyes in (('classic', True), ('eyeless', False)):
-    d = os.path.join(root, f'Rabbit-{name}.symbolset')
-    os.makedirs(d, exist_ok=True)
-    with open(os.path.join(d, f'Rabbit-{name}.svg'), 'w') as f:
-        f.write(svg(eyes))
-    with open(os.path.join(d, 'Contents.json'), 'w') as f:
-        json.dump({'info': {'author': 'xcode', 'version': 1},
-                   'symbols': [{'filename': f'Rabbit-{name}.svg', 'idiom': 'universal'}]}, f, indent=2)
+# In the widgets' catalog and the app's: the control's symbol is drawn by
+# the system, which may look for it in the app's bundle (only in the
+# widgets', the lock screen button stayed blank).
+for root in [os.path.join(os.path.dirname(__file__), '..', '..', 'ios', x, 'Assets.xcassets') for x in ('DarkroomWidgets', 'Runner')]:
+  for name, eyes in (('classic', True), ('eyeless', False)):
+      d = os.path.join(root, f'Rabbit-{name}.symbolset')
+      os.makedirs(d, exist_ok=True)
+      with open(os.path.join(d, f'Rabbit-{name}.svg'), 'w') as f:
+          f.write(svg(eyes))
+      with open(os.path.join(d, 'Contents.json'), 'w') as f:
+          json.dump({'info': {'author': 'xcode', 'version': 1},
+                     'symbols': [{'filename': f'Rabbit-{name}.svg', 'idiom': 'universal'}]}, f, indent=2)
 print('written')

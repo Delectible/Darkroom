@@ -77,24 +77,13 @@ abstract final class CameraControlBridge {
     tele: c.read(teleProvider)?.has == true,
   );
 
-  /// What the camera in hand offers, for the overlay.
+  /// What the camera in hand offers, for the overlay: zoom only (a swipe
+  /// on a camera that can't zoom, a fisheye say, moved the lens or the
+  /// exposure instead; now it does nothing there).
   @visibleForTesting
   static Map<String, Object?> configOf(ProviderContainer c) {
-    final spec = c.read(activeSpecProvider);
     final zoom = c.read(zoomProvider);
-    final ev = spec.exposure;
-    final lenses = _lenses(c);
-    final lens = c.read(filmLensProvider);
-    return {
-      if (zoom.canZoom) 'zoom': {'min': zoom.min, 'max': zoom.max, 'value': zoom.level},
-      if (ev != null)
-        'exposure': {'min': ev.min, 'max': ev.max, 'step': ev.step, 'value': c.read(exposureCompProvider)},
-      if (lenses.length > 1)
-        'lens': {
-          'names': [for (final l in lenses) l.label],
-          'index': lenses.indexOf(lens),
-        },
-    };
+    return {if (zoom.canZoom) 'zoom': {'min': zoom.min, 'max': zoom.max, 'value': zoom.level}};
   }
 
   static void _send(ProviderContainer c) {

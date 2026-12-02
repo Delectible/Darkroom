@@ -179,8 +179,9 @@
                     <TextView
                         android:id="@+id/statValue1"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
+                        android:layout_height="25dp"
                         android:ellipsize="end"
+                        android:gravity="center_vertical"
                         android:includeFontPadding="false"
                         android:maxLines="1"
                         android:textColor="#F3EEE6"
@@ -212,8 +213,9 @@
                     <TextView
                         android:id="@+id/statValue2"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
+                        android:layout_height="25dp"
                         android:ellipsize="end"
+                        android:gravity="center_vertical"
                         android:includeFontPadding="false"
                         android:maxLines="1"
                         android:textColor="#F3EEE6"
@@ -251,8 +253,9 @@
                     <TextView
                         android:id="@+id/statValue3"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
+                        android:layout_height="25dp"
                         android:ellipsize="end"
+                        android:gravity="center_vertical"
                         android:includeFontPadding="false"
                         android:maxLines="1"
                         android:textColor="#F3EEE6"
@@ -284,8 +287,9 @@
                     <TextView
                         android:id="@+id/statValue4"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
+                        android:layout_height="25dp"
                         android:ellipsize="end"
+                        android:gravity="center_vertical"
                         android:includeFontPadding="false"
                         android:maxLines="1"
                         android:textColor="#F3EEE6"

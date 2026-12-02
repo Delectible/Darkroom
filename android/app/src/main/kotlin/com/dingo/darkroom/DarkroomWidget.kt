@@ -374,46 +374,57 @@ class DarkroomWidget : AppWidgetProvider() {
                 paint.color = Color.argb(18, 255, 255, 255)
                 c.drawPath(path, paint)
                 paint.style = Paint.Style.FILL
-                // the wide half, and the width across it
+                // the slice's width at a height
                 fun span(y: Float): Pair<Float, Float> {
                     val t = y / h
                     return (q[0].first + (q[3].first - q[0].first) * t) to (q[1].first + (q[2].first - q[1].first) * t)
                 }
-                val wideTop = (q[1].first - q[0].first) >= (q[2].first - q[3].first)
+                fun across(y: Float) = span(y).let { it.second - it.first }
+                // Every camera centred the same way: the picture and name as
+                // one block in the middle of the slice, at the same height in
+                // each, sized by the band's height (not squeezed by a narrow
+                // slice) and kept off its slanted edges.
                 val pad = 8 * d
-                val half = if (wideTop) pad to h * 0.62f else h * 0.38f to h - pad
-                val a1 = span(half.first)
-                val a2 = span(half.second)
-                val wideW = (minOf(a1.second - a1.first, a2.second - a2.first) - 12 * d).coerceAtLeast(20 * d)
-                // the name: up to two lines, smaller until it fits
+                val gap = 4 * d
+                val textW = (across(h / 2) - 10 * d).coerceAtLeast(26 * d)
+                // the name: whole words, up to two lines, smaller until it fits
                 val text = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(243, 238, 230); typeface = font }
+                val words = names[i].split(' ').filter { it.isNotEmpty() }
                 var size = 13f * d
                 var layout: android.text.StaticLayout
                 while (true) {
                     text.textSize = size
-                    layout = android.text.StaticLayout.Builder.obtain(names[i], 0, names[i].length, text, wideW.toInt())
-                        .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER).build()
-                    val widest = (0 until layout.lineCount).maxOf { layout.getLineWidth(it) }
-                    if ((layout.lineCount <= 2 && widest <= wideW) || size <= 8f * d) break
+                    layout = android.text.StaticLayout.Builder.obtain(names[i], 0, names[i].length, text, textW.toInt())
+                        .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
+                        .setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE)
+                        .setMaxLines(2)
+                        .setEllipsize(android.text.TextUtils.TruncateAt.END)
+                        .build()
+                    val wordsFit = words.all { text.measureText(it) <= textW }
+                    if ((wordsFit && layout.lineCount <= 2 && layout.getEllipsisCount(layout.lineCount - 1) == 0) || size <= 9f * d) break
                     size -= 0.5f * d
                 }
-                val textH = minOf(layout.height.toFloat(), size * 2.4f)
-                val art = minOf(wideW * 0.75f, (half.second - half.first) - textH - 4 * d, 84 * d).coerceAtLeast(18 * d)
-                val top = half.first + ((half.second - half.first) - (art + 4 * d + textH)) / 2
-                val mid = span(top + (art + textH) / 2)
+                val textH = layout.height.toFloat()
+                var art = minOf(h * 0.42f, 76 * d, h - 2 * pad - gap - textH).coerceAtLeast(16 * d)
+                // (the picture's top row stays inside the slanted sides)
+                val block = art + gap + textH
+                val top0 = (h - block) / 2
+                val narrow = minOf(across(top0), across(top0 + art)) - 8 * d
+                art = minOf(art, narrow).coerceAtLeast(16 * d)
+                val top = (h - (art + gap + textH)) / 2
+                val mid = span(h / 2)
                 val cx = (mid.first + mid.second) / 2
                 arts.getOrNull(i)?.let { b ->
                     val sc = minOf(art / b.width, art / b.height)
                     val bw = b.width * sc
                     val bh = b.height * sc
-                    paint.setShadowLayer(2 * d, 0f, 2 * d, Color.argb(140, 0, 0, 0))
-                    c.drawBitmap(b, null, RectF(cx - bw / 2, top + (art - bh) / 2, cx + bw / 2, top + (art + bh) / 2), paint)
-                    paint.clearShadowLayer()
+                    val pic = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                    pic.setShadowLayer(2 * d, 0f, 2 * d, Color.argb(140, 0, 0, 0))
+                    c.drawBitmap(b, null, RectF(cx - bw / 2, top + (art - bh) / 2, cx + bw / 2, top + (art + bh) / 2), pic)
                     b.recycle()
                 }
                 c.save()
-                c.translate(cx - wideW / 2, top + art + 4 * d)
-                c.clipRect(0f, 0f, wideW, textH + 2 * d)
+                c.translate(cx - textW / 2, top + art + gap)
                 layout.draw(c)
                 c.restore()
             }

@@ -230,13 +230,14 @@ def stat(i):
                 <TextView
                     android:id="@+id/statValue{i}"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
+                    android:layout_height="25dp"
                     android:ellipsize="end"
+                    android:gravity="center_vertical"
                     android:includeFontPadding="false"
                     android:maxLines="1"
                     android:textColor="#F3EEE6"
                     android:textSize="21sp"
-                    NUMFONT />
+                    NUMFONT STATSIZE />
                 <TextView
                     android:id="@+id/statLabel{i}"
                     android:layout_width="match_parent"
@@ -322,7 +323,8 @@ for name, text in [('widget_small', small), ('widget_medium', medium), ('widget_
     base = re.sub(r'\n\s*BODYFONT', '', text).replace('NUMFONT', 'android:fontFamily="sans-serif-condensed"')
     base = base.replace('AUTOSIZE', 'android:ellipsize="end"')
     text = text.replace('AUTOSIZE', 'android:ellipsize="end"')
-    v26 = text.replace('NUMFONT','android:fontFamily="@font/barlow_condensed_semibold"').replace('BODYFONT','android:fontFamily="@font/barlow_semicondensed_medium"')
+    base = base.replace(' STATSIZE', '')
+    v26 = text.replace(' STATSIZE', chr(10)+'                    android:autoSizeTextType="uniform"'+chr(10)+'                    android:autoSizeMinTextSize="12sp"'+chr(10)+'                    android:autoSizeMaxTextSize="21sp"'+chr(10)+'                    android:autoSizeStepGranularity="1sp"').replace('NUMFONT','android:fontFamily="@font/barlow_condensed_semibold"').replace('BODYFONT','android:fontFamily="@font/barlow_semicondensed_medium"')
     assert 'FONT' not in base.replace('fontFamily','') , name
     open(f'{R}/layout/{name}.xml','w').write(base)
     open(f'{R}/layout-v26/{name}.xml','w').write(v26)

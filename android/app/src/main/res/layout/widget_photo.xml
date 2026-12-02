@@ -25,15 +25,4 @@
             android:importantForAccessibility="no"
             android:scaleType="fitCenter" />
     </ViewFlipper>
-    <!-- Another photo now (PhotoWidget.kt: moved onto the picture's corner) -->
-    <ImageView
-        android:id="@+id/photo_shuffle"
-        android:layout_width="30dp"
-        android:layout_height="30dp"
-        android:layout_gravity="top|end"
-        android:layout_marginTop="8dp"
-        android:layout_marginEnd="8dp"
-        android:contentDescription="Another photo"
-        android:src="@drawable/widget_shuffle"
-        android:visibility="gone" />
 </FrameLayout>

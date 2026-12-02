@@ -13,7 +13,6 @@ import android.graphics.Paint
 import android.graphics.Canvas
 import android.graphics.Color
 import android.net.Uri
-import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONObject
@@ -31,7 +30,6 @@ import kotlin.random.Random
 class PhotoWidget : AppWidgetProvider() {
     companion object {
         private const val PREFS = "darkroom_photo_widget"
-        private const val SHUFFLE = "com.dingo.darkroom.PHOTO_SHUFFLE"
 
         fun savePool(context: Context, json: String, images: Map<String, ByteArray>) {
             val dir = File(context.filesDir, "widget_pool").apply { mkdirs() }
@@ -329,26 +327,6 @@ class PhotoWidget : AppWidgetProvider() {
             val first = photos.firstOrNull()
             val tap = if (first == null || list.isEmpty()) "camera" else if (first.digital) "photo/${first.id}" else "print/${first.id}"
             views.setOnClickPendingIntent(R.id.photo_root, link(context, tap, 4000 + id))
-            // The refresh button, on the picture's top right corner (the
-            // picture is fitted, so it may not fill the widget).
-            if (photos.isNotEmpty() && list.size > 1) {
-                views.setViewVisibility(R.id.photo_shuffle, View.VISIBLE)
-                val again = PendingIntent.getBroadcast(
-                    context, 6000 + id,
-                    Intent(context, PhotoWidget::class.java).setAction(SHUFFLE).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-                )
-                views.setOnClickPendingIntent(R.id.photo_shuffle, again)
-                if (Build.VERSION.SDK_INT >= 31) {
-                    val a = picture.width.toFloat() / picture.height
-                    val dw = minOf(wDp.toFloat(), hDp * a)
-                    val dh = dw / a
-                    views.setViewLayoutMargin(R.id.photo_shuffle, RemoteViews.MARGIN_END, (wDp - dw) / 2 + 8, android.util.TypedValue.COMPLEX_UNIT_DIP)
-                    views.setViewLayoutMargin(R.id.photo_shuffle, RemoteViews.MARGIN_TOP, (hDp - dh) / 2 + 8, android.util.TypedValue.COMPLEX_UNIT_DIP)
-                }
-            } else {
-                views.setViewVisibility(R.id.photo_shuffle, View.GONE)
-            }
             views.setContentDescription(R.id.photo_root, if (first == null) "Darkroom photo" else "Your photo")
             manager.updateAppWidget(id, views)
         }
@@ -356,18 +334,6 @@ class PhotoWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         for (id in ids) draw(context, manager, id)
-    }
-
-    // The refresh button: a new pick now (the next change counted from now).
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == SHUFFLE) {
-            val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
-            if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return
-            prefs(context).edit().putLong("$id.next", 0).apply()
-            draw(context, AppWidgetManager.getInstance(context), id)
-            return
-        }
-        super.onReceive(context, intent)
     }
 
     // (resized: drawn again at its new shape)

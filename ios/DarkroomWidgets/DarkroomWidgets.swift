@@ -1067,6 +1067,10 @@ struct PhotoIntent: WidgetConfigurationIntent {
   @Parameter(title: "Style", default: .stamp) var style: PhotoStyle
   @Parameter(title: "Show the date", default: true) var showDate: Bool
   @Parameter(title: "Collage when there's room", default: true) var collage: Bool
+  /// Edit Widget can't hold a button: flipping this, either way, picks
+  /// another photo now.
+  @Parameter(title: "Show another photo", description: "Flip it to pick a new photo now", default: false)
+  var another: Bool
 }
 
 struct PoolPhoto {
@@ -1200,8 +1204,8 @@ struct PhotoProvider: AppIntentTimelineProvider {
       }
       if let i = times.lastIndex(where: { $0 <= now }) { times = Array(times[i...]) }
     }
-    // (the refresh button: each tap a new pick, now)
-    let shuffle = UInt64(max(0, UserDefaults.standard.integer(forKey: ShufflePhotoIntent.key)))
+    // ("Show another photo" flipped: a new pick, now)
+    let shuffle = Another.shuffle(config.another)
     let salt = UInt64(config.source.rawValue.utf8.reduce(0) { $0 &* 31 &+ Int($1) } & 0xffff) ^ (shuffle &* 0x9E37_79B9)
     var entries: [PhotoEntry] = []
     for t in times {
@@ -1215,30 +1219,15 @@ struct PhotoProvider: AppIntentTimelineProvider {
   }
 }
 
-/// The photo widget's refresh button: another photo now (the widget's
-/// timeline is made again with a new pick).
-struct ShufflePhotoIntent: AppIntent {
-  static let title: LocalizedStringResource = "Another photo"
-  static let key = "photoShuffle"
-
-  func perform() async throws -> some IntentResult {
-    UserDefaults.standard.set(UserDefaults.standard.integer(forKey: Self.key) &+ 1, forKey: Self.key)
-    return .result()
-  }
-}
-
-/// The small round button in the corner.
-private struct ShuffleButton: View {
-  var body: some View {
-    Button(intent: ShufflePhotoIntent()) {
-      Image(systemName: "arrow.triangle.2.circlepath")
-        .font(.system(size: 12, weight: .semibold))
-        .foregroundStyle(.white)
-        .frame(width: 26, height: 26)
-        .background(Circle().fill(.black.opacity(0.45)))
-    }
-    .buttonStyle(.plain)
-    .padding(8)
+/// "Show another photo" in Edit Widget: each flip moves the pick on.
+private enum Another {
+  static func shuffle(_ flipped: Bool) -> UInt64 {
+    let d = UserDefaults.standard
+    var n = d.integer(forKey: "photoShuffle")
+    if d.object(forKey: "photoShuffleSeen") != nil, d.bool(forKey: "photoShuffleSeen") != flipped { n &+= 1 }
+    d.set(flipped, forKey: "photoShuffleSeen")
+    d.set(n, forKey: "photoShuffle")
+    return UInt64(max(0, n))
   }
 }
 
@@ -1317,13 +1306,11 @@ struct PhotoWidgetView: View {
       .containerBackground(for: .widget) { Palette.paper }
     } else if let tiles = collage {
       Collage(tiles: tiles, style: entry.style, showDate: entry.showDate, grid: family == .systemLarge && tiles.count == 4)
-        .overlay(alignment: .topTrailing) { if !entry.sample { ShuffleButton() } }
         .widgetURL(url)
         .containerBackground(for: .widget) { entry.style == .print ? Color(red: 0.953, green: 0.933, blue: 0.902) : Palette.paper }
     } else {
       content
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay(alignment: .topTrailing) { if !entry.sample { ShuffleButton() } }
         .widgetURL(url)
     }
   }

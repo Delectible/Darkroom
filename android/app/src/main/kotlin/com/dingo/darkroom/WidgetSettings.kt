@@ -193,6 +193,29 @@ abstract class WidgetSettingsScreen : Activity() {
         paint(current)
     }
 
+    /// A button as a row on a card (an arrow at its end).
+    protected fun action(name: String, sub: String?, onTap: () -> Unit) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply { setColor(card); cornerRadius = 14 * dp }
+            setPadding((16 * dp).toInt(), (12 * dp).toInt(), (12 * dp).toInt(), (12 * dp).toInt())
+            isClickable = true
+        }
+        val text = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        text.addView(TextView(this).apply { this.text = name; textSize = 15f; typeface = font(false); setTextColor(ink) })
+        if (sub != null) text.addView(TextView(this).apply { this.text = sub; textSize = 12f; typeface = font(false); setTextColor(muted) })
+        row.addView(text, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(android.widget.ImageView(this).apply {
+            setImageResource(R.drawable.widget_shuffle_arrow)
+            setColorFilter(ink)
+        }, LinearLayout.LayoutParams((22 * dp).toInt(), (22 * dp).toInt()))
+        row.setOnClickListener { onTap() }
+        column.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = (14 * dp).toInt()
+        })
+    }
+
     /// A switch as a row on a card.
     protected fun toggle(name: String, sub: String?, on: Boolean, onChange: (Boolean) -> Unit) {
         val row = LinearLayout(this).apply {
@@ -243,6 +266,12 @@ class PhotoWidgetSettings : WidgetSettingsScreen() {
         title("Photo widget", "One of your photos, changing now and then.")
         image = preview()
         refresh()
+        // (another photo now: on the widget at once, and in the preview)
+        action("Show another photo", "Picks a new one now") {
+            PhotoWidget.prefs(this).edit().putLong("$widget.next", 0).apply()
+            PhotoWidget.draw(this, AppWidgetManager.getInstance(this), widget)
+            refresh()
+        }
         pills("Style", listOf("stamp" to "Date stamp", "print" to "Print", "clean" to "Clean"), style) { style = it; refresh() }
         pills("New photo", listOf("hour" to "Every hour", "day" to "Every day", "random" to "Random"), every) { every = it }
         pills(

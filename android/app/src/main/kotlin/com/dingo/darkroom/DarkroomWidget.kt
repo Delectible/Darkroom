@@ -323,7 +323,15 @@ class DarkroomWidget : AppWidgetProvider() {
                     Triple(R.id.stat3, R.id.statValue3, R.id.statLabel3),
                     Triple(R.id.stat4, R.id.statValue4, R.id.statLabel4),
                 )
+                // All four boxes the same height: when any label wraps onto a
+                // second line, every label gets two lines (each row also
+                // matches its tallest box, widget_layouts.py).
+                val dm = context.resources.displayMetrics
+                val cellPx = (((wDp - 28 - 130 - 12 - 6) / 2f) - 18) * dm.density
+                val measure = Paint().apply { textSize = 11 * dm.scaledDensity }
+                val lines = if (stats.any { measure.measureText(it.second) > cellPx - 2 * dm.density }) 2 else 1
                 for ((i, t) in ids.withIndex()) {
+                    views.setInt(t.third, "setMinLines", lines)
                     val st = stats.getOrNull(i)
                     views.setViewVisibility(t.first, if (st == null) View.GONE else View.VISIBLE)
                     if (st != null) {

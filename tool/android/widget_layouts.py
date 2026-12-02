@@ -218,7 +218,7 @@ def stat(i):
     return f'''            <LinearLayout
                 android:id="@+id/stat{i}"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="match_parent"
                 android:layout_weight="1"{gap}
                 android:background="@drawable/widget_tile"
                 android:orientation="vertical"

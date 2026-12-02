@@ -173,7 +173,7 @@
                 <LinearLayout
                     android:id="@+id/stat1"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
+                    android:layout_height="match_parent"
                     android:layout_weight="1"
                     android:background="@drawable/widget_tile"
                     android:orientation="vertical"
@@ -211,7 +211,7 @@
                 <LinearLayout
                     android:id="@+id/stat2"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
+                    android:layout_height="match_parent"
                     android:layout_weight="1"
                     android:layout_marginStart="6dp"
                     android:background="@drawable/widget_tile"
@@ -257,7 +257,7 @@
                 <LinearLayout
                     android:id="@+id/stat3"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
+                    android:layout_height="match_parent"
                     android:layout_weight="1"
                     android:background="@drawable/widget_tile"
                     android:orientation="vertical"
@@ -295,7 +295,7 @@
                 <LinearLayout
                     android:id="@+id/stat4"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
+                    android:layout_height="match_parent"
                     android:layout_weight="1"
                     android:layout_marginStart="6dp"
                     android:background="@drawable/widget_tile"

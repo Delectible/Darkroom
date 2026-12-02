@@ -106,7 +106,7 @@ collected." Suggested:
 
 New paragraph, after the digital cameras one:
 
-> Start a Party Roll for a party, wedding or trip. Everyone joins with a QR code or link and shoots with the cameras you picked, and nobody sees the photos until they all come out together, the next morning or minutes after each shot. Only the host needs Pro; guests join free.
+> Start a Party Roll for a party, wedding or trip. Everyone joins with a QR code or link and shoots with the cameras you picked, and you can choose to hold off development until the next morning, or make them available immediately. Only the host needs Pro; guests join free.
 
 New feature line:
 

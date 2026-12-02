@@ -40,7 +40,7 @@ void main() {
     if (shots == null) return;
     await tester.runAsync(() async {
       final ro = boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-      final image = await ro.toImage(pixelRatio: 1);
+      final image = await ro.toImage(pixelRatio: double.parse(Platform.environment['SHOTS_RATIO'] ?? '1'));
       final png = await image.toByteData(format: ui.ImageByteFormat.png);
       await File('$shots/party_$name.png').writeAsBytes(png!.buffer.asUint8List());
     });

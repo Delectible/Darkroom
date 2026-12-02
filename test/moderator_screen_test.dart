@@ -70,7 +70,11 @@ void main() {
     expect(find.text('Reported photos'), findsOneWidget);
     await save('reports');
     await tester.tap(find.text('Parties'));
-    await tester.pump();
+    // (the numbers are fetched the first time the tab opens)
+    for (var i = 0; i < 15; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await tester.pump();
+    }
     expect(find.text('The server'), findsOneWidget);
     await save('parties');
     expect(tester.takeException(), isNull);

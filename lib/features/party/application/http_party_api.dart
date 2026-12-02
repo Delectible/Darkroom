@@ -390,9 +390,21 @@ class HttpPartyApi implements PartyApi {
     return (j['topic'] as String? ?? '', list);
   }
 
-  /// The server's numbers (counts and sizes only), for the Parties tab.
-  Future<Map<String, Object?>> modStats() async =>
-      ((await _call('GET', '/api/mod/stats'))! as Map).cast<String, Object?>();
+  /// The server's numbers (counts and sizes only), for the Parties tab: as
+  /// counted on the hour, or now ([fresh]).
+  Future<Map<String, Object?>> modStats({bool fresh = false}) async =>
+      ((await _call('GET', '/api/mod/stats${fresh ? '?fresh' : ''}'))! as Map).cast<String, Object?>();
+
+  /// A server tool ('cleanup', 'recount', 'tests', 'ping', 'delete' with a
+  /// code); its message.
+  Future<String> modTool(String tool, {String? code}) async {
+    final j = (await _call('POST', '/api/mod/tools/$tool', json: {'code': ?code}))! as Map;
+    return j['message'] as String? ?? 'Done.';
+  }
+
+  /// A party by its code: what it is and how big (no guest names).
+  Future<Map<String, Object?>> modParty(String code) async =>
+      ((await _call('GET', '/api/mod/party/${code.toUpperCase()}'))! as Map).cast<String, Object?>();
 
   /// 'keep', 'remove' or 'block' (remove and take them out of the party).
   Future<void> modDecide(ModReport r, String action) =>

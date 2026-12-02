@@ -177,15 +177,18 @@ class _ModeratorScreenState extends ConsumerState<ModeratorScreen> {
     unawaited(_load());
   }
 
-  Future<void> _load() async {
+  /// Only what the tab in view needs, and only when asked (opening it, the
+  /// refresh button, pulling down): nothing checks on its own; the push says
+  /// when to look.
+  Future<void> _load() => _tab == 0 ? _loadReports() : _loadStats();
+
+  Future<void> _loadReports() async {
     try {
-      final results = await Future.wait([_api.modReports(), _api.modStats()]);
-      final (topic, list) = results[0] as (String, List<ModReport>);
+      final (topic, list) = await _api.modReports();
       if (topic.isNotEmpty) await ref.read(partyModeratorProvider.notifier).set(true, topic: topic);
       if (mounted) {
         setState(() {
           _reports = list;
-          _stats = results[1] as Map<String, Object?>;
           _error = null;
         });
       }
@@ -194,6 +197,86 @@ class _ModeratorScreenState extends ConsumerState<ModeratorScreen> {
     } catch (_) {
       if (mounted) setState(() => _error = "Couldn't reach the server.");
     }
+  }
+
+  /// The server's numbers as counted on the hour ([fresh]: counted now).
+  Future<void> _loadStats({bool fresh = false}) async {
+    try {
+      final st = await _api.modStats(fresh: fresh);
+      if (mounted) {
+        setState(() {
+          _stats = st;
+          _error = null;
+        });
+      }
+    } on PartyApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } catch (_) {
+      if (mounted) setState(() => _error = "Couldn't reach the server.");
+    }
+  }
+
+  bool _working = false;
+
+  /// A server tool; its message shown, the numbers fetched again.
+  Future<void> _tool(String tool, {String? code, String? ask}) async {
+    if (ask != null) {
+      final sure = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          backgroundColor: _Mod.card,
+          title: Text(ask, style: const TextStyle(color: _Mod.ink)),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+            TextButton(
+              style: TextButton.styleFrom(foregroundColor: _Mod.danger),
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('Go ahead'),
+            ),
+          ],
+        ),
+      );
+      if (sure != true) return;
+    }
+    setState(() => _working = true);
+    try {
+      _say(await _api.modTool(tool, code: code));
+      if (tool == 'delete') setState(() => _party = null);
+      await _loadStats();
+      if (tool == 'tests' || tool == 'delete') _reports = null;
+    } on PartyApiException catch (e) {
+      _say(e.message);
+    } catch (_) {
+      _say("That didn't go through.");
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  final _code = TextEditingController();
+  Map<String, Object?>? _party;
+
+  Future<void> _lookUp() async {
+    final code = _code.text.trim();
+    if (code.isEmpty) return;
+    setState(() => _working = true);
+    try {
+      final p = await _api.modParty(code);
+      if (mounted) setState(() => _party = p);
+    } on PartyApiException catch (e) {
+      _say(e.message);
+      if (mounted) setState(() => _party = null);
+    } catch (_) {
+      _say("Couldn't reach the server.");
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _code.dispose();
+    super.dispose();
   }
 
   void _say(String t) => setState(() => _flash = t);
@@ -318,6 +401,11 @@ class _ModeratorScreenState extends ConsumerState<ModeratorScreen> {
                     onPressed: () => Navigator.of(context).pop(),
                   ),
                   const Expanded(child: Text('PARTY ROLL · MODERATION', style: _Mod.eyebrow)),
+                  IconButton(
+                    tooltip: 'Refresh',
+                    icon: const Icon(Icons.refresh, color: _Mod.muted),
+                    onPressed: () => unawaited(_load()),
+                  ),
                   PopupMenuButton<String>(
                     iconColor: _Mod.muted,
                     onSelected: (v) => unawaited(v == 'alerts' ? _alerts() : _leave()),
@@ -343,7 +431,7 @@ class _ModeratorScreenState extends ConsumerState<ModeratorScreen> {
               ),
               if (_error != null) _note(_error!, bad: true),
               if (_flash != null) _note(_flash!),
-              if (_reports == null && _error == null)
+              if ((_tab == 0 ? _reports : _stats) == null && _error == null)
                 const Padding(
                   padding: EdgeInsets.only(top: 80),
                   child: Center(child: CircularProgressIndicator(color: _Mod.safe)),
@@ -362,7 +450,15 @@ class _ModeratorScreenState extends ConsumerState<ModeratorScreen> {
   Widget _tabButton(int i, String label, {int badge = 0}) {
     final on = _tab == i;
     return InkWell(
-      onTap: () => setState(() => _tab = i),
+      onTap: () {
+        setState(() {
+          _tab = i;
+          _flash = null;
+        });
+        // (each tab fetches the first time it's opened; after that, on request)
+        if (i == 1 && _stats == null) unawaited(_loadStats());
+        if (i == 0 && _reports == null) unawaited(_loadReports());
+      },
       child: Container(
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
         decoration: BoxDecoration(
@@ -464,7 +560,6 @@ class _ModeratorScreenState extends ConsumerState<ModeratorScreen> {
   List<Widget> _reportsTab() {
     final list = _reports ?? const <ModReport>[];
     final overdue = list.where((r) => r.due.isNegative).length;
-    final mods = ((_stats?['people'] as Map?)?['moderators'] as num?)?.toInt();
     return [
       const Text('Reported photos', style: _Mod.h1),
       const SizedBox(height: 6),
@@ -479,7 +574,11 @@ class _ModeratorScreenState extends ConsumerState<ModeratorScreen> {
         ('${list.length}', 'waiting', false),
         ('$overdue', 'past a day', overdue > 0),
         (list.isEmpty ? '—' : _ago(list.first.at).replaceAll(' ago', ''), 'oldest', false),
-        (mods == null ? '—' : '$mods', mods == 1 ? 'moderator phone' : 'moderator phones', false),
+        (
+          '${list.where((r) => r.seenBy.startsWith('Hidden for everyone')).length}',
+          'hidden for everyone',
+          false,
+        ),
       ]),
       const SizedBox(height: 14),
       Row(
@@ -754,9 +853,10 @@ class _ModeratorScreenState extends ConsumerState<ModeratorScreen> {
     return [
       const Text('The server', style: _Mod.h1),
       const SizedBox(height: 6),
-      const Text(
-        "Counts and sizes only: nothing here says who anyone is. Requests per day are in Cloudflare's dashboard "
-        '(Workers > darkroom-site > Metrics; the free plan allows 100,000 a day).',
+      Text(
+        'Counted ${(st['at'] as num?) == null ? 'just now' : _ago(DateTime.fromMillisecondsSinceEpoch((st['at']! as num).toInt()))} '
+        "(once an hour, or with Recount). Counts and sizes only: nothing here says who anyone is. Requests per day "
+        "are in Cloudflare's dashboard (Workers > darkroom-site > Metrics; the free plan allows 100,000 a day).",
         style: _Mod.lede,
       ),
       const SizedBox(height: 16),
@@ -811,7 +911,128 @@ class _ModeratorScreenState extends ConsumerState<ModeratorScreen> {
       const SizedBox(height: 8),
       _meter('Photos (R2)', photosBytes, photosLimit),
       _meter('Database (D1)', dbBytes, dbLimit),
-      const SizedBox(height: 10),
+      const SizedBox(height: 22),
+      const Text('TOOLS', style: _Mod.sec),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          OutlinedButton(
+            style: _outline(_Mod.ink),
+            onPressed: _working ? null : () => unawaited(_loadStats(fresh: true)),
+            child: const Text('Recount'),
+          ),
+          OutlinedButton(
+            style: _outline(_Mod.ink),
+            onPressed: _working ? null : () => unawaited(_tool('cleanup')),
+            child: const Text('Run cleanup now'),
+          ),
+          OutlinedButton(
+            style: _outline(_Mod.ink),
+            onPressed: _working ? null : () => unawaited(_tool('ping')),
+            child: const Text('Send a test alert'),
+          ),
+          OutlinedButton(
+            style: _outline(_Mod.danger),
+            onPressed: _working
+                ? null
+                : () => unawaited(_tool('tests', ask: 'Remove every test party and test report?')),
+            child: const Text('Remove test data'),
+          ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      Row(
+        children: [
+          Expanded(
+            child: TextField(
+              controller: _code,
+              textCapitalization: TextCapitalization.characters,
+              autocorrect: false,
+              style: const TextStyle(fontFamily: 'Manual', color: _Mod.ink, letterSpacing: 1.5),
+              onSubmitted: (_) => unawaited(_lookUp()),
+              decoration: InputDecoration(
+                hintText: 'Party code',
+                hintStyle: const TextStyle(color: _Mod.muted),
+                filled: true,
+                fillColor: _Mod.card,
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: _Mod.line),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: _Mod.safe),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          OutlinedButton(
+            style: _outline(_Mod.ink),
+            onPressed: _working ? null : () => unawaited(_lookUp()),
+            child: const Text('Look up'),
+          ),
+        ],
+      ),
+      if (_party case final party?) ...[
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: _Mod.card,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: _Mod.line),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text.rich(
+                TextSpan(
+                  text: '${party['name']}',
+                  style: _Mod.h2,
+                  children: [
+                    TextSpan(
+                      text: '  ${party['code']}',
+                      style: const TextStyle(
+                        fontFamily: 'Dial',
+                        fontSize: 13,
+                        letterSpacing: 1.5,
+                        color: _Mod.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '${party['state']} · ${party['guests']} guest${party['guests'] == 1 ? '' : 's'} · '
+                '${party['photos']} photo${party['photos'] == 1 ? '' : 's'} (${_bytes((party['bytes'] as num?) ?? 0)})'
+                '${(party['reports'] as num? ?? 0) > 0 ? ' · ${party['reports']} report(s) waiting' : ''}',
+                style: _Mod.body,
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton(
+                style: _outline(_Mod.danger),
+                onPressed: _working
+                    ? null
+                    : () => unawaited(
+                        _tool(
+                          'delete',
+                          code: party['code'] as String?,
+                          ask: 'Delete "${party['name']}" and everything in it, for good?',
+                        ),
+                      ),
+                child: const Text('Delete this party'),
+              ),
+            ],
+          ),
+        ),
+      ],
+      const SizedBox(height: 14),
       Text(
         'Cleanup runs hourly${last == null ? '' : '; last ${_ago(DateTime.fromMillisecondsSinceEpoch(last))}, '
                   '${n(c, 'removed')} ${n(c, 'removed') == 1 ? 'party' : 'parties'} removed'}. Parties nobody else '

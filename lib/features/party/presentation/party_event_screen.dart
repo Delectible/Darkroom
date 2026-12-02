@@ -71,6 +71,12 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
     super.initState();
     PartyEventScreen._open++;
     unawaited(_refresh());
+    // A party just started is shown while the server makes it (pending):
+    // the first refresh can't ask yet, so it's asked once, the moment the
+    // server has it (else the guest list said "Loading…" till a refresh).
+    ref.listenManual(partyProvider.select((s) => s.active), (was, now) {
+      if (was != null && was.pending && now != null && !now.pending) unawaited(_refresh());
+    });
     // While it's open and the app is in front: the event every 30 s (the
     // count, the end, being made co-host); the guest list too for hosts,
     // who manage it. Pull down or the refresh button for now.

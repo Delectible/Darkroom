@@ -71,10 +71,22 @@ void freshenPartyPhotos(WidgetRef ref, String eventId, {Duration stale = const D
 
 /// The server's list, asked for again on [partyRefreshAfter]'s timetable,
 /// and only while the app is in front (back in front, at once if due).
+/// A party's photos stay in memory 10 minutes after the last screen showing
+/// them goes (they were fetched again from nothing each time: the
+/// Corkboard's strip vanished and the board spun for seconds).
+void _keepAWhile(Ref ref) {
+  final link = ref.keepAlive();
+  Timer? t;
+  ref.onCancel(() => t = Timer(const Duration(minutes: 10), link.close));
+  ref.onResume(() => t?.cancel());
+  ref.onDispose(() => t?.cancel());
+}
+
 final _serverPhotosProvider = FutureProvider.autoDispose.family<List<PartyPhoto>, String>((
   ref,
   eventId,
 ) async {
+  _keepAWhile(ref);
   // (only what the timetable depends on: a new shot count alone doesn't
   // fetch the list again)
   ref.watch(
@@ -144,6 +156,7 @@ final _serverPhotosProvider = FutureProvider.autoDispose.family<List<PartyPhoto>
 /// are out, this phone's own shots as soon as they're developed, from the
 /// phone, even before the server has them (no signal, still sending).
 final partyPhotosProvider = FutureProvider.autoDispose.family<List<PartyPhoto>, String>((ref, eventId) async {
+  _keepAWhile(ref);
   PartyShots? shots;
   try {
     final repo = ref.watch(partyShotsProvider);

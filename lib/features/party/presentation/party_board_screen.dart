@@ -63,7 +63,13 @@ class _PartyBoardScreenState extends ConsumerState<PartyBoardScreen> {
   @override
   Widget build(BuildContext context) {
     final e = ref.watch(partyProvider).active;
-    if (e == null) return const Scaffold(backgroundColor: PartyStyle.bg);
+    // (no party selected: never a blank screen without a way back)
+    if (e == null) {
+      return Scaffold(
+        backgroundColor: PartyStyle.bg,
+        appBar: AppBar(backgroundColor: PartyStyle.bg, foregroundColor: PartyStyle.ink, elevation: 0),
+      );
+    }
     final photos = ref.watch(partyPhotosProvider(e.id));
     final all = photos.value ?? const <PartyPhoto>[];
     final people = {for (final p in all) p.guestName}.toList()

@@ -135,7 +135,12 @@ class _Strip extends ConsumerWidget {
       for (final p in out.reversed.take(slots - developing.length.clamp(0, slots))) _Out(photo: p),
     ];
     final more = total - slots;
-    void board() => unawaited(Navigator.of(context).push(PartyBoardScreen.route()));
+    // (the board shows the selected party: this one first, or it opened
+    // blank, with no way back, when another party or none was selected)
+    void board() {
+      if (ref.read(partyProvider).activeId != event.id) ref.read(partyProvider.notifier).select(event);
+      unawaited(Navigator.of(context).push(PartyBoardScreen.route()));
+    }
     return GestureDetector(
       // (the developing trays don't take taps themselves: the whole strip
       // opens the board)

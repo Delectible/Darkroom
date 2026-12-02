@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:flutter_scene/scene.dart' as fs show takeMemoryReport;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../party/presentation/moderator_screen.dart';
 import '../../../../core/app_info.dart';
 import '../../../../core/device/battery.dart';
 import '../../../../core/device/device_memory.dart';
@@ -141,6 +142,14 @@ final _tools = <_Tool>[
         'and battery. Only changes this phone.',
     (_, ref) => ref.read(proProvider.notifier).set(!ref.read(proProvider)),
     on: (ref) => ref.watch(proProvider),
+  ),
+  _Tool(
+    PixelIcon.camera,
+    'Party Roll Moderator',
+    "Make this phone a moderator device (with the review page's key), then see and answer Party Roll "
+        'reports here, with an alert for each. Once it is one: opens the reports.',
+    (context, ref) => openModeration(context, ref),
+    on: (ref) => ref.watch(partyModeratorProvider),
   ),
   _Tool(
     PixelIcon.camera,
@@ -712,6 +721,7 @@ final _groups = <(String, List<String>)>[
   ('Performance', ['Run Speed Test', 'Performance Report', 'Quality Manager', 'FPS Counter', 'Slow Motion']),
   ('Darkroom', ['Darkroom Development', 'Develop Everything Now', 'Development Stats']),
   ('Pro & Unlocks', ['Darkroom Pro', 'Refill Film & Battery', 'Unlock All Skins']),
+  ('Party Roll', ['Party Roll Moderator']),
   ('Speed Test Switches', [for (final (name, _, _) in _speedTests) name]),
   ('Diagnostics', ['Camera Log', 'Picture Readback Test', 'Crash Reports', 'Test Crash']),
   ('Marketing', ['Sample Viewfinder', 'Hide Photos']),

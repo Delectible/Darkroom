@@ -322,7 +322,9 @@ class HttpPartyApi implements PartyApi {
     if (body is Map && had != null) {
       // just the changes: merged into what's here
       final gone = {...((body['removed'] as List?) ?? const []).cast<String>()};
-      final fresh = [for (final p in ((body['photos'] as List?) ?? const []).cast<Map<String, Object?>>()) _photo(p)];
+      final fresh = [
+        for (final p in ((body['photos'] as List?) ?? const []).cast<Map<String, Object?>>()) _photo(p),
+      ];
       final byId = {for (final p in had.photos) p.id: p};
       for (final id in gone) {
         byId.remove(id);
@@ -337,6 +339,54 @@ class HttpPartyApi implements PartyApi {
     _lists[event.id] = (tag: tag, cursor: cursor, photos: out);
     return out;
   }
+
+  // ---- moderator device ----------------------------------------------------------
+
+  /// Enrolls this phone as a moderator device with the review page's key
+  /// (used once, never kept); returns the push topic for its alerts.
+  Future<String> modEnroll(String key, String name) async {
+    final j = (await _call('POST', '/api/mod/enroll', json: {'key': key, 'name': name}))! as Map;
+    return j['topic'] as String? ?? '';
+  }
+
+  Future<void> modLeave() => _call('POST', '/api/mod/leave');
+
+  /// The reported photos waiting, oldest first, and the push topic.
+  Future<(String, List<ModReport>)> modReports() async {
+    final j = (await _call('GET', '/api/mod/reports'))! as Map;
+    final list = [
+      for (final r in ((j['reports'] as List?) ?? const []).cast<Map<String, Object?>>())
+        ModReport(
+          event: r['event']! as String,
+          photo: r['photo']! as String,
+          party: r['party'] as String? ?? '',
+          by: r['by'] as String? ?? 'Someone',
+          reports: (r['reports'] as num?)?.toInt() ?? 1,
+          byHost: r['byHost'] == true,
+          at: DateTime.fromMillisecondsSinceEpoch((r['at'] as num?)?.toInt() ?? 0),
+          state: r['state'] as String? ?? '',
+          test: r['test'] == true,
+          picture: PartyPhoto(
+            id: 'mod-${r['photo']}',
+            guestId: '',
+            guestName: r['by'] as String? ?? '',
+            cameraId: '',
+            takenAt: DateTime.now(),
+            url: '$base${r['url']}',
+            thumbUrl: '$base${r['thumb']}',
+            sign: () => _sign('GET', r['url']! as String, const []),
+          ),
+        ),
+    ];
+    return (j['topic'] as String? ?? '', list);
+  }
+
+  /// 'keep', 'remove' or 'block' (remove and take them out of the party).
+  Future<void> modDecide(ModReport r, String action) =>
+      _call('POST', '/api/mod/decide', json: {'event': r.event, 'photo': r.photo, 'action': action});
+
+  /// A pretend report with [jpeg], to try the whole path (push included).
+  Future<void> modTest(List<int> jpeg) => _call('POST', '/api/mod/test', bytes: jpeg);
 
   /// Forgets [eventId]'s list: the next ask fetches all of it (a block, say).
   void forgetList(String eventId) => _lists.remove(eventId);
@@ -440,4 +490,33 @@ class HttpPartyApi implements PartyApi {
     // (their photos already here go too: the whole list next time)
     _lists.clear();
   }
+}
+
+/// A reported photo waiting for the moderator.
+class ModReport {
+  const ModReport({
+    required this.event,
+    required this.photo,
+    required this.party,
+    required this.by,
+    required this.reports,
+    required this.byHost,
+    required this.at,
+    required this.state,
+    required this.test,
+    required this.picture,
+  });
+
+  final String event;
+  final String photo;
+  final String party;
+  final String by;
+  final int reports;
+  final bool byHost;
+  final DateTime at;
+
+  /// 'party on now', 'party over', 'deleted by a host', 'party deleted', 'test'.
+  final String state;
+  final bool test;
+  final PartyPhoto picture;
 }

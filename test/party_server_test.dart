@@ -53,6 +53,25 @@ void main() {
     expect(await photos.single.sign!(), contains('x-dr-sig'));
     // asked again with nothing new: the same list, from a "not modified"
     expect((await host.photos(e)).single.id, photos.single.id);
+    // a second photo and the first deleted: the next list is just the
+    // changes, merged in
+    await guest.upload(
+      PartyUploadRequest(
+        eventId: e.id,
+        shotId: 'dartshot02',
+        path: f.path,
+        sha256: c.sha256.convert(f.readAsBytesSync()).toString(),
+        cameraId: 'ccd2003',
+        capturedAt: now.subtract(const Duration(seconds: 1)),
+        video: false,
+      ),
+    );
+    await host.removePhoto(e, photos.single);
+    expect((await host.photos(e)).map((p) => p.id), ['dartshot02']);
+    // and the event with its guests in one request
+    final (fresh, people) = await host.refreshWithGuests(e);
+    expect(fresh.guests, 2);
+    expect(people.length, 2);
 
     final g = (await host.guests(e)).firstWhere((x) => x.name == 'Sam');
     await host.setCohost(e, g, on: true);

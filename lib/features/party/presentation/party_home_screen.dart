@@ -13,6 +13,7 @@ import '../application/party_api.dart';
 import '../application/party_state.dart';
 import '../domain/party_event.dart';
 import '../domain/party_invite.dart';
+import 'moderator_screen.dart';
 import 'party_colors.dart';
 import 'party_event_screen.dart';
 import 'party_text.dart';
@@ -144,6 +145,16 @@ class _PartyHomeScreenState extends ConsumerState<PartyHomeScreen> {
             padding: EdgeInsets.only(top: 6),
             child: Text('Only the host needs Darkroom Pro. Guests join free.', style: PartyStyle.body),
           ),
+          // (a moderator device: the reports, a tap away)
+          if (ref.watch(partyModeratorProvider)) ...[
+            const SizedBox(height: 18),
+            TextButton.icon(
+              style: TextButton.styleFrom(foregroundColor: PartyColors.safelight),
+              icon: const Icon(Icons.shield_outlined, size: 18),
+              label: const Text('Moderation'),
+              onPressed: () => unawaited(Navigator.of(context).push(ModeratorScreen.route())),
+            ),
+          ],
         ],
       ),
     );
@@ -454,7 +465,10 @@ class _PartyCreateScreenState extends ConsumerState<PartyCreateScreen> {
             child: FilledButton(
               style: PartyStyle.yellow,
               onPressed: _create,
-              child: const Text('Start the party', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+              child: const Text(
+                'Start the party',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+              ),
             ),
           ),
         ],

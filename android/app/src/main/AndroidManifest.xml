@@ -353,5 +353,10 @@
             <action android:name="android.intent.action.PROCESS_TEXT" />
             <data android:mimeType="text/plain" />
         </intent>
+        <!-- the ntfy app: a moderator device's alerts (moderator_screen.dart) -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="ntfy" />
+        </intent>
     </queries>
 </manifest>

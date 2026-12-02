@@ -60,6 +60,7 @@ import '../../../core/diagnostics/perf_recorder.dart';
 import '../../../core/diagnostics/speed_test_run.dart';
 import '../../../core/diagnostics/speed_tests.dart';
 import '../../party/application/party_state.dart';
+import '../../party/presentation/moderator_screen.dart';
 import '../../party/presentation/party_board_screen.dart';
 import '../../party/presentation/party_event_screen.dart';
 import '../../party/presentation/party_join_screen.dart';
@@ -1315,6 +1316,13 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
       Navigator.of(context).popUntil((r) => r.isFirst);
       unawaited(ref.read(appModeProvider.notifier).set(film ? AppMode.film : AppMode.digital));
       unawaited(_push(film ? CorkboardScreen(openId: id) : ExplorerScreen(openId: id)));
+      return;
+    }
+    // A moderator alert's tap: the reports (on a moderator device).
+    if (route == 'moderate') {
+      if (!ref.read(partyModeratorProvider)) return;
+      backToCamera(context);
+      unawaited(Navigator.of(context).push(ModeratorScreen.route()));
       return;
     }
     // The Live Update's View photos: that party's board.

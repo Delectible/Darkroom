@@ -328,7 +328,11 @@ class PartyNotifier extends Notifier<PartyState> {
   /// details…) while [made] finishes on the server, then the real one takes
   /// its place and the camera goes in. If the server says no, it goes and
   /// [onFailed] hears why.
-  Future<void> create(PartyEvent pending, Future<PartyEvent> made, {void Function(String why)? onFailed}) async {
+  Future<void> create(
+    PartyEvent pending,
+    Future<PartyEvent> made, {
+    void Function(String why)? onFailed,
+  }) async {
     _set(state.copyWith(events: [pending, ...state.events], activeId: pending.id, shooting: false));
     try {
       final e = await made;
@@ -341,7 +345,9 @@ class PartyNotifier extends Notifier<PartyState> {
       await shootIn();
     } catch (err) {
       await forget(pending.id);
-      onFailed?.call(err is PartyApiException ? err.message : "Couldn't start it. Check your signal and try again.");
+      onFailed?.call(
+        err is PartyApiException ? err.message : "Couldn't start it. Check your signal and try again.",
+      );
     }
   }
 

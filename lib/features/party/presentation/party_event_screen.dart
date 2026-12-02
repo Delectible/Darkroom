@@ -208,7 +208,8 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
           child: Row(
             children: [
               for (final id in e.knownRolls) Expanded(child: PartyRollTile(id: id, boxed: false)),
-              for (var i = e.knownRolls.length; i < PartyEvent.maxRolls; i++) const Expanded(child: SizedBox()),
+              for (var i = e.knownRolls.length; i < PartyEvent.maxRolls; i++)
+                const Expanded(child: SizedBox()),
             ],
           ),
         ),

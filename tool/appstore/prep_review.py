@@ -4,7 +4,7 @@ moderation), "no sign-in needed", and the age rating's user-generated
 content answer. Prints what App Store Connect has for the rest (build,
 What's new, privacy policy URL, age rating).
 
-Env: ASC_KEY, ASC_KEY_ID, ASC_ISSUER. DRY=1 only reads.
+Env: ASC_KEY, ASC_KEY_ID, ASC_ISSUER; BUILD (attach that build); DRY=1 only reads.
 Run by .github/workflows/appstore-prep.yml.
 """
 import json
@@ -69,7 +69,18 @@ if not prep:
     raise SystemExit('::error::No version being prepared')
 vid = prep[0]['id']
 build = call('GET', f'/v1/appStoreVersions/{vid}/build')
-print('Build attached:', build and build.get('data') and build['data']['attributes'].get('version'))
+have = build and build.get('data') and build['data']['attributes'].get('version')
+print('Build attached:', have)
+want = os.environ.get('BUILD') or ''
+if want and have != want:
+    # (fastlane deliver attaches the build only when it submits)
+    found = call('GET', f'/v1/builds?filter[app]={app_id}&filter[version]={want}&limit=5')
+    found = [b for b in (found or {}).get('data', []) if b['attributes'].get('processingState') == 'VALID']
+    if not found:
+        print(f'::error::Build {want} not found or not processed')
+    elif write('PATCH', f'/v1/appStoreVersions/{vid}/relationships/build',
+               {'data': {'type': 'builds', 'id': found[0]['id']}}) is not None:
+        print('BUILD ATTACHED', want)
 
 detail = call('GET', f'/v1/appStoreVersions/{vid}/appStoreReviewDetail')
 attrs = {'notes': NOTES, 'demoAccountRequired': False}

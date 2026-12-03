@@ -1,6 +1,6 @@
 name: App Store review prep
 # After "Release to the App Store" with submit off: App Review notes, the
-# age rating's user-generated content answer, and a report of the version
+# age rating's user-generated content answer, the build, and a report of the version
 # (tool/appstore/prep_review.py). Never submits.
 on:
   workflow_dispatch:
@@ -9,6 +9,10 @@ on:
         description: Only read and report
         type: boolean
         default: false
+      build:
+        description: Build number (CI run) to attach to the version (empty = leave it)
+        required: false
+        default: ''
 permissions:
   contents: read
 jobs:
@@ -22,4 +26,5 @@ jobs:
           ASC_KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
           ASC_ISSUER: ${{ secrets.APPSTORE_ISSUER_ID }}
           DRY: ${{ inputs.dry && '1' || '0' }}
+          BUILD: ${{ inputs.build }}
         run: python3 -I tool/appstore/prep_review.py

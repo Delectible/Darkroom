@@ -784,7 +784,14 @@ UI
   the owner and his testers for: hands-off, ~4 min (synthetic swipes via
   hooks the camera screen sets: `tossDirection`, `open`, `setFancy`), a
   compact result to copy. Add steps to `SpeedTestRun._plan` (part one:
-  round the app; part two: the camera swipe with each switch). Moving
+  round the app; part two: the camera swipe with each switch; part three
+  (2.5.14): the corkboard scrolled with each of its drawing costs off,
+  `_boardSwitches`; part four: Darkroom 98's files browsed in each view,
+  then with each screen cost off, `_win98Switches`; ~10 min). Drawing
+  switches (`SpeedTests._drawing`) are read in build/paint: flipping one
+  redraws the whole app (`SpeedTests.watch`). Hooks: `boardScroll`,
+  `explorerShow` / `explorerScroll`. Every result is kept on the phone
+  (`SpeedTestHistory`, last 12): Run Speed Test > Earlier Results. Moving
   phases count only frames drawn while something moved (`PerfRecorder`
   tags frames: ticker running or finger down); "drop" = refreshes missed.
   Numbers from Android can be odd (a Pixel's peak_refresh_rate is

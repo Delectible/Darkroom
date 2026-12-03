@@ -363,8 +363,19 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
               if (yes != true) return;
               try {
                 party.update(await api.end(e).timeout(const Duration(seconds: 15)));
-              } catch (_) {
-                if (mounted) _note("Couldn't end it. Try again.");
+              } on PartyApiException catch (err) {
+                // (the server's own reason, not a blanket "try again"; ended
+                // already: the phone just catches up)
+                if (err.message == 'It has ended already.') {
+                  try {
+                    party.update(await api.refresh(e));
+                  } catch (_) {}
+                }
+                if (mounted) _note("Couldn't end it: ${err.message}");
+              } on TimeoutException {
+                if (mounted) _note("Couldn't end it: no answer in 15 s. Check your signal and try again.");
+              } catch (err) {
+                if (mounted) _note("Couldn't end it ($err). Try again.");
               }
             },
             child: const Text('End the party for everyone'),

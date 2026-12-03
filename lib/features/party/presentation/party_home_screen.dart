@@ -336,7 +336,9 @@ class _PartyCreateScreenState extends ConsumerState<PartyCreateScreen> {
 
   /// One of your own parties open at a time (the server checks it too):
   /// plan as many as you like, just not overlapping.
+  /// Moderator devices have no such limit (testing).
   String? _clash(DateTime start) {
+    if (ref.read(partyModeratorProvider)) return null;
     final now = DateTime.now();
     for (final e in ref.read(partyProvider).events) {
       if (e.role != PartyRole.host || !e.endsAt.isAfter(now)) continue;

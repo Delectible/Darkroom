@@ -33,10 +33,14 @@ class PartyUploadRequest {
     required this.capturedAt,
     required this.video,
     this.thumbPath,
+    this.viewPath,
   });
 
   /// The phone's own small copy, sent after the picture.
   final String? thumbPath;
+
+  /// The viewer's screen-sized copy (PartyUploadFiles.view), sent with it.
+  final String? viewPath;
 
   final String eventId;
 
@@ -99,6 +103,14 @@ abstract class PartyApi {
   /// The board: every photo the event's reveal lets this phone see (none
   /// before a morning-after reveal; developed ones with instant).
   Future<List<PartyPhoto>> photos(PartyEvent event);
+
+  /// The photos as last fetched (kept on the phone), at once, without
+  /// asking the server; null when there are none.
+  Future<List<PartyPhoto>?> keptPhotos(PartyEvent event) async => null;
+
+  /// The party's state as the last photo list brought it (its end, reveal,
+  /// guests, joining, this phone's role), or null.
+  Map<String, Object?>? eventState(String eventId) => null;
 
   /// A host or co-host takes a photo off the board, for everyone.
   Future<void> removePhoto(PartyEvent event, PartyPhoto photo);

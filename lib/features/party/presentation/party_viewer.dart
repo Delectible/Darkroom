@@ -85,21 +85,26 @@ class _PartyPhotoViewerState extends ConsumerState<PartyPhotoViewer> {
     if (mounted) setState(() => _kept[p.id] = on);
   }
 
-  /// The next one in the direction of travel, fetched and decoded before
-  /// it's swiped to (one ahead, not both sides: each is a full photo).
+  /// The neighbours fetched and decoded before they're swiped to: both
+  /// sides when they have screen-sized copies (small), else just the next
+  /// one in the direction of travel (each a full photo).
   int _last = -1;
 
   void _warm(int i) {
     final ahead = i + (i < _last ? -1 : 1);
+    final behind = i - (ahead - i);
     _last = i;
-    if (ahead < 0 || ahead >= widget.photos.length) return;
-    unawaited(
-      precacheImage(
-        PartyPicture.providerOf(widget.photos[ahead], cap: _cap(context)),
-        context,
-        onError: (_, _) {},
-      ),
-    );
+    for (final j in [ahead, behind]) {
+      if (j < 0 || j >= widget.photos.length) continue;
+      if (j == behind && widget.photos[j].viewUrl == null) continue;
+      unawaited(
+        precacheImage(
+          PartyPicture.providerOf(widget.photos[j], cap: _cap(context)),
+          context,
+          onError: (_, _) {},
+        ),
+      );
+    }
   }
 
   /// The screen's size in pixels: what a photo is decoded at.

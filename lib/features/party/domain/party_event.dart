@@ -221,12 +221,17 @@ class PartyPhoto {
     this.asset,
     this.url,
     this.thumbUrl,
+    this.viewUrl,
     this.sign,
     this.mine = false,
   });
 
   /// The server's small copy, if the phone that shot it sent one.
   final String? thumbUrl;
+
+  /// The screen-sized copy the viewer shows ([url]: the full photo, for
+  /// saving); the server answers with the full one when there's none.
+  final String? viewUrl;
 
   /// The same photo, shown from this phone's own file.
   PartyPhoto withPath(String file) => PartyPhoto(
@@ -238,6 +243,7 @@ class PartyPhoto {
     path: file,
     url: url,
     thumbUrl: thumbUrl,
+    viewUrl: viewUrl,
     sign: sign,
     mine: true,
   );

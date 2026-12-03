@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/db/media_repository.dart';
 import '../application/party_data.dart';
+import '../application/party_http.dart';
 import '../application/party_state.dart';
 import '../domain/party_event.dart';
 import 'party_board_screen.dart';
@@ -124,6 +125,17 @@ class _Strip extends ConsumerWidget {
         : const <MediaItem>[];
     final out = ref.watch(partyPhotosProvider(event.id)).value ?? const <PartyPhoto>[];
     final total = developing.length + out.length;
+    // (fetched ahead while the panel's up: every photo's small copy for the
+    // board, and the screen-sized copies of the four shown here, the likely
+    // taps; on the phone by the time either opens)
+    if (out.isNotEmpty) {
+      PartyPreload.files([
+        for (final p in out.reversed.take(4))
+          if (p.path == null && (p.viewUrl ?? p.url) != null) (p.viewUrl ?? p.url!, p.sign),
+        for (final p in out.reversed.take(60))
+          if (p.path == null && p.thumbUrl != null) (p.thumbUrl!, p.sign),
+      ]);
+    }
     if (total == 0) return const SizedBox.shrink();
     // (the developing trays move every second; nothing else here does)
     final now = developing.isEmpty ? this.now : ref.watch(partyTickProvider).value ?? this.now;

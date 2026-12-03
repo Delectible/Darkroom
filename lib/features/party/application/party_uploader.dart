@@ -127,6 +127,11 @@ abstract final class PartyUploader {
       final fresh = (await sha256.bind(File(send).openRead()).first).toString();
       final sum = u.sha256 == fresh ? u.sha256! : fresh;
       if (u.sha256 != sum) await shots.rememberChecksum(u.item.id, sum);
+      // (the viewer's copy: not for a video, nor a fat-pixel camera's
+      // true-size picture, already tiny)
+      final view = video || CameraCatalog.byId(u.item.cameraId).output.upscale > 1
+          ? null
+          : await PartyUploadFiles.view(u.item.id, send);
       await api.upload(
         PartyUploadRequest(
           eventId: u.partyId,
@@ -137,6 +142,7 @@ abstract final class PartyUploader {
           capturedAt: u.item.capturedAt,
           video: video,
           thumbPath: thumb,
+          viewPath: view,
         ),
       );
       await shots.markSent(u.item.id, DateTime.now());

@@ -36,8 +36,54 @@ https://claude.ai/artifact/6ma2DMHEF27SkeNqnxQztN. Change log items 143-147.
 
 `api/worker.js` (runs in the site Worker for `/api/*`), `api/schema.sql`
 (D1), R2 for photos, daily cron cleanup 30 days after the reveal. Local test:
-see `api/README.md` (22 checks in `api/test.mjs`, plus
+see `api/README.md` (71 checks in `api/test.mjs`, plus
 `PARTY_API=http://localhost:8788 flutter test test/party_server_test.dart`).
+
+## Network: how the app and server talk (2.5.12)
+
+Rules: anything someone is looking at shows at once (kept on the phone,
+fetched ahead); everything else is one lean request, or a 304.
+
+- **Two addresses, raced.** darkroomcamera.app and the workers.dev address
+  are the same Worker. Reads (no body) and picture downloads go to the one
+  that answered last; after 1.5 s without an answer the other is asked too,
+  first answer wins (`PartyHttp.raceGet`). The winner is remembered across
+  launches (`party_address.txt`). Writes go to one address only (never
+  twice), after a raced health check (`_probe`). Why: the owner's network
+  held darkroomcamera.app for the full 15 s on every request.
+- **Warm start.** A phone with a party on / within a day loads its key,
+  finds the fastest address and opens a connection as the app starts
+  (`warmUp` from `_restore`). No party: no request.
+- **Photo files by ticket.** Lists carry `x-dr-ticket` (also on 304s) and a
+  `file` path per photo: `/api/f/<event>/<photo>?t=..[&thumb|&v]`. A ticket
+  is an HMAC of the event and a 12-hour window (valid 12-24 h, key from
+  ADMIN_KEY): no signature, no database trip, served from Cloudflare's cache
+  (1 h at the edge), R2 only on a miss. Deleting a photo drops its files and
+  this colo's cached copies. The public gallery uses the same links. Old
+  signed photo paths still work (older app builds, hosts' report thumbnails).
+- **Three sizes.** Upload = one request: [4K photo][1440 px view copy]
+  [480 px thumb] (`x-dr-view-bytes`, `x-dr-thumb-bytes`; the view only to a
+  server saying `x-dr-api: 2`). The board shows thumbs, the viewer the view
+  copy (both neighbours preloaded), Save/Download the 4K. Fat-pixel cameras
+  send their true size only.
+- **Lists kept on the phone** (`party_lists/<event>.json`: rows, ETag,
+  cursor, ticket): after a relaunch the board/Corkboard strip show at once,
+  and the first ask is a 304 or `?since` changes.
+- **The party rides on its list.** `x-dr-event` (end, reveal, kept, guests,
+  shots, joining, role, removed) is merged in (`PartyNotifier.merge`): no
+  separate party refreshes for the Corkboard, widgets, board.
+- **Party Info** polls every 30 s (2 min alone) with an ETag: an empty 304
+  unless photos, shots, guests or roles, the end, joining, this phone's place
+  or reports changed (no guest list made). The invite lookup is one query.
+- **Preloading.** The Corkboard's party panel fetches every photo's thumb
+  and the view copies of the four it shows (`PartyPreload`, 2 at a time).
+- **Cadence.** Lists: every minute while a party is on and the app is in
+  front (304s), every 10 min the day after, then never; standby (alone, or
+  nothing shot yet): only the party every 5 min. Shots taken are said in 4 s
+  batches. Moderation: kept copies + ETags, a quiet check 20 s after launch.
+
+Rough load, 300 parties x 30 phones open: ~150 list requests/s, each one
+D1 trip (mostly 304s); photo files from Cloudflare's cache with no D1 at all.
 
 ## Server migrations
 

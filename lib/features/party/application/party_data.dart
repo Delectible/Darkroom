@@ -63,6 +63,9 @@ abstract final class PartyMine {
 /// When each event's list last came from the server.
 final _fetchedAt = <String, DateTime>{};
 
+/// Events whose phone-kept list has been shown this launch.
+final _shownKept = <String>{};
+
 /// Asks the server for [eventId]'s photos now (the refresh button).
 void refreshPartyPhotos(WidgetRef ref, String eventId) => ref.invalidate(_serverPhotosProvider(eventId));
 
@@ -145,10 +148,23 @@ final _serverPhotosProvider = FutureProvider.autoDispose.family<List<PartyPhoto>
   // morning-after party is on it is, for the live shot count alone)
   if (!out && !e.liveAt(now)) return const [];
   final api = ref.read(partyApiProvider);
+  // First time this launch: the list kept on the phone at once (the board,
+  // the Corkboard strip and the widgets show it straight away), then the
+  // server's changes since (a 304 or a few rows).
+  if (_shownKept.add(eventId) && out) {
+    final kept = await api.keptPhotos(e);
+    if (kept != null && kept.isNotEmpty) {
+      scheduleMicrotask(ref.invalidateSelf);
+      return kept;
+    }
+  }
   final t = Stopwatch()..start();
   final list = await api.photos(e);
   PerfRecorder.event('party list: ${t.elapsedMilliseconds} ms, ${list.length} photos');
   _fetchedAt[eventId] = DateTime.now();
+  // (the party's own state rides on the list: merged in, no request of its own)
+  final st = api.eventState(eventId);
+  if (st != null) ref.read(partyProvider.notifier).merge(eventId, st);
   // (everyone's shots as they're taken, carried by the list)
   final live = api.liveShots(eventId);
   if (live != null) ref.read(partyProvider.notifier).liveShots(eventId, live);

@@ -682,7 +682,9 @@ class PartyPicture extends StatelessWidget {
         ? FileImage(File(photo.path!))
         : photo.asset != null
         ? AssetImage(photo.asset!)
-        : PartyNetworkImage((thumb ? photo.thumbUrl : null) ?? photo.url ?? '', sign: photo.sign)
+        // (the board's small copy; else the screen-sized one to look at, the
+        // full photo only where there's none: saving fetches the full one)
+        : PartyNetworkImage((thumb ? photo.thumbUrl : photo.viewUrl) ?? photo.url ?? '', sign: photo.sign)
               as ImageProvider;
     if (thumb) return ResizeImage(base, width: 360, policy: ResizeImagePolicy.fit);
     if (cap != null) {

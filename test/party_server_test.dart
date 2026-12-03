@@ -36,6 +36,7 @@ void main() {
 
     final dir = await Directory.systemTemp.createTemp('party');
     final f = File('${dir.path}/shot.jpg')..writeAsBytesSync([0xff, 0xd8, 1, 2, 3, 0xff, 0xd9]);
+    final v = File('${dir.path}/shot.view.jpg')..writeAsBytesSync([0xff, 0xd8, 9, 9, 0xff, 0xd9]);
     await guest.upload(
       PartyUploadRequest(
         eventId: e.id,
@@ -45,12 +46,21 @@ void main() {
         cameraId: 'ccd2003',
         capturedAt: now,
         video: false,
+        viewPath: v.path,
       ),
     );
     final photos = await host.photos(e);
     expect(photos.single.guestName, 'Sam');
-    expect(photos.single.sign, isNotNull);
-    expect(await photos.single.sign!(), contains('x-dr-sig'));
+    // (by ticket: no signature, the screen-sized copy for the viewer)
+    expect(photos.single.sign, isNull);
+    expect(photos.single.url, contains('/api/f/'));
+    expect(photos.single.viewUrl, contains('v&t='));
+    final got = await HttpClient().getUrl(Uri.parse(photos.single.url!)).then((r) => r.close());
+    expect(got.statusCode, 200);
+    await got.drain<void>();
+    // (the view copy rode along with the photo)
+    final view = await HttpClient().getUrl(Uri.parse(photos.single.viewUrl!)).then((r) => r.close());
+    expect(await view.fold<List<int>>([], (a, b) => a..addAll(b)), v.readAsBytesSync());
     // asked again with nothing new: the same list, from a "not modified"
     expect((await host.photos(e)).single.id, photos.single.id);
     // a second photo and the first deleted: the next list is just the

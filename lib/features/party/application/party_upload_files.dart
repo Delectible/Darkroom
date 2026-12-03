@@ -18,6 +18,12 @@ abstract final class PartyUploadFiles {
   static const thumbSide = 480;
   static const thumbQuality = 78;
 
+  /// The viewer's copy: what a phone shows full screen (sharp on any phone
+  /// screen), a fraction of the 4K photo's bytes. Every guest views every
+  /// photo, but only saves a few: the 4K one is fetched for saving alone.
+  static const viewSide = 1440;
+  static const viewQuality = 82;
+
   /// A photo already this small (and a JPEG) goes as it is.
   static const _smallEnough = 1800 * 1024;
 
@@ -84,10 +90,38 @@ abstract final class PartyUploadFiles {
     return (out, thumb);
   }
 
+  /// The viewer's copy of shot [id], made from [full] (the picture being
+  /// sent); null when the picture is already about that small.
+  static Future<String?> view(String id, String full) async {
+    final dir = await _folder();
+    final out = File('${dir.path}/$id.view.jpg');
+    if (out.existsSync()) return out.path;
+    try {
+      final bytes = await Isolate.run(() {
+        final src = File(full).readAsBytesSync();
+        final decoded = img.decodeImage(src);
+        if (decoded == null) return null;
+        if (math.max(decoded.width, decoded.height) <= viewSide * 1.25) return null;
+        return shrink(src, viewSide, viewQuality);
+      });
+      if (bytes == null) return null;
+      final tmp = File('${out.path}.part');
+      await tmp.writeAsBytes(bytes, flush: true);
+      await tmp.rename(out.path);
+      return out.path;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Sent: its files go.
   static Future<void> done(String id) async {
     final dir = await _folder();
-    for (final f in [File('${dir.path}/$id.jpg'), File('${dir.path}/$id.thumb.jpg')]) {
+    for (final f in [
+      File('${dir.path}/$id.jpg'),
+      File('${dir.path}/$id.thumb.jpg'),
+      File('${dir.path}/$id.view.jpg'),
+    ]) {
       try {
         if (f.existsSync()) await f.delete();
       } catch (_) {}

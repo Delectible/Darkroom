@@ -30,7 +30,47 @@ import 'party_vault.dart';
 /// other is tried, and whichever worked is used first from then on.
 class HttpPartyApi implements PartyApi {
   HttpPartyApi(this._vault, {String base = main, List<String> fallbacks = const [backup]})
-    : _bases = [base, ...fallbacks];
+    : _bases = [base, ...fallbacks] {
+    // (pictures go through PartyHttp: the same addresses, the same order)
+    PartyHttp.bases = _bases;
+    PartyHttp.onFaster = (b) => unawaited(_saveFaster(b));
+    PartyHttp.onTicketRefused = _ticketRefused;
+    unawaited(_loadFaster());
+  }
+
+  // The address that answered first is remembered for the next launch (a
+  // network that holds one up: every launch started 15 s slow on it).
+  static Future<File?> _fasterFile() async {
+    try {
+      return File('${(await getApplicationSupportDirectory()).path}/party_address.txt');
+    } catch (_) {
+      return null; // (tests)
+    }
+  }
+
+  Future<void> _loadFaster() async {
+    try {
+      final b = (await (await _fasterFile())?.readAsString())?.trim();
+      if (b != null && b != _bases.first && _bases.contains(b)) {
+        _bases
+          ..remove(b)
+          ..insert(0, b);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _saveFaster(String b) async {
+    try {
+      await (await _fasterFile())?.writeAsString(b);
+    } catch (_) {}
+  }
+
+  /// The server takes view copies in uploads (it says x-dr-api: 2 on every
+  /// answer); an older one would read them as part of the photo.
+  bool _api2 = false;
+  void _heard(http.BaseResponse res) {
+    if ((int.tryParse(res.headers['x-dr-api'] ?? '') ?? 0) >= 2) _api2 = true;
+  }
 
   static const main = 'https://darkroomcamera.app';
   static const backup = 'https://darkroom-site.darkroomphotoapp.workers.dev';
@@ -119,6 +159,7 @@ class HttpPartyApi implements PartyApi {
         if (body.isNotEmpty) req.bodyBytes = body;
         final wait = Duration(seconds: body.isEmpty ? 15 : 90);
         final res = await http.Response.fromStream(await _client.send(req).timeout(wait));
+        _heard(res);
         if (b != _bases.first) {
           _bases
             ..remove(b)
@@ -138,57 +179,16 @@ class HttpPartyApi implements PartyApi {
   }
 
   /// A request with no body (it changes nothing, so asking twice is
-  /// harmless): the address that last worked first, and if it hasn't
-  /// answered in 1.5 s the other one too; whichever answers first. (The
-  /// owner's phone waited the whole 15 s on darkroomcamera.app for every
-  /// party list and invite, then got the answer from the other address at
-  /// once.)
-  Future<http.Response> _race(String method, String path, Map<String, String>? extra) {
-    final done = Completer<http.Response>();
-    final order = List.of(_bases);
-    var failed = 0;
-    var others = false;
-    Timer? soon;
-    late void Function() askOthers;
-    Future<void> ask(String b) async {
-      try {
-        final req = http.Request(method, Uri.parse('$b$path'))
-          ..headers.addAll(await _sign(method, path, const []))
-          ..headers.addAll(extra ?? const {});
-        final res = await http.Response.fromStream(
-          await _client.send(req).timeout(const Duration(seconds: 15)),
-        );
-        if (done.isCompleted) return;
-        soon?.cancel();
-        if (b != _bases.first) {
-          _bases
-            ..remove(b)
-            ..insert(0, b);
-        }
-        done.complete(res);
-      } catch (e) {
-        failed++;
-        if (done.isCompleted) return;
-        if (failed == order.length) {
-          done.completeError(e);
-        } else {
-          // (the first failing outright: the others at once)
-          askOthers();
-        }
-      }
-    }
-
-    askOthers = () {
-      if (others || done.isCompleted) return;
-      others = true;
-      soon?.cancel();
-      for (final b in order.skip(1)) {
-        unawaited(ask(b));
-      }
-    };
-    unawaited(ask(order.first));
-    soon = Timer(const Duration(milliseconds: 1500), askOthers);
-    return done.future;
+  /// harmless): raced across the addresses (PartyHttp.raceGet): the one that
+  /// answered last first, the other too after 1.5 s; the first answer wins.
+  Future<http.Response> _race(String method, String path, Map<String, String>? extra) async {
+    final res = await PartyHttp.raceGet(
+      path,
+      () async => {...await _sign(method, path, const []), ...?extra},
+      timeout: const Duration(seconds: 15),
+    );
+    _heard(res);
+    return res;
   }
 
   Future<void>? _probed;
@@ -271,9 +271,28 @@ class HttpPartyApi implements PartyApi {
     ),
   );
 
+  /// The last answer to each Party Info / party GET and its ETag: asked
+  /// again (every 30 s while Party Info is open), the server answers an empty
+  /// 304 when nothing it shows changed, and makes no guest list.
+  final _tagged = <String, (String, Map<String, Object?>)>{};
+
+  Future<Map<String, Object?>> _getTagged(String path) async {
+    final had = _tagged[path];
+    final res = await _send('GET', path, const [], false, had == null ? null : {'if-none-match': had.$1});
+    if (res.statusCode == 304 && had != null) return had.$2;
+    if (res.statusCode >= 200 && res.statusCode < 300) {
+      final j = (jsonDecode(utf8.decode(res.bodyBytes)) as Map).cast<String, Object?>();
+      final tag = res.headers['etag'];
+      if (tag != null) _tagged[path] = (tag, j);
+      return j;
+    }
+    // (the usual errors, worded as every other call's)
+    return ((await _call('GET', path))! as Map).cast<String, Object?>();
+  }
+
   @override
   Future<PartyEvent> refresh(PartyEvent event) async {
-    final e = _event(await _call('GET', '/api/events/${event.id}'));
+    final e = _event(await _getTagged('/api/events/${event.id}'));
     // (the host's name only comes with a lookup)
     return e.hostName.isEmpty ? _withHost(e, event.hostName) : e;
   }
@@ -327,48 +346,132 @@ class HttpPartyApi implements PartyApi {
         ? await File(thumbPath).readAsBytes()
         : null;
     final small = thumb != null && thumb.length < 2 * 1024 * 1024 ? thumb : null;
+    // (the viewer's screen-sized copy, before the small one: [photo][view]
+    // [thumb]; only to a server that takes it)
+    await _probe();
+    final viewPath = shot.viewPath;
+    final viewBytes = _api2 && viewPath != null && File(viewPath).existsSync()
+        ? await File(viewPath).readAsBytes()
+        : null;
+    final view = viewBytes != null && viewBytes.length < 4 * 1024 * 1024 ? viewBytes : null;
+    final body = BytesBuilder(copy: false)..add(bytes);
+    if (view != null) body.add(view);
+    if (small != null) body.add(small);
     await _call(
       'PUT',
       '/api/events/${shot.eventId}/photos/${shot.shotId}',
-      bytes: small == null
-          ? bytes
-          : (BytesBuilder(copy: false)
-                  ..add(bytes)
-                  ..add(small))
-                .takeBytes(),
+      bytes: body.takeBytes(),
       extra: {
         'x-dr-sha256': shot.sha256,
         'x-dr-camera': shot.cameraId,
         'x-dr-taken': shot.capturedAt.millisecondsSinceEpoch.toString(),
         if (small != null) 'x-dr-thumb-bytes': small.length.toString(),
+        if (view != null) 'x-dr-view-bytes': view.length.toString(),
       },
     );
   }
 
-  /// Each event's last photo list, its ETag and its cursor: asked again,
-  /// the server answers "not modified" (nothing read) or with just what
-  /// changed since the cursor (new photos, and the ids of ones gone).
-  final _lists = <String, ({String? tag, int? cursor, List<PartyPhoto> photos})>{};
+  /// Each event's last photo list (the server's own rows), its ETag, its
+  /// cursor and the photos' ticket: asked again, the server answers "not
+  /// modified" (nothing read) or just what changed since the cursor. Kept on
+  /// the phone too (party_lists/(event).json), so after a relaunch the board
+  /// shows at once and the first ask is a 304 or a few changes, not the
+  /// whole list.
+  final _lists = <String, _PhotoList>{};
 
-  PartyPhoto _photo(Map<String, Object?> p) {
+  /// The party's state from the last list (x-dr-event: its end, reveal,
+  /// guests, joining, this phone's role), for the app to merge in.
+  final _states = <String, Map<String, Object?>>{};
+
+  @override
+  Map<String, Object?>? eventState(String eventId) => _states[eventId];
+
+  static Future<File?> _listFile(String eventId) async {
+    try {
+      final dir = Directory('${(await getApplicationSupportDirectory()).path}/party_lists');
+      await dir.create(recursive: true);
+      return File('${dir.path}/$eventId.json');
+    } catch (_) {
+      return null; // (tests)
+    }
+  }
+
+  Future<_PhotoList?> _keptList(String eventId) async {
+    final had = _lists[eventId];
+    if (had != null) return had;
+    try {
+      final f = await _listFile(eventId);
+      if (f == null || !f.existsSync()) return null;
+      final j = (jsonDecode(await f.readAsString()) as Map).cast<String, Object?>();
+      final list = _PhotoList(
+        tag: j['tag'] as String?,
+        cursor: (j['cursor'] as num?)?.toInt(),
+        ticket: j['ticket'] as String?,
+        rows: [for (final r in (j['rows'] as List? ?? const [])) (r as Map).cast<String, Object?>()],
+      );
+      return _lists[eventId] ??= list;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _keep(String eventId, _PhotoList list) async {
+    try {
+      await (await _listFile(eventId))?.writeAsString(
+        jsonEncode({'tag': list.tag, 'cursor': list.cursor, 'ticket': list.ticket, 'rows': list.rows}),
+      );
+    } catch (_) {}
+  }
+
+  @override
+  Future<List<PartyPhoto>?> keptPhotos(PartyEvent event) async {
+    final list = await _keptList(event.id);
+    return list == null ? null : _built(event.id, list);
+  }
+
+  /// [list]'s photos, built once per ticket (the same addresses each time:
+  /// no picture loads twice).
+  List<PartyPhoto> _built(String eventId, _PhotoList list) {
+    if (list.built != null && list.builtFor == '${list.ticket}|$base') return list.built!;
+    list.builtFor = '${list.ticket}|$base';
+    return list.built = [for (final r in list.rows) _photo(r, list.ticket)];
+  }
+
+  PartyPhoto _photo(Map<String, Object?> p, String? ticket) {
     final photoPath = p['url']! as String;
+    final file = p['file'] as String?;
+    // By ticket (the server's /api/f): no signature, from Cloudflare's cache;
+    // the board's small copy, the viewer's screen-sized one and the full one.
+    final byTicket = file != null && ticket != null;
     return PartyPhoto(
       id: p['id']! as String,
       guestId: p['guestId']! as String,
       guestName: p['guestName']! as String,
       cameraId: p['cameraId']! as String,
       takenAt: DateTime.fromMillisecondsSinceEpoch((p['takenAt']! as num).toInt()),
-      url: '$base$photoPath',
-      thumbUrl: p['thumb'] == null ? null : '$base${p['thumb']}',
+      url: byTicket ? '$base$file?t=$ticket' : '$base$photoPath',
+      thumbUrl: byTicket
+          ? '$base$file?thumb&t=$ticket'
+          : p['thumb'] == null
+          ? null
+          : '$base${p['thumb']}',
+      viewUrl: byTicket ? '$base$file?v&t=$ticket' : null,
       // (signed when a picture is fetched: good for a few minutes)
-      sign: () => _sign('GET', photoPath, const []),
+      sign: byTicket ? null : () => _sign('GET', photoPath, const []),
       mine: p['mine'] == true,
     );
   }
 
+  /// A refused ticket: the next list (even a 304) brings a new one.
+  void _ticketRefused(String url) {
+    final m = RegExp(r'/api/f/([^/]+)/').firstMatch(url);
+    final list = m == null ? null : _lists[m.group(1)!];
+    if (list != null) list.ticket = null;
+  }
+
   @override
   Future<List<PartyPhoto>> photos(PartyEvent event) async {
-    final had = _lists[event.id];
+    final had = await _keptList(event.id);
     // (a few seconds back: a change being written as the last list was read)
     final since = had?.cursor == null ? null : had!.cursor! - 5000;
     final path = '/api/events/${event.id}/photos';
@@ -389,11 +492,20 @@ class HttpPartyApi implements PartyApi {
     final live = int.tryParse(res.headers['x-dr-shots'] ?? '');
     if (live != null) _live[event.id] = live;
     _alerts[event.id] = int.tryParse(res.headers['x-dr-alerts'] ?? '') ?? 0;
+    try {
+      final st = res.headers['x-dr-event'];
+      if (st != null) _states[event.id] = (jsonDecode(st) as Map).cast<String, Object?>();
+    } catch (_) {}
     final cursor = int.tryParse(res.headers['x-dr-cursor'] ?? '');
     final tag = res.headers['etag'];
+    final ticket = res.headers['x-dr-ticket'];
     if (res.statusCode == 304 && had != null) {
-      _lists[event.id] = (tag: had.tag, cursor: cursor ?? had.cursor, photos: had.photos);
-      return had.photos;
+      final changed = ticket != null && ticket != had.ticket;
+      had
+        ..cursor = cursor ?? had.cursor
+        ..ticket = ticket ?? had.ticket;
+      if (changed) unawaited(_keep(event.id, had));
+      return _built(event.id, had);
     }
     if (res.statusCode != 200) {
       _lists.remove(event.id);
@@ -402,26 +514,25 @@ class HttpPartyApi implements PartyApi {
       return const [];
     }
     final body = jsonDecode(utf8.decode(res.bodyBytes));
-    List<PartyPhoto> out;
+    List<Map<String, Object?>> rows;
     if (body is Map && had != null) {
       // just the changes: merged into what's here
       final gone = {...((body['removed'] as List?) ?? const []).cast<String>()};
-      final fresh = [
-        for (final p in ((body['photos'] as List?) ?? const []).cast<Map<String, Object?>>()) _photo(p),
-      ];
-      final byId = {for (final p in had.photos) p.id: p};
+      final byId = {for (final r in had.rows) r['id']! as String: r};
       for (final id in gone) {
         byId.remove(id);
       }
-      for (final p in fresh) {
-        byId[p.id] = p;
+      for (final r in ((body['photos'] as List?) ?? const []).cast<Map<String, Object?>>()) {
+        byId[r['id']! as String] = r;
       }
-      out = byId.values.toList()..sort((a, b) => a.takenAt.compareTo(b.takenAt));
+      rows = byId.values.toList()..sort((a, b) => (a['takenAt']! as num).compareTo(b['takenAt']! as num));
     } else {
-      out = [for (final p in (body as List).cast<Map<String, Object?>>()) _photo(p)];
+      rows = [for (final r in (body as List).cast<Map<String, Object?>>()) r];
     }
-    _lists[event.id] = (tag: tag, cursor: cursor, photos: out);
-    return out;
+    final list = _PhotoList(tag: tag, cursor: cursor, ticket: ticket ?? had?.ticket, rows: rows);
+    _lists[event.id] = list;
+    unawaited(_keep(event.id, list));
+    return _built(event.id, list);
   }
 
   // ---- moderator device ----------------------------------------------------------
@@ -551,7 +662,15 @@ class HttpPartyApi implements PartyApi {
   Future<void> modTest(List<int> jpeg) => _call('POST', '/api/mod/test', bytes: jpeg);
 
   /// Forgets [eventId]'s list: the next ask fetches all of it (a block, say).
-  void forgetList(String eventId) => _lists.remove(eventId);
+  void forgetList(String eventId) {
+    _lists.remove(eventId);
+    unawaited(() async {
+      try {
+        final f = await _listFile(eventId);
+        if (f != null && f.existsSync()) await f.delete();
+      } catch (_) {}
+    }());
+  }
 
   /// Shots said to be taken, gathered for a few seconds per event: a burst
   /// of shots is one request.
@@ -579,17 +698,18 @@ class HttpPartyApi implements PartyApi {
   @override
   Future<void> warmUp() async {
     try {
+      // (the key loaded, the fastest address found and a connection open:
+      // the request that follows skips all three)
       await _identity;
+      _probed = null;
       await _probe();
-      // (a connection open and ready: the create that follows skips its handshake)
-      await _client.get(Uri.parse('$base/api/health')).timeout(const Duration(seconds: 8));
     } catch (_) {}
   }
 
   /// The event and its guest list in one request (Party Info).
   @override
   Future<(PartyEvent, List<PartyGuest>)> refreshWithGuests(PartyEvent event) async {
-    final j = (await _call('GET', '/api/events/${event.id}?guests'))! as Map;
+    final j = await _getTagged('/api/events/${event.id}?guests');
     var e = _event(j);
     if (e.hostName.isEmpty) e = _withHost(e, event.hostName);
     return (e, _guestsOf((j['guestList'] as List?) ?? const []));
@@ -702,4 +822,17 @@ class ModReport {
   final int byWaiting;
   final bool test;
   final PartyPhoto picture;
+}
+
+/// A party's photo list as the server sent it (see HttpPartyApi.photos).
+class _PhotoList {
+  _PhotoList({required this.tag, required this.cursor, required this.ticket, required this.rows});
+
+  String? tag;
+  int? cursor;
+  String? ticket;
+  final List<Map<String, Object?>> rows;
+
+  List<PartyPhoto>? built;
+  String? builtFor;
 }

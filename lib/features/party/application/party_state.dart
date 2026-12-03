@@ -116,6 +116,18 @@ class PartyNotifier extends Notifier<PartyState> {
       state.copyWith(events: kept.isEmpty ? null : kept, pendingCode: state.pendingCode ?? code),
       restoring: true,
     );
+    // A party on, coming up within a day, or out within the last day: the
+    // phone's key loaded, the fastest address found and a connection open
+    // as the app starts, so the first look at it skips all three. (Nothing
+    // for a phone that isn't at a party: no request at all.)
+    const day = Duration(days: 1);
+    if (kept.any(
+      (e) => e.liveAt(t) || (e.upcomingAt(t) && e.startsAt.difference(t) < day) || t.difference(e.revealAt).abs() < day,
+    )) {
+      try {
+        unawaited(ref.read(partyApiProvider).warmUp());
+      } catch (_) {}
+    }
   }
 
   void _set(PartyState s, {bool restoring = false}) {
@@ -303,6 +315,41 @@ class PartyNotifier extends Notifier<PartyState> {
     final e = state.events.where((x) => x.id == partyId).firstOrNull;
     if (e == null || e.shots == n) return;
     update(e.copyWith(shots: n));
+  }
+
+  /// The party's state as a photo list brought it along (x-dr-event: its
+  /// end, reveal, guests, joining, this phone's role), merged in when it
+  /// differs: the Corkboard, widgets and board stay right with no request
+  /// of their own.
+  void merge(String partyId, Map<String, Object?> st) {
+    final e = state.events.where((x) => x.id == partyId).firstOrNull;
+    if (e == null) return;
+    DateTime? at(String k) =>
+        st[k] is num ? DateTime.fromMillisecondsSinceEpoch((st[k]! as num).toInt()) : null;
+    PartyRole? role;
+    try {
+      role = st['role'] is String ? PartyRole.values.byName(st['role']! as String) : null;
+    } catch (_) {}
+    final next = e.copyWith(
+      endsAt: at('ends'),
+      revealAt: at('reveal_at'),
+      keptUntil: at('kept'),
+      guests: (st['guests'] as num?)?.toInt(),
+      shots: (st['shots'] as num?)?.toInt(),
+      joiningOpen: st['open'] as bool?,
+      role: role,
+      removed: st['removed'] as bool?,
+    );
+    final same =
+        next.endsAt == e.endsAt &&
+        next.revealAt == e.revealAt &&
+        next.keptUntil == e.keptUntil &&
+        next.guests == e.guests &&
+        next.shots == e.shots &&
+        next.joiningOpen == e.joiningOpen &&
+        next.role == e.role &&
+        next.removed == e.removed;
+    if (!same) update(next);
   }
 
   /// The event as the server has it now.

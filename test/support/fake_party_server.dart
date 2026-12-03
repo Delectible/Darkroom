@@ -31,6 +31,12 @@ enum FakeNetwork {
 /// Your own uploads are kept as references to the shot files on this phone;
 /// the pretend guests' photos are the app's bundled sample pictures.
 class FakePartyServer implements PartyApi {
+  @override
+  Future<List<PartyPhoto>?> keptPhotos(PartyEvent event) async => null;
+
+  @override
+  Map<String, Object?>? eventState(String eventId) => null;
+
   FakePartyServer(this._prefs);
 
   final SharedPreferencesWithCache _prefs;

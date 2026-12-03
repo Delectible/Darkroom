@@ -170,7 +170,10 @@ class HttpPartyApi implements PartyApi {
     bool isJson,
     Map<String, String>? extra,
   ) async {
-    if (body.isEmpty && _bases.length > 1) return _race(method, path, extra);
+    // (only a GET races: a POST with no body (end, remove, report) changes
+    // something; raced, it went out as a GET, signed as a POST, and the
+    // server refused it: 401)
+    if (method == 'GET' && body.isEmpty && _bases.length > 1) return _race(method, path, extra);
     if (body.isNotEmpty) await _probe();
     Object? last;
     final call = NetLog.start(method, path, bytesOut: body.length);

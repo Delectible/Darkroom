@@ -9,7 +9,7 @@ class AppInfo {
   /// What changed in this build, in plain words: Google Play's "What's new"
   /// (tool/play/whats_new.py). Replace it every build.
   static const latest =
-      'A Party Roll deleted by its host or a moderator now goes from your phone too.';
+      'Party Roll: End the party, Remove and Report work again; a party deleted by its host or a moderator goes from your phone.';
 
   /// Help > About: the main ideas of each version, a few words each.
   static const revisions = <(String, List<String>)>[

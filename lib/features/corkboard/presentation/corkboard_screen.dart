@@ -46,6 +46,8 @@ import 'reel_painter.dart';
 import '../../../core/device/haptics.dart';
 import '../../../core/device/shake.dart';
 import '../../../core/diagnostics/perf_recorder.dart';
+import '../../../core/diagnostics/speed_test_run.dart';
+import '../../../core/diagnostics/speed_tests.dart';
 import '../../../core/device/upright.dart';
 import '../../../core/processing/paper_wear.dart';
 
@@ -147,6 +149,8 @@ class _CorkboardScreenState extends ConsumerState<CorkboardScreen> with TickerPr
   late final _scroll = ScrollController()
     ..addListener(() => PerfRecorder.mark('corkboard scroll', hold: const Duration(milliseconds: 150)));
 
+  ScrollController? _boardScroll() => _scroll;
+
   /// Prints whose share file has been queued (id:note).
   final _warmed = <String>{};
 
@@ -197,6 +201,7 @@ class _CorkboardScreenState extends ConsumerState<CorkboardScreen> with TickerPr
     if (_DarkroomCloseUp.handoff == _handoff) _DarkroomCloseUp.handoff = null;
     _nextOut?.cancel();
     _galleryTimer?.cancel();
+    if (SpeedTestRun.boardScroll == _boardScroll) SpeedTestRun.boardScroll = null;
     _scroll.dispose();
     _shaker.stop();
     _shake.dispose();
@@ -246,6 +251,8 @@ class _CorkboardScreenState extends ConsumerState<CorkboardScreen> with TickerPr
   @override
   void initState() {
     super.initState();
+    // (Run Speed Test scrolls the board from the top each pass)
+    SpeedTestRun.boardScroll = _boardScroll;
     _DarkroomCloseUp.handoff = _handoff;
     WidgetsBinding.instance.addPostFrameCallback((_) => _buildMore());
     // Looking at the board clears "new print" badges and the notification.
@@ -676,7 +683,9 @@ class _CorkboardScreenState extends ConsumerState<CorkboardScreen> with TickerPr
         backgroundColor: const Color(0xFF4A3220),
         // A wooden frame round the whole board.
         body: CustomPaint(
-          foregroundPainter: const _WoodFrame(thickness: _WoodFrame.width),
+          foregroundPainter: SpeedTests.noWoodFrame.value
+              ? null
+              : const _WoodFrame(thickness: _WoodFrame.width),
           child: Padding(
             padding: const EdgeInsets.all(_WoodFrame.width),
             child: ClipRect(
@@ -727,13 +736,14 @@ class _CorkboardScreenState extends ConsumerState<CorkboardScreen> with TickerPr
                                   ),
                                 ),
                                 // Darkroom Party Roll: the event in hand.
-                                SliverToBoxAdapter(
-                                  child: _OnScreen(
-                                    child: PartyCorkPanel(
-                                      tray: (m, now) => _Tray(item: m, now: now),
+                                if (!SpeedTests.noStrips.value)
+                                  SliverToBoxAdapter(
+                                    child: _OnScreen(
+                                      child: PartyCorkPanel(
+                                        tray: (m, now) => _Tray(item: m, now: now),
+                                      ),
                                     ),
                                   ),
-                                ),
                                 if (_BoardFilters.worthShowing(onBoard, stars))
                                   SliverToBoxAdapter(
                                     child: _BoardFilters(
@@ -749,7 +759,7 @@ class _CorkboardScreenState extends ConsumerState<CorkboardScreen> with TickerPr
                                       onOrigin: (v) => setState(() => _originFilter = v),
                                     ),
                                   ),
-                                if (inDarkroom.isNotEmpty)
+                                if (inDarkroom.isNotEmpty && !SpeedTests.noStrips.value)
                                   SliverToBoxAdapter(
                                     child: Consumer(
                                       builder: (context, ref, _) => _OnScreen(
@@ -1512,7 +1522,7 @@ class _CorkWallState extends ConsumerState<_CorkWall> {
     return LayoutBuilder(
       builder: (context, box) {
         final size = box.biggest;
-        if (programs == null || !size.isFinite || size.isEmpty) {
+        if (programs == null || !size.isFinite || size.isEmpty || SpeedTests.flatCork.value) {
           return const ColoredBox(color: Color(0xFFB4875A));
         }
         return CustomPaint(
@@ -1775,7 +1785,8 @@ class PinnedPrint extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rnd = math.Random(item.id.hashCode);
-    final angle = (rnd.nextDouble() - 0.5) * 0.14;
+    final tilt = (rnd.nextDouble() - 0.5) * 0.14;
+    final angle = SpeedTests.noTilt.value ? 0.0 : tilt;
     final dx = (rnd.nextDouble() - 0.5) * 10;
     final pick = _pinColors[rnd.nextInt(_pinColors.length)];
     // (Party Roll prints: the party's yellow)
@@ -1818,15 +1829,16 @@ class PinnedPrint extends StatelessWidget {
                                 children: [
                                   if (thumb != null) BoardPhoto(path: thumb),
                                   // Glossy paper sheen.
-                                  const DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      gradient: LinearGradient(
-                                        begin: Alignment.topLeft,
-                                        end: Alignment.bottomRight,
-                                        colors: [Color(0x22FFFFFF), Color(0x00FFFFFF), Color(0x14000000)],
+                                  if (!SpeedTests.noSheen.value)
+                                    const DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        gradient: LinearGradient(
+                                          begin: Alignment.topLeft,
+                                          end: Alignment.bottomRight,
+                                          colors: [Color(0x22FFFFFF), Color(0x00FFFFFF), Color(0x14000000)],
+                                        ),
                                       ),
                                     ),
-                                  ),
                                 ],
                               );
                               final frame = ref.watch(printFramesProvider.select((m) => m[item.id]));
@@ -1838,7 +1850,7 @@ class PinnedPrint extends StatelessWidget {
                                   frame: chosen ?? PrintFrame.classic,
                                   photo: photo,
                                   seed: item.id.hashCode,
-                                  shadows: _boardShadow,
+                                  shadows: SpeedTests.noPrintShadows.value ? const [] : _boardShadow,
                                   wear: PaperWear.of(item.id, item.readyAt),
                                 ),
                               );
@@ -1894,7 +1906,8 @@ class PinnedInstant extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rnd = math.Random(item.id.hashCode);
-    final angle = (rnd.nextDouble() - 0.5) * 0.12;
+    final tilt = (rnd.nextDouble() - 0.5) * 0.12;
+    final angle = SpeedTests.noTilt.value ? 0.0 : tilt;
     final dx = (rnd.nextDouble() - 0.5) * 10;
     final pick = _pinColors[rnd.nextInt(_pinColors.length)];
     // (Party Roll prints: the party's yellow)
@@ -1975,7 +1988,8 @@ class PinnedReel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rnd = math.Random(item.id.hashCode);
-    final angle = (rnd.nextDouble() - 0.5) * 0.6;
+    final tilt = (rnd.nextDouble() - 0.5) * 0.6;
+    final angle = SpeedTests.noTilt.value ? 0.0 : tilt;
     final pick = _pinColors[rnd.nextInt(_pinColors.length)];
     // (Party Roll prints: the party's yellow)
     final pin = item.fromParty ? _pinColors[2] : pick;
@@ -2830,7 +2844,7 @@ class _Pin extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!visible) return const SizedBox(width: 26, height: 30);
+    if (!visible || SpeedTests.noPins.value) return const SizedBox(width: 26, height: 30);
     return GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, child: PinImage(color));
   }
 }
@@ -2978,6 +2992,9 @@ class _FlipCardState extends State<_FlipCard> with SingleTickerProviderStateMixi
         // front, the picture side's (its border) from the back
         final backPaper = widget.instant ? const Color(0xFF222222) : const Color(0xFFE9E3D6);
         final dpr = MediaQuery.devicePixelRatioOf(context);
+        // (Run Speed Test: the dog-ear's parts, off one at a time)
+        final ears = !SpeedTests.noEars.value, old = SpeedTests.oldEars.value;
+        final cut = ears && !SpeedTests.noCornerClip.value ? Clip.antiAlias : Clip.none;
         final card = Stack(
           fit: StackFit.passthrough,
           children: [
@@ -2989,7 +3006,9 @@ class _FlipCardState extends State<_FlipCard> with SingleTickerProviderStateMixi
               maintainAnimation: true,
               maintainState: true,
               // (the folded corner cut away, so the cork shows under the fold)
-              child: showBack ? widget.front : ClipPath(clipper: _CornerCut(ear), child: widget.front),
+              child: showBack
+                  ? widget.front
+                  : ClipPath(clipper: _CornerCut(ear), clipBehavior: cut, child: widget.front),
             ),
             if (!showBack) ...[
               // The folded corner: the tap target for the easter egg.
@@ -3008,7 +3027,11 @@ class _FlipCardState extends State<_FlipCard> with SingleTickerProviderStateMixi
                       alignment: Alignment.bottomRight,
                       child: CustomPaint(
                         size: Size.square(ear.box),
-                        painter: _BakedEar(ear, dpr, paper: backPaper),
+                        painter: !ears
+                            ? null
+                            : old
+                            ? _DogEar(ear, backPaper)
+                            : _BakedEar(ear, dpr, paper: backPaper),
                       ),
                     ),
                   ),
@@ -3045,13 +3068,16 @@ class _FlipCardState extends State<_FlipCard> with SingleTickerProviderStateMixi
               ),
           ],
         );
-        // Lying flat (nearly always): no 3D transform round every print.
-        if (a == 0) return card;
+        // Lying flat (nearly always): no 3D transform round every print
+        // (an identity is drawn as no transform at all; still a Transform,
+        // so turning it over keeps what's inside).
         return Transform(
           alignment: Alignment.center,
-          transform: Matrix4.identity()
-            ..setEntry(3, 2, 0.0012)
-            ..rotateY(a),
+          transform: a == 0
+              ? Matrix4.identity()
+              : (Matrix4.identity()
+                  ..setEntry(3, 2, 0.0012)
+                  ..rotateY(a)),
           child: card,
         );
       },
@@ -3955,6 +3981,7 @@ class BoardPhoto extends StatelessWidget {
   );
 
   Widget _photo(int cacheWidth) {
+    if (SpeedTests.noPhotos.value) return const ColoredBox(color: Color(0xFF9A8C7A));
     final file = File(path);
     return Image.file(
       file,

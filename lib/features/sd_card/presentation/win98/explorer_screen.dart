@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../party/presentation/moderator_screen.dart';
 
 import '../../../../core/audio/sfx.dart';
+import '../../../../core/diagnostics/speed_test_run.dart';
 import '../../../../core/diagnostics/screenshot_hide.dart';
 
 import '../../../../core/db/media_repository.dart';
@@ -168,6 +169,8 @@ class _ExplorerScreenState extends ConsumerState<ExplorerScreen> with SingleTick
   @override
   void initState() {
     super.initState();
+    SpeedTestRun.explorerShow = _speedTestShow;
+    SpeedTestRun.explorerScroll = _speedTestScroll;
     // The saved colour scheme (Tools > Settings > Themes), before anything draws.
     W98.scheme = Win98Scheme.byName(ref.read(win98ThemeProvider));
     for (final s in Sfx.windows98) {
@@ -292,8 +295,41 @@ class _ExplorerScreenState extends ConsumerState<ExplorerScreen> with SingleTick
     }
   }
 
+  /// Run Speed Test: the drive with the most files, its window open, in
+  /// [view]; the view it was in.
+  String? _speedTestShow(String? view) {
+    if (!mounted) return null;
+    // (no screen saver halfway through: the run's scrolling has no finger)
+    Win98Idle.poke();
+    final prefs = ref.read(explorerPrefsProvider);
+    final was = prefs.view.name;
+    _closeStart();
+    _openWindow();
+    final sd = ref.read(sdCardFilesProvider).length, c = ref.read(cDriveFilesProvider).length;
+    final place = sd > c ? ExplorerPlace.sd : ExplorerPlace.c;
+    if (_current != place) _go(place);
+    final want = switch (view) {
+      'large' || 'largeIcons' => ExplorerView.largeIcons,
+      'small' || 'smallIcons' => ExplorerView.smallIcons,
+      'details' => ExplorerView.details,
+      _ => null,
+    };
+    if (want != null && want != prefs.view) ref.read(explorerPrefsProvider.notifier).setView(want);
+    return was;
+  }
+
+  ScrollController? _speedTestScroll() => switch (_current) {
+    ExplorerPlace.sd => _sdScroll,
+    ExplorerPlace.floppy => _aScroll,
+    _ => _cScroll,
+  };
+
   @override
   void dispose() {
+    if (SpeedTestRun.explorerShow == _speedTestShow) {
+      SpeedTestRun.explorerShow = null;
+      SpeedTestRun.explorerScroll = null;
+    }
     _galleryTimer?.cancel();
     _window.dispose();
     if (!_shutDown) Sfx.w98Exit.play();

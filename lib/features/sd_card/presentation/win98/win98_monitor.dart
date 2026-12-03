@@ -12,6 +12,7 @@ import '../../../camera/application/camera_ui_state.dart' show win98MonitorProvi
 import 'win98_display.dart';
 import 'win98_widgets.dart';
 import '../../../../core/diagnostics/speed_test_run.dart';
+import '../../../../core/diagnostics/speed_tests.dart';
 
 /// The beige monitor round the explorer: a moulded plastic bezel with a
 /// recessed, slightly shadowed screen, a maker's badge and a green power
@@ -115,6 +116,9 @@ class _ExplorerMonitorState extends ConsumerState<ExplorerMonitor> with SingleTi
     final d = ref.watch(win98DisplayProvider);
     final land = MediaQuery.sizeOf(context).aspectRatio > 1;
     final radius = d.crt ? CrtGlassPainter.radius : 6.0;
+    // (Run Speed Test switches)
+    final clip = SpeedTests.noScreenClip.value ? Clip.none : Clip.antiAlias;
+    final bezelOn = !SpeedTests.noBezel.value;
     // A screen opened over another (the viewer zooming open on the
     // explorer's screen): its tube and glass fade in over the ones below
     // instead of doubling them (or blacking the screen out) at once.
@@ -138,11 +142,12 @@ class _ExplorerMonitorState extends ConsumerState<ExplorerMonitor> with SingleTi
                   padding: bezel,
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(radius),
+                    clipBehavior: clip,
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
                         // A CRT's tube: an even black rim round the picture.
-                        if (d.crt)
+                        if (d.crt && bezelOn)
                           seeThrough(CustomPaint(painter: _TubeRim(radius, ExplorerMonitor.tubeRim))),
                         Padding(
                           padding: EdgeInsets.all(d.crt ? ExplorerMonitor.tubeRim : 0),
@@ -150,6 +155,7 @@ class _ExplorerMonitorState extends ConsumerState<ExplorerMonitor> with SingleTi
                             borderRadius: BorderRadius.circular(
                               d.crt ? radius - ExplorerMonitor.tubeRim : radius,
                             ),
+                            clipBehavior: clip,
                             child: RepaintBoundary(
                               // A CRT's picture bulges (the scan lines with it).
                               child: CrtWarp(
@@ -203,7 +209,7 @@ class _ExplorerMonitorState extends ConsumerState<ExplorerMonitor> with SingleTi
                         ),
                         // The glass over it, shaped like the opening: its dark
                         // rim covers the bulged picture's corners.
-                        if (d.crt)
+                        if (d.crt && !SpeedTests.noGlass.value)
                           seeThrough(
                             IgnorePointer(
                               child: RepaintBoundary(
@@ -221,10 +227,11 @@ class _ExplorerMonitorState extends ConsumerState<ExplorerMonitor> with SingleTi
                     ),
                   ),
                 ),
-                IgnorePointer(
-                  child: RepaintBoundary(child: CustomPaint(painter: _BezelPainter(bezel, finish, radius))),
-                ),
-                ..._controls(size, bezel, finish, d, land),
+                if (bezelOn)
+                  IgnorePointer(
+                    child: RepaintBoundary(child: CustomPaint(painter: _BezelPainter(bezel, finish, radius))),
+                  ),
+                if (bezelOn) ..._controls(size, bezel, finish, d, land),
               ],
             );
           },

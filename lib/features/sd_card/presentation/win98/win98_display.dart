@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/diagnostics/speed_tests.dart';
 import '../../../../core/providers.dart';
 import '../../../camera/application/camera_ui_state.dart' show PrefKeys;
 
@@ -309,7 +310,9 @@ class _Win98GlassState extends State<Win98Glass> {
           pixel: d.res.pixel,
           child: KeyedSubtree(key: _content, child: widget.child),
         );
-        Widget out = m == null ? child : ColorFiltered(colorFilter: ColorFilter.matrix(m), child: child);
+        Widget out = m == null || SpeedTests.noColour.value
+            ? child
+            : ColorFiltered(colorFilter: ColorFilter.matrix(m), child: child);
         if (d.crt) {
           out = Stack(
             fit: StackFit.passthrough,
@@ -396,7 +399,7 @@ class _Win98PixelsState extends State<Win98Pixels> {
     final block = widget.pixel * MediaQuery.devicePixelRatioOf(context);
     final settled = _route == null || _route!.status == AnimationStatus.completed;
     final shader = _shader;
-    final on = block > 1.01 && shader != null && settled;
+    final on = block > 1.01 && shader != null && settled && !SpeedTests.noPixels.value;
     if (on) shader.setFloat(2, block);
     return ImageFiltered(
       enabled: on,
@@ -430,7 +433,7 @@ class CrtGlassPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (screen && !size.isEmpty) {
+    if (screen && !size.isEmpty && !SpeedTests.noGlass.value) {
       final glass = _glassFor(size);
       canvas.drawImageRect(
         glass,
@@ -439,7 +442,7 @@ class CrtGlassPainter extends CustomPainter {
         Paint()..filterQuality = FilterQuality.medium,
       );
     }
-    if (!lines) return;
+    if (!lines || SpeedTests.noScanLines.value) return;
     // Scan lines: the gap between the beam's lines.
     final h = pitch * 0.38;
     final path = Path();
@@ -686,7 +689,7 @@ class _CrtWarpState extends State<CrtWarp> {
       child: KeyedSubtree(key: _content, child: widget.child),
     );
     final shader = _shader, paint = _paint, still = _still;
-    if (shader == null || paint == null || !widget.on) return child;
+    if (shader == null || paint == null || !widget.on || SpeedTests.noBulge.value) return child;
     if (still != null) {
       // Moving: the bulged picture on top of the (flat) screen.
       return Stack(

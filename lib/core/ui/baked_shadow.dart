@@ -3,6 +3,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
+import '../diagnostics/speed_tests.dart';
+
 /// Soft drop shadows drawn from a blurred picture made once, instead of a
 /// blur worked out again on every frame. Impeller keeps no copy of what it
 /// drew last frame, so a board of prints each with a blurred shadow cost
@@ -80,8 +82,9 @@ class BakedBoxShadow extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) =>
-      shadows.isEmpty ? child : CustomPaint(painter: _BoxShadowPainter(shadows, radius), child: child);
+  Widget build(BuildContext context) => shadows.isEmpty || SpeedTests.noPrintShadows.value
+      ? child
+      : CustomPaint(painter: _BoxShadowPainter(shadows, radius), child: child);
 }
 
 class _BoxShadowPainter extends CustomPainter {

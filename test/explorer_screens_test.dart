@@ -10,11 +10,22 @@ import 'package:darkroom/features/sd_card/presentation/win98/explorer_screen.dar
 import 'package:darkroom/features/sd_card/presentation/win98/win98_display.dart';
 import 'package:darkroom/features/sd_card/presentation/win98/win98_widgets.dart';
 import 'package:darkroom/features/camera/application/camera_ui_state.dart'
-    show UserNameNotifier, Win98ThemeNotifier, userNameProvider, win98ThemeProvider;
+    show
+        PrefKeys,
+        UserNameNotifier,
+        Win98MonitorNotifier,
+        Win98ThemeNotifier,
+        userNameProvider,
+        win98MonitorProvider,
+        win98ThemeProvider;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:darkroom/core/diagnostics/speed_test_run.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 class _Prefs extends ExplorerPrefsNotifier {
   @override
@@ -110,13 +121,21 @@ void main() {
       tester.view.padding = pad;
       addTearDown(tester.view.reset);
       addTearDown(() => Win98Display.current.value = const Win98Display());
+      SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty();
+      final prefs = (await tester.runAsync(
+        () => SharedPreferencesWithCache.create(
+          cacheOptions: const SharedPreferencesWithCacheOptions(allowList: PrefKeys.all),
+        ),
+      ))!;
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            sharedPrefsProvider.overrideWithValue(prefs),
             sdCardItemsProvider.overrideWith((ref) => Stream.value(items)),
             explorerPrefsProvider.overrideWith(_Prefs.new),
             userNameProvider.overrideWith(_Name.new),
             win98ThemeProvider.overrideWith(_Theme.new),
+            win98MonitorProvider.overrideWith(_Monitor.new),
             cSeenProvider.overrideWith(_Seen.new),
             win98DisplayProvider.overrideWith(() => _Display(display)),
             initialGlobalSettingsProvider.overrideWithValue(const GlobalSettings()),
@@ -133,6 +152,18 @@ void main() {
         ),
       );
       await settle(tester);
+
+      if (tag == '_640') {
+        // Run Speed Test: the explorer shows its biggest drive in the view
+        // asked for, and says the one it was in (put back after).
+        expect(SpeedTestRun.explorerShow, isNotNull);
+        final was = SpeedTestRun.explorerShow!('details');
+        await settle(tester);
+        expect(was, isNotNull);
+        expect(SpeedTestRun.explorerScroll?.call(), isNotNull);
+        SpeedTestRun.explorerShow!(was);
+        await settle(tester);
+      }
 
       for (final tab in ['SD Card (E:)', 'A:', 'C:', 'My Computer']) {
         await tester.tap(find.text(tab).first);
@@ -272,6 +303,11 @@ class _Display extends Win98DisplayNotifier {
     state = d;
     Win98Display.current.value = d;
   }
+}
+
+class _Monitor extends Win98MonitorNotifier {
+  @override
+  String? build() => null;
 }
 
 class _Theme extends Win98ThemeNotifier {

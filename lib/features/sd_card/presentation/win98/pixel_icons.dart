@@ -1,6 +1,9 @@
+import 'dart:ui' as ui;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/brand/app_look.dart';
+import '../../../../core/diagnostics/speed_tests.dart';
 
 /// 16x16 pixel-art icons drawn from character maps (no bitmap assets).
 enum PixelIcon {
@@ -131,9 +134,30 @@ class _SpritePainter extends CustomPainter {
 
   final List<String> rows;
 
+  /// Each sprite as a 16 x 16 picture (Run Speed Test: "icon images").
+  static final _images = Expando<ui.Image>();
+
   @override
   void paint(Canvas canvas, Size size) {
-    final px = size.width / 16;
+    if (SpeedTests.noIcons.value) return;
+    if (SpeedTests.iconImages.value) {
+      final image = _images[rows] ??= () {
+        final rec = ui.PictureRecorder();
+        _draw(Canvas(rec), 1);
+        return rec.endRecording().toImageSync(16, 16);
+      }();
+      canvas.drawImageRect(
+        image,
+        const Rect.fromLTWH(0, 0, 16, 16),
+        Offset.zero & size,
+        Paint()..filterQuality = FilterQuality.none,
+      );
+      return;
+    }
+    _draw(canvas, size.width / 16);
+  }
+
+  void _draw(Canvas canvas, double px) {
     final paint = Paint()..isAntiAlias = false;
     for (var y = 0; y < rows.length; y++) {
       final row = rows[y];

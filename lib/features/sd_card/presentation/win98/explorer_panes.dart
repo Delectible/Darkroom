@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/db/media_repository.dart';
 import '../../../viewer/presentation/media_actions.dart';
+import '../../../../core/diagnostics/speed_tests.dart';
 import '../../application/sd_card_controller.dart';
 import 'pixel_icons.dart';
 import 'win98_widgets.dart';
@@ -708,21 +709,23 @@ class _Thumb extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Image.file(
-    File(path),
-    fit: BoxFit.contain,
-    cacheWidth: 160,
-    filterQuality: FilterQuality.none,
-    gaplessPlayback: true,
-    frameBuilder: (context, child, frame, sync) => frame == null && !sync
-        ? Image(
-            image: _preview(path),
-            fit: BoxFit.contain,
-            filterQuality: FilterQuality.none,
-            gaplessPlayback: true,
-            errorBuilder: (_, _, _) => const SizedBox.shrink(),
-          )
-        : child,
-    errorBuilder: (_, _, _) => const Center(child: PixelIconView(PixelIcon.imageFile, size: 32)),
-  );
+  Widget build(BuildContext context) => SpeedTests.noThumbs.value
+      ? const ColoredBox(color: Color(0xFF8A8A8A))
+      : Image.file(
+          File(path),
+          fit: BoxFit.contain,
+          cacheWidth: 160,
+          filterQuality: FilterQuality.none,
+          gaplessPlayback: true,
+          frameBuilder: (context, child, frame, sync) => frame == null && !sync
+              ? Image(
+                  image: _preview(path),
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.none,
+                  gaplessPlayback: true,
+                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                )
+              : child,
+          errorBuilder: (_, _, _) => const Center(child: PixelIconView(PixelIcon.imageFile, size: 32)),
+        );
 }

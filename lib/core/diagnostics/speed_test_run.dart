@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -7,6 +8,7 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../performance/quality.dart';
 import 'launch_timer.dart';
@@ -28,7 +30,14 @@ class _Phase {
 /// One step of the run: phases on one screen, with switches on (and Fancy
 /// graphics off for [classic]).
 class _Step {
-  const _Step(this.name, this.phases, {this.flags = const [], this.classic = false, this.variant = false});
+  const _Step(
+    this.name,
+    this.phases, {
+    this.flags = const [],
+    this.classic = false,
+    this.variant = false,
+    this.part = _Part.app,
+  });
 
   final String name;
   final List<_Phase> phases;
@@ -37,7 +46,15 @@ class _Step {
 
   /// In the second part: the camera swipe again, with a switch on.
   final bool variant;
+
+  /// Which section of the results its rows go in.
+  final _Part part;
 }
+
+/// The results' sections: round the app, the camera swipe with each
+/// switch, the corkboard scrolled with each switch, Darkroom 98 browsed
+/// with each switch.
+enum _Part { app, camera, board, win98 }
 
 /// Debug > Performance > Run Speed Test: the same few minutes on every
 /// phone, hands off. Part one goes through the app as a person would (the
@@ -75,7 +92,19 @@ class SpeedTestRun {
   static String Function()? header;
 
   /// The last run's results (this app session), for Debug to show again.
+  /// Every run's are also kept on the phone ([SpeedTestHistory]).
   static String? lastResults;
+
+  /// Set by the corkboard: its scroll (to start each pass from the top).
+  static ScrollController? Function()? boardScroll;
+
+  /// Set by Darkroom 98's explorer: shows the drive with the most files,
+  /// window open, in [view] ('large', 'small', 'details'; null: as it is).
+  /// Returns the view it was in, to put back afterwards.
+  static String? Function(String? view)? explorerShow;
+
+  /// Set by the explorer: the file list's scroll.
+  static ScrollController? Function()? explorerScroll;
 
   static bool _stop = false;
   static void stop() => _stop = true;
@@ -115,6 +144,46 @@ class SpeedTestRun {
     nav.popUntil((r) => r.isFirst);
     await _wait(2.5);
   });
+
+  /// The corkboard scrolled by finger from the top: down three screens'
+  /// worth and back up (flicks, so the fling's frames count too).
+  static final _boardScroll = _Phase('scroll', 9, (_) async {
+    final c = boardScroll?.call();
+    if (c != null && c.hasClients) c.jumpTo(0);
+    await _wait(0.4);
+    for (final dy in [-0.5, -0.5, -0.5, 0.5, 0.5, 0.5]) {
+      if (_stop) break;
+      await _swipe(Offset(0, dy), 300);
+      await _wait(1.0);
+    }
+  });
+
+  /// Darkroom 98's file list scrolled down and back, in [view] (null: as
+  /// it is).
+  static _Phase _browse([String? view]) => _Phase('browse', 7.5, (_) async {
+    final was = explorerShow?.call(view);
+    _viewBefore ??= was;
+    await _wait(1.0);
+    final c = explorerScroll?.call();
+    if (c == null || !c.hasClients || c.positions.last.maxScrollExtent < 40) {
+      _notes.add('win98 ${view ?? ''}: no list long enough to scroll');
+      await _wait(6);
+      return;
+    }
+    for (final to in [0.5, 1.0, 0.35, 0.0]) {
+      if (_stop) break;
+      final p = c.positions.last;
+      await c.animateTo(
+        p.maxScrollExtent * to,
+        duration: const Duration(milliseconds: 1100),
+        curve: Curves.easeInOut,
+      );
+      await _wait(0.4);
+    }
+  });
+
+  /// The explorer's view before the run changed it.
+  static String? _viewBefore;
 
   /// Problems met on the way (a screen that wouldn't open), for the results.
   static final _notes = <String>[];
@@ -179,24 +248,16 @@ class SpeedTestRun {
     _Step('camera', [_rest, _swipes]),
     _Step('picker', [_openClose('picker')]),
     _Step('settings', [_openClose('settings')]),
-    _Step('corkboard', [
-      _slideIn('corkboard'),
-      _Phase('scroll', 6, (_) async {
-        for (final dy in [-0.45, -0.45, 0.3, -0.3]) {
-          if (_stop) break;
-          await _swipe(Offset(0, dy), 350);
-          await _wait(1.1);
-        }
-      }),
-      _slideOut(),
-    ]),
+    _Step('corkboard', [_slideIn('corkboard'), _restAt('rest'), _boardScroll, _slideOut()]),
     _Step('win98', [
       _slideIn('win98'),
+      _restAt('rest'),
       _Phase('redraw', 4, (_) async {
         pulse.value = true;
         await _wait(4);
         pulse.value = false;
       }),
+      _browse(),
       _slideOut(),
     ]),
     _Step('no look', [_swipes], flags: [SpeedTests.noLook], variant: true),
@@ -219,15 +280,117 @@ class SpeedTestRun {
     ),
     _Step('drawn bodies', [_swipes], classic: true, variant: true),
     _Step('strong 120 ask', [_strongVote], variant: true),
+    // Part three: the corkboard scrolled with each of its costs taken away.
+    _Step('board', [_slideIn('corkboard'), _restAt('rest'), _boardScroll], part: _Part.board),
+    for (final (name, flags) in _boardSwitches) _Step(name, [_boardScroll], flags: flags, part: _Part.board),
+    _Step('as usual again', [_boardScroll], part: _Part.board),
+    _Step('board out', [_slideOut()], part: _Part.board),
+    // Part four: Darkroom 98's files browsed in each view, then with each
+    // of its costs taken away (in Large Icons, thumbnails and all).
+    _Step('win98', [_slideIn('win98'), _restAt('rest')], part: _Part.win98),
+    _Step('details', [_browse('details')], part: _Part.win98),
+    _Step('small icons', [_browse('small')], part: _Part.win98),
+    _Step('large icons', [_browse('large')], part: _Part.win98),
+    for (final (name, flags) in _win98Switches)
+      _Step(name, [_browse('large')], flags: flags, part: _Part.win98),
+    _Step('as usual again', [_browse('large')], part: _Part.win98),
+    _Step('win98 out', [_slideOut()], part: _Part.win98),
+  ];
+
+  static _Phase _restAt(String name) => _Phase(name, 4, (_) => _wait(4), motion: false);
+
+  static final _boardSwitches = <(String, List<ValueNotifier<bool>>)>[
+    ('old dog-ears', [SpeedTests.oldEars]),
+    ('no dog-ears', [SpeedTests.noEars]),
+    ('no corner clip', [SpeedTests.noCornerClip]),
+    ('no paper wear', [SpeedTests.noWear]),
+    ('no yellowing', [SpeedTests.noYellowing]),
+    ('no thumbprints', [SpeedTests.noThumbprint]),
+    ('no sheet clip', [SpeedTests.noSheetClip]),
+    ('no shadows', [SpeedTests.noPrintShadows]),
+    ('no tilt', [SpeedTests.noTilt]),
+    ('no sheen', [SpeedTests.noSheen]),
+    ('no pins', [SpeedTests.noPins]),
+    ('no photos', [SpeedTests.noPhotos]),
+    ('flat cork', [SpeedTests.flatCork]),
+    ('no wood frame', [SpeedTests.noWoodFrame]),
+    ('no top strips', [SpeedTests.noStrips]),
+    (
+      'bare prints',
+      [
+        SpeedTests.noEars,
+        SpeedTests.noWear,
+        SpeedTests.noPrintShadows,
+        SpeedTests.noTilt,
+        SpeedTests.noSheen,
+        SpeedTests.noPins,
+      ],
+    ),
+    (
+      'empty board',
+      [
+        SpeedTests.noEars,
+        SpeedTests.noWear,
+        SpeedTests.noPrintShadows,
+        SpeedTests.noTilt,
+        SpeedTests.noSheen,
+        SpeedTests.noPins,
+        SpeedTests.noPhotos,
+        SpeedTests.flatCork,
+        SpeedTests.noWoodFrame,
+        SpeedTests.noStrips,
+      ],
+    ),
+  ];
+
+  static final _win98Switches = <(String, List<ValueNotifier<bool>>)>[
+    ('no bulge', [SpeedTests.noBulge]),
+    ('no pixels', [SpeedTests.noPixels]),
+    ('no colour', [SpeedTests.noColour]),
+    ('no scan lines', [SpeedTests.noScanLines]),
+    ('no glass', [SpeedTests.noGlass]),
+    ('no screen clip', [SpeedTests.noScreenClip]),
+    ('no bezel', [SpeedTests.noBezel]),
+    ('icon images', [SpeedTests.iconImages]),
+    ('no icons', [SpeedTests.noIcons]),
+    ('no thumbnails', [SpeedTests.noThumbs]),
+    (
+      'flat screen',
+      [
+        SpeedTests.noBulge,
+        SpeedTests.noPixels,
+        SpeedTests.noColour,
+        SpeedTests.noScanLines,
+        SpeedTests.noGlass,
+        SpeedTests.noScreenClip,
+      ],
+    ),
+    (
+      'bare',
+      [
+        SpeedTests.noBulge,
+        SpeedTests.noPixels,
+        SpeedTests.noColour,
+        SpeedTests.noScanLines,
+        SpeedTests.noGlass,
+        SpeedTests.noScreenClip,
+        SpeedTests.noBezel,
+        SpeedTests.noIcons,
+        SpeedTests.noThumbs,
+      ],
+    ),
   ];
 
   /// Settling time before each step, and Fancy graphics changing.
   static const _settle = 0.8, _fancyTime = 4.0;
 
+  /// A drawing switch redraws the whole app from scratch: a little longer.
+  static double _settleOf(_Step s) => s.part == _Part.app || s.part == _Part.camera ? _settle : 1.5;
+
   static double get _plannedSeconds {
     var t = 1.5;
     for (final s in _plan) {
-      t += _settle + s.phases.fold(0.0, (a, p) => a + p.seconds);
+      t += _settleOf(s) + s.phases.fold(0.0, (a, p) => a + p.seconds);
       if (s.classic) t += _fancyTime + 3;
     }
     return t;
@@ -245,7 +408,9 @@ class SpeedTestRun {
     final plan = _plan;
     final total = _plannedSeconds;
     final clock = Stopwatch()..start();
-    final screens = <String>[], variants = <String>[];
+    final rows = {for (final p in _Part.values) p: <String>[]};
+    _viewBefore = null;
+    SpeedTests.watch();
     var stepNo = 0;
     var stage = 'Getting ready';
     void show() => status.value = SpeedTestStatus(
@@ -287,10 +452,15 @@ class SpeedTestRun {
           await setFancy?.call(false);
           await _wait(_fancyTime);
         }
-        await _wait(_settle);
+        await _wait(_settleOf(s));
         for (final p in s.phases) {
           if (_stop) break;
-          stage = '${s.variant ? 'swipe, ${s.name}' : s.name}: ${p.name}';
+          stage = switch (s.part) {
+            _Part.app => '${s.variant ? 'swipe, ${s.name}' : s.name}: ${p.name}',
+            _Part.camera => 'swipe, ${s.name}',
+            _Part.board => 'corkboard, ${s.name}: ${p.name}',
+            _Part.win98 => 'Darkroom 98, ${s.name}: ${p.name}',
+          };
           show();
           final key = 'step $stepNo ${p.name}';
           final renders = PerfRecorder.scene3d;
@@ -309,10 +479,8 @@ class SpeedTestRun {
           sampler.cancel();
           PerfRecorder.test = null;
           final perSecond = (PerfRecorder.scene3d - renders) / math.max(0.1, time.elapsedMilliseconds / 1000);
-          final name = s.variant || s.phases.length == 1 && p.name == 'open/close'
-              ? s.name
-              : '${s.name} ${p.name}';
-          (s.variant ? variants : screens).add(
+          final name = s.variant || s.phases.length == 1 ? s.name : '${s.name} ${p.name}';
+          rows[s.variant ? _Part.camera : s.part]!.add(
             _row(name, PerfRecorder.framesOf(key), motion: p.motion, renders3d: perSecond, displayHz: hz),
           );
         }
@@ -333,6 +501,9 @@ class SpeedTestRun {
       PerfRecorder.test = null;
       pulse.value = false;
       tick.cancel();
+      // (the explorer's view as it was)
+      final view = _viewBefore;
+      if (view != null) explorerShow?.call(view);
       Quality.paused = false;
       SpeedTests.allOff();
       if ((fancy?.call() ?? wasFancy) != wasFancy) await setFancy?.call(wasFancy);
@@ -346,8 +517,7 @@ class SpeedTestRun {
       String text;
       try {
         text = await _results(
-          screens,
-          variants,
+          rows,
           stopped: _stop,
           seconds: clock.elapsed.inSeconds,
           states: [if (before != null) 'start: $before', if (after != null) 'end: $after'],
@@ -356,9 +526,10 @@ class SpeedTestRun {
       } catch (e, st) {
         // (whatever happens, the run ends with something to send)
         text =
-            'DARKROOM SPEED TEST: the results failed ($e)\n$st\n\n${[...screens, ...variants, ..._notes].join('\n')}';
+            'DARKROOM SPEED TEST: the results failed ($e)\n$st\n\n${[...rows.values.expand((r) => r), ..._notes].join('\n')}';
       }
       lastResults = text;
+      await SpeedTestHistory.add(text);
       done(text);
     }
   }
@@ -428,8 +599,11 @@ class SpeedTestRun {
     gapList.sort();
     final quick = gapList.isEmpty ? null : gapList[(gapList.length * 0.1).floor()];
     final vsync = !motion || quick == null ? '-' : '${(1e6 / quick).round()}';
+    final gpus = fs.map((f) => f.gpu).toList()..sort();
+    final g99 = gpus[math.min(gpus.length - 1, (gpus.length * 0.99).floor())];
     return '$head${fps.toString().padLeft(4)}${drop.padLeft(5)}${ap(fs.map((f) => f.ui)).padLeft(10)}'
-        '${ap(fs.map((f) => f.gpu)).padLeft(10)}${renders3d.round().toString().padLeft(5)}'
+        '${ap(fs.map((f) => f.gpu)).padLeft(10)}${g99.toStringAsFixed(1).padLeft(6)}'
+        '${renders3d.round().toString().padLeft(5)}'
         '${vsync.padLeft(5)}${(displayHz.isEmpty ? '?' : _hzRange(displayHz)).padLeft(7)}';
   }
 
@@ -445,8 +619,7 @@ class SpeedTestRun {
   }
 
   static Future<String> _results(
-    List<String> screens,
-    List<String> variants, {
+    Map<_Part, List<String>> rows, {
     required bool stopped,
     required int seconds,
     List<String> states = const [],
@@ -462,7 +635,8 @@ class SpeedTestRun {
     final px = view?.physicalSize;
     final extra = head;
     final columns =
-        '${'fps'.padLeft(4)}${'drop'.padLeft(5)}${'ui ms'.padLeft(10)}${'gpu ms'.padLeft(10)}${'3D/s'.padLeft(5)}${'max'.padLeft(5)}${'disp'.padLeft(7)}';
+        '${'fps'.padLeft(4)}${'drop'.padLeft(5)}${'ui ms'.padLeft(10)}${'gpu ms'.padLeft(10)}${'g99'.padLeft(6)}'
+        '${'3D/s'.padLeft(5)}${'max'.padLeft(5)}${'disp'.padLeft(7)}';
     return [
       'DARKROOM SPEED TEST${stopped ? ' (stopped early)' : ''}, ${seconds}s',
       '$device, ${Platform.operatingSystem} ${Platform.operatingSystemVersion}',
@@ -473,14 +647,28 @@ class SpeedTestRun {
       'launch: ${LaunchTimer.lastSummary() ?? '?'}',
       '',
       '${'AROUND THE APP'.padRight(_nameWidth)}$columns',
-      ...screens,
-      if (variants.isNotEmpty) ...['', 'CAMERA SWIPE WITH (or at rest, for grain)', ...variants],
+      ...rows[_Part.app]!,
+      if (rows[_Part.camera]!.isNotEmpty) ...[
+        '',
+        'CAMERA SWIPE WITH (or at rest, for grain)',
+        ...rows[_Part.camera]!,
+      ],
+      if (rows[_Part.board]!.isNotEmpty) ...[
+        '',
+        '${'CORKBOARD SCROLL'.padRight(_nameWidth)}$columns',
+        ...rows[_Part.board]!,
+      ],
+      if (rows[_Part.win98]!.isNotEmpty) ...[
+        '',
+        '${'DARKROOM 98'.padRight(_nameWidth)}$columns',
+        ...rows[_Part.win98]!,
+      ],
       if (_notes.isNotEmpty) ...['', 'PROBLEMS', ..._notes],
       '',
       'fps: frames a second while moving (at rest: all frames, the camera\'s rate). '
           'drop: refreshes with no new frame while moving (the screen is ${_hz.round()} Hz). '
           'a% (at rest): frames drawn with an animation running (should be 0). '
-          'ms: average/90%. 3D/s: 3D camera renders a second. '
+          'ms: average/90%. g99: the slowest 1% of GPU frames (ms). 3D/s: 3D camera renders a second. '
           'max: the fastest rate frames came while moving (below the screen = held back). '
           'disp: the rate Android let apps draw at then (Android only).',
     ].join('\n');
@@ -538,6 +726,50 @@ class SpeedTestRun {
     final until = DateTime.now().add(Duration(milliseconds: (seconds * 1000).round()));
     while (!_stop && DateTime.now().isBefore(until)) {
       await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+  }
+}
+
+/// Every speed test's results, kept on the phone (the newest first, the
+/// last [keep]), so closing the window or the app loses none: Debug > Run
+/// Speed Test > Earlier Results.
+class SpeedTestHistory {
+  SpeedTestHistory._();
+
+  static const keep = 12;
+
+  static Future<File> _file() async =>
+      File('${(await getApplicationSupportDirectory()).path}/speed_test_results.json');
+
+  /// Adds [text] as the newest (never throws: a result that can't be kept
+  /// is still shown).
+  static Future<void> add(String text, {DateTime? at}) async {
+    try {
+      final list = await all();
+      list.insert(0, (at: at ?? DateTime.now(), text: text));
+      final f = await _file().timeout(const Duration(seconds: 3));
+      await f.writeAsString(
+        jsonEncode([
+          for (final r in list.take(keep)) {'at': r.at.millisecondsSinceEpoch, 'text': r.text},
+        ]),
+      );
+    } catch (_) {}
+  }
+
+  /// The kept results, newest first (empty if none, or unreadable).
+  static Future<List<({DateTime at, String text})>> all() async {
+    try {
+      final f = await _file().timeout(const Duration(seconds: 3));
+      if (!await f.exists()) return [];
+      final raw = jsonDecode(await f.readAsString());
+      if (raw is! List) return [];
+      return [
+        for (final r in raw)
+          if (r is Map && r['at'] is int && r['text'] is String)
+            (at: DateTime.fromMillisecondsSinceEpoch(r['at'] as int), text: r['text'] as String),
+      ];
+    } catch (_) {
+      return [];
     }
   }
 }

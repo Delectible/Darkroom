@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 
 /// Win98 Help > Debug > Speed Tests: switches that each take one costly
 /// piece of drawing away (or change how it's done), to measure what it
@@ -36,6 +36,86 @@ class SpeedTests {
   /// Swipes without the hanging strap (its rope is simulated every frame).
   static final noStrap = ValueNotifier<bool>(false);
 
+  // ---- the corkboard (each takes one thing off every print, or the board)
+
+  /// The dog-ears drawn live with their blurs, as before 2.5.14.
+  static final oldEars = ValueNotifier<bool>(false);
+
+  /// No dog-ears at all (nor the corner cut away under them).
+  static final noEars = ValueNotifier<bool>(false);
+
+  /// The dog-ear drawn, the print's corner not cut away under it.
+  static final noCornerClip = ValueNotifier<bool>(false);
+
+  /// Prints as plain sheets: no bow, light, yellowing, thumbprint or wandering edge.
+  static final noWear = ValueNotifier<bool>(false);
+
+  /// Aged paper without its yellowing (a multiply blend over each print).
+  static final noYellowing = ValueNotifier<bool>(false);
+
+  /// Aged paper without its thumbprint (11 thin arcs) and worn corners.
+  static final noThumbprint = ValueNotifier<bool>(false);
+
+  /// The sheet's wandering outline not clipped (the paper drawn square).
+  static final noSheetClip = ValueNotifier<bool>(false);
+
+  /// No shadows under prints, instants and reels.
+  static final noPrintShadows = ValueNotifier<bool>(false);
+
+  /// Prints hang straight (no tilt).
+  static final noTilt = ValueNotifier<bool>(false);
+
+  /// No glossy sheen over the pictures.
+  static final noSheen = ValueNotifier<bool>(false);
+
+  /// No pins.
+  static final noPins = ValueNotifier<bool>(false);
+
+  /// Pictures as flat paper colour (no photo images).
+  static final noPhotos = ValueNotifier<bool>(false);
+
+  /// The cork as a flat colour (no texture tiles).
+  static final flatCork = ValueNotifier<bool>(false);
+
+  /// No wooden frame round the board.
+  static final noWoodFrame = ValueNotifier<bool>(false);
+
+  /// No darkroom strip and Party Roll panel at the top (trays that rock).
+  static final noStrips = ValueNotifier<bool>(false);
+
+  // ---- Darkroom 98
+
+  /// The CRT's picture flat (no bulge shader over the whole screen).
+  static final noBulge = ValueNotifier<bool>(false);
+
+  /// No resolution pixel blocks (a shader over the whole screen).
+  static final noPixels = ValueNotifier<bool>(false);
+
+  /// No colour / brightness / contrast filter (a layer over the whole screen).
+  static final noColour = ValueNotifier<bool>(false);
+
+  /// No scan lines (hundreds of thin bars drawn every frame).
+  static final noScanLines = ValueNotifier<bool>(false);
+
+  /// No glass (the sheen and dark rim picture over the screen).
+  static final noGlass = ValueNotifier<bool>(false);
+
+  /// The screen's rounded corners not clipped.
+  static final noScreenClip = ValueNotifier<bool>(false);
+
+  /// No monitor bezel, tube rim or knobs.
+  static final noBezel = ValueNotifier<bool>(false);
+
+  /// Pixel icons drawn from a small picture made once, instead of up to
+  /// 256 little squares each, every frame (a possible fix).
+  static final iconImages = ValueNotifier<bool>(false);
+
+  /// No pixel icons at all.
+  static final noIcons = ValueNotifier<bool>(false);
+
+  /// No file thumbnails (flat squares).
+  static final noThumbs = ValueNotifier<bool>(false);
+
   /// The switches, by their label in the report.
   static final Map<String, ValueNotifier<bool>> _named = {
     'cheap edges': cheapEdges,
@@ -44,7 +124,62 @@ class SpeedTests {
     'slow grain': slowGrain,
     'live vf': liveSwipe,
     'no strap': noStrap,
+    ..._drawing,
   };
+
+  /// Switches read while building or painting: flipping one redraws the
+  /// whole app from scratch (as a hot reload does), so they take at once.
+  static final Map<String, ValueNotifier<bool>> _drawing = {
+    'old ears': oldEars,
+    'no ears': noEars,
+    'no corner clip': noCornerClip,
+    'no wear': noWear,
+    'no yellowing': noYellowing,
+    'no thumbprint': noThumbprint,
+    'no sheet clip': noSheetClip,
+    'no shadows': noPrintShadows,
+    'no tilt': noTilt,
+    'no sheen': noSheen,
+    'no pins': noPins,
+    'no photos': noPhotos,
+    'flat cork': flatCork,
+    'no frame': noWoodFrame,
+    'no strips': noStrips,
+    'no bulge': noBulge,
+    'no pixels': noPixels,
+    'no colour': noColour,
+    'no scan lines': noScanLines,
+    'no glass': noGlass,
+    'no screen clip': noScreenClip,
+    'no bezel': noBezel,
+    'icon images': iconImages,
+    'no icons': noIcons,
+    'no thumbs': noThumbs,
+  };
+
+  static bool _listening = false;
+
+  /// Starts redrawing everything when a drawing switch flips (called once
+  /// before any is used).
+  static void watch() {
+    if (_listening) return;
+    _listening = true;
+    Listenable.merge(_drawing.values.toList()).addListener(_redrawAll);
+  }
+
+  static void _redrawAll() {
+    final binding = WidgetsBinding.instance;
+    void mark(Element e) {
+      e.markNeedsBuild();
+      e.visitChildren(mark);
+    }
+
+    binding.rootElement?.visitChildren(mark);
+    for (final v in binding.renderViews) {
+      v.reassemble();
+    }
+    binding.scheduleFrame();
+  }
 
   /// Every switch.
   static Iterable<ValueNotifier<bool>> get all => _named.values;

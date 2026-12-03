@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:darkroom/core/diagnostics/speed_tests.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -135,12 +136,23 @@ void main() {
           final ro = boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
           final image = await ro.toImage(pixelRatio: 1);
           final png = await image.toByteData(format: ui.ImageByteFormat.png);
-          await File(
-            '$shots/corkboard_${land ? 'land' : 'port'}.png',
-          ).writeAsBytes(png!.buffer.asUint8List());
+          await File('$shots/corkboard_${land ? 'land' : 'port'}.png')
+              .writeAsBytes(png!.buffer.asUint8List());
         });
       }
       if (!land) {
+        // Run Speed Test's switches: each flips on and off over the live
+        // board without breaking it (the whole app redraws each time).
+        SpeedTests.watch();
+        for (final f in SpeedTests.all) {
+          f.value = true;
+          await tester.pump(const Duration(milliseconds: 50));
+          expect(tester.takeException(), isNull);
+          f.value = false;
+          await tester.pump(const Duration(milliseconds: 50));
+          expect(tester.takeException(), isNull);
+        }
+        expect(find.byType(PinnedPrint), findsWidgets);
         // Tap a print: it lifts off the board into the viewer (frames saved
         // mid-flight with SHOTS), and goes back the same way.
         await tester.tap(find.byType(PinnedPrint).first);

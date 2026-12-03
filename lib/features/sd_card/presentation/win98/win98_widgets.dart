@@ -1129,8 +1129,10 @@ class _Win98ScrollbarState extends State<Win98Scrollbar> {
         final h = box.maxHeight;
         var thumbH = h, thumbTop = 0.0;
         var scrollable = false;
-        if (c.hasClients && c.position.hasContentDimensions) {
-          final p = c.position;
+        // (switching views, the old list and the new one are both attached
+        // for a frame: the newest one)
+        if (c.hasClients && c.positions.last.hasContentDimensions) {
+          final p = c.positions.last;
           final total = p.maxScrollExtent - p.minScrollExtent + p.viewportDimension;
           scrollable = p.maxScrollExtent > 0;
           thumbH = math.max(18, h * p.viewportDimension / total);

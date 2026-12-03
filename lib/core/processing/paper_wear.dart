@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../diagnostics/speed_tests.dart';
 import '../ui/baked_shadow.dart';
 
 import 'dart:ui' as ui;
@@ -124,22 +125,24 @@ class PaperWear {
     );
     if (h > 0.02) {
       // a little yellowing, deepest at the edges
-      canvas.drawRect(
-        rect,
-        Paint()
-          ..blendMode = BlendMode.multiply
-          ..shader = RadialGradient(
-            radius: 0.85,
-            colors: [
-              const Color(0xFFFFFFFF),
-              Color.lerp(const Color(0xFFFFFFFF), const Color(0xFFFFFCF5), h)!,
-              Color.lerp(const Color(0xFFFFFFFF), const Color(0xFFF7EEDC), h)!,
-            ],
-            stops: const [0, 0.6, 1],
-          ).createShader(rect),
-      );
+      if (!SpeedTests.noYellowing.value) {
+        canvas.drawRect(
+          rect,
+          Paint()
+            ..blendMode = BlendMode.multiply
+            ..shader = RadialGradient(
+              radius: 0.85,
+              colors: [
+                const Color(0xFFFFFFFF),
+                Color.lerp(const Color(0xFFFFFFFF), const Color(0xFFFFFCF5), h)!,
+                Color.lerp(const Color(0xFFFFFFFF), const Color(0xFFF7EEDC), h)!,
+              ],
+              stops: const [0, 0.6, 1],
+            ).createShader(rect),
+        );
+      }
       // worn corners: the fibres show, lighter
-      for (var i = 0; i < 2; i++) {
+      for (var i = 0; i < 2 && !SpeedTests.noThumbprint.value; i++) {
         final c = [rect.topLeft, rect.topRight, rect.bottomRight, rect.bottomLeft][r.nextInt(4)];
         final rad = u * (0.03 + r.nextDouble() * 0.03);
         canvas.drawCircle(
@@ -163,7 +166,7 @@ class PaperWear {
       canvas.save();
       canvas.translate(at.dx, at.dy);
       canvas.rotate(r.nextDouble() * math.pi);
-      for (var k = 1; k <= 11; k++) {
+      for (var k = 1; k <= 11 && !SpeedTests.noThumbprint.value; k++) {
         final rr = u * 0.0062 * k;
         canvas.drawArc(
           Rect.fromCenter(center: Offset.zero, width: rr * 1.5, height: rr * 2),
@@ -311,11 +314,21 @@ class WornSheet extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       final size = box.biggest;
+      // (Run Speed Test: a plain sheet, as without wear)
+      if (SpeedTests.noWear.value) {
+        return BakedBoxShadow(
+          shadows: shadow && !SpeedTests.noPrintShadows.value
+              ? const [BoxShadow(color: Color(0x66000000), blurRadius: 6, offset: Offset(2, 4))]
+              : const [],
+          child: child,
+        );
+      }
       final shape = wear.outline(size, corner: corner);
       return CustomPaint(
-        painter: shadow ? _SheetShadow(shape, wear.seed) : null,
+        painter: shadow && !SpeedTests.noPrintShadows.value ? _SheetShadow(shape, wear.seed) : null,
         child: ClipPath(
           clipper: _PathClip(shape),
+          clipBehavior: SpeedTests.noSheetClip.value ? Clip.none : Clip.antiAlias,
           child: CustomPaint(foregroundPainter: _Over(wear, window?.call(size), paper, corner), child: child),
         ),
       );

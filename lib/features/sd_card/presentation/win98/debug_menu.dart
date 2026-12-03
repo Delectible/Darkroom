@@ -44,6 +44,7 @@ import '../../../camera/presentation/whole_body.dart';
 import '../../../settings/application/settings_controllers.dart';
 import '../../../onboarding/onboarding_screen.dart';
 import '../../application/sd_card_controller.dart';
+import 'win98_display.dart';
 import 'explorer_dialogs.dart';
 import 'pixel_icons.dart';
 import 'win98_widgets.dart';
@@ -96,10 +97,11 @@ final _tools = <_Tool>[
     'Run Speed Test',
     'The one to send: about ${SpeedTestRun.minutes} minutes, hands off. The app swipes between the cameras '
         'and through the corkboard and Darkroom 98 by itself, trying each speed setting in turn, with live '
-        'numbers on top. At the end it shows a short result to copy and send. Run it again for '
-        'the last result.',
+        'numbers on top. At the end it shows a short result to copy and send. Every result is kept '
+        '(Earlier Results), so closing the window loses nothing.',
     (context, ref) async {
-      final last = SpeedTestRun.lastResults;
+      final kept = await SpeedTestHistory.all();
+      if (!context.mounted) return;
       final go = await showWin98MessageBox(
         context,
         title: 'Speed Test',
@@ -109,10 +111,10 @@ final _tools = <_Tool>[
             'Turn battery saver off first. The panel at the top shows how long is left '
             '(tap it to stop).',
         icon: Win98MessageIcon.question,
-        buttons: ['Start', if (last != null) 'Last Result', 'Cancel'],
+        buttons: ['Start', if (kept.isNotEmpty) 'Earlier Results', 'Cancel'],
       );
       if (!context.mounted) return;
-      if (go == 1 && last != null) return _showResults(context, last);
+      if (go == 1 && kept.isNotEmpty) return _earlierResults(context, kept);
       if (go != 0) return;
       final container = ProviderScope.containerOf(context, listen: false);
       SpeedTestRun.header = () => _testHeader(container.read);
@@ -1143,6 +1145,10 @@ String _testHeader(_Read read) {
         '${DeviceMemory.low ? ' (low)' : ''}, fancy graphics ${read(globalSettingsProvider).controls3d ? 'on' : 'off'}',
     '3D textures: ${tex.isEmpty ? 'not loaded' : tex.join('; ')}',
     'swipe viewfinder: ${SpeedTests.liveSwipe.value ? 'live (switch)' : 'still'}',
+    'darkroom 98: ${switch (Win98Display.current.value) {
+      final d => '${d.crt ? 'CRT' : 'flat panel'}, ${d.res.label}, ${d.tint.name}'
+          '${d.matrix == null ? '' : ', colour filter'}',
+    }}, view ${read(explorerPrefsProvider).view.name}',
     Quality.line,
     'camera stream: ${switch (read(cameraSessionProvider).controller?.value.previewSize) {
       final s? => '${s.width.round()}x${s.height.round()}',
@@ -1150,6 +1156,71 @@ String _testHeader(_Read read) {
     }}',
     _compressionSupport().replaceFirst('GPU texture compression: ', 'GPU compression: '),
   ].join('\n');
+}
+
+/// The kept speed test results, newest first: tap one to see and copy it.
+Future<void> _earlierResults(BuildContext context, List<({DateTime at, String text})> kept) =>
+    showWin98Window<void>(
+      context,
+      title: 'Earlier Results',
+      width: 320,
+      icon: const PixelIconView(PixelIcon.info),
+      builder: (context) => Padding(
+        padding: const EdgeInsets.all(8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('The last ${SpeedTestHistory.keep} speed tests, newest first.', style: W98.text),
+            const SizedBox(height: 6),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 280),
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final r in kept)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Win98Button(
+                          onPressed: () => _showResults(context, r.text),
+                          child: Text(
+                            _resultLabel(r.at, r.text),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerRight,
+              child: Win98Button(
+                minWidth: 64,
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Close'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+/// "3 Dec 14:05, 2.5.14, 9 min" (from the result's own first lines).
+String _resultLabel(DateTime at, String text) {
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  String two(int v) => v.toString().padLeft(2, '0');
+  final version = RegExp(r'Darkroom (\d+\.\d+\.\d+)').firstMatch(text)?.group(1);
+  final secs = int.tryParse(RegExp(r'SPEED TEST[^,]*, (\d+)s').firstMatch(text)?.group(1) ?? '');
+  return [
+    '${at.day} ${months[at.month - 1]} ${two(at.hour)}:${two(at.minute)}',
+    ?version,
+    if (secs != null) '${(secs / 60).round()} min',
+    if (text.contains('stopped early')) 'stopped',
+  ].join(', ');
 }
 
 /// The speed test's result, with a big Copy button.

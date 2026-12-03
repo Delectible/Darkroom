@@ -119,8 +119,9 @@ jobs:
           xcrun assetutil --info "$out/Assets.car" > "$out/car.json"
           python3 - "$out/car.json" <<'PY'
           import json, sys
-          rows = [r for r in json.load(open(sys.argv[1])) if 'Rabbit' in str(r.get('Name', ''))]
-          for r in rows: print({k: r.get(k) for k in ('Name', 'AssetType', 'SymbolScale', 'SymbolWeight', 'Template Mode', 'Encoding')})
+          rows = [r for r in json.load(open(sys.argv[1])) if 'Rabbit' in str(r.get('Name', '')) and r.get('AssetType') == 'Vector Glyph']
+          for r in rows: print(r)
+          for r in rows: print({k: r.get(k) for k in ('Name', 'AssetType', 'Template Mode', 'RenderingMode', 'Rendering Mode', 'Encoding')})
           if not rows: print('::warning::No Rabbit symbol in the compiled catalog')
           PY
           grep -i 'rabbit' "$out/log.txt" | sed 's/^/::warning::/' || true

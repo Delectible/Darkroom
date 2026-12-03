@@ -104,5 +104,9 @@ for root in [os.path.join(os.path.dirname(__file__), '..', '..', 'ios', x, 'Asse
           f.write(svg(eyes))
       with open(os.path.join(d, 'Contents.json'), 'w') as f:
           json.dump({'info': {'author': 'xcode', 'version': 1},
+                       # (drawn as a template, one colour: without it the
+                       # control's button showed blank, Crunchy Bagel's
+                       # working Control Center symbols carry it)
+                       'properties': {'symbol-rendering-intent': 'template'},
                      'symbols': [{'filename': f'Rabbit-{name}.svg', 'idiom': 'universal'}]}, f, indent=2)
 print('written')

@@ -1023,12 +1023,14 @@ struct OpenDarkroomIntent: AppIntent {
 @available(iOS 18.0, *)
 struct OpenDarkroomControl: ControlWidget {
   var body: some ControlWidgetConfiguration {
-    // The rabbit (a custom symbol: controls draw only symbols). A plain
-    // control, no value: with the icon picked read from the app first
-    // (a value provider), the lock screen showed the button blank, though
-    // the symbol compiles fine (CI's actool check). The face-less rabbit,
-    // right whichever icon is picked.
-    StaticControlConfiguration(kind: "com.dingo.darkroom.open.v2") {
+    // The rabbit (a custom symbol: controls draw only symbols). The symbol
+    // needs the three masters SF Symbols exports (Ultralight, Regular, Black:
+    // tool/icon/make_symbols.py): the system asks a control for weights the
+    // app never does, and with one master the button was blank everywhere
+    // (2.5.4 to 2.5.11; seen and fixed on a simulator). The face-less
+    // rabbit, right whichever icon is picked. A new kind per fix, so
+    // nothing kept of the blank one is shown: the old button is re-added.
+    StaticControlConfiguration(kind: "com.dingo.darkroom.open.v3") {
       ControlWidgetButton(action: OpenDarkroomIntent()) {
         Label {
           Text("Darkroom")

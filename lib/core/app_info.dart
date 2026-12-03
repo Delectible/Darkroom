@@ -9,7 +9,7 @@ class AppInfo {
   /// What changed in this build, in plain words: Google Play's "What's new"
   /// (tool/play/whats_new.py). Replace it every build.
   static const latest =
-      'Party Roll much faster to load, and says what it is waiting on when the connection is slow.';
+      'Party Roll much faster to load, and says what it is waiting on when the connection is slow. iPhone: the lock screen button shows the rabbit.';
 
   /// Help > About: the main ideas of each version, a few words each.
   static const revisions = <(String, List<String>)>[

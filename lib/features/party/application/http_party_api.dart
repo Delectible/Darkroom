@@ -107,6 +107,7 @@ class HttpPartyApi implements PartyApi {
     bool isJson,
     Map<String, String>? extra,
   ) async {
+    if (body.isEmpty && _bases.length > 1) return _race(method, path, extra);
     if (body.isNotEmpty) await _probe();
     Object? last;
     for (final b in List.of(_bases)) {
@@ -136,6 +137,60 @@ class HttpPartyApi implements PartyApi {
     throw last ?? const SocketException('no address');
   }
 
+  /// A request with no body (it changes nothing, so asking twice is
+  /// harmless): the address that last worked first, and if it hasn't
+  /// answered in 1.5 s the other one too; whichever answers first. (The
+  /// owner's phone waited the whole 15 s on darkroomcamera.app for every
+  /// party list and invite, then got the answer from the other address at
+  /// once.)
+  Future<http.Response> _race(String method, String path, Map<String, String>? extra) {
+    final done = Completer<http.Response>();
+    final order = List.of(_bases);
+    var failed = 0;
+    var others = false;
+    Timer? soon;
+    late void Function() askOthers;
+    Future<void> ask(String b) async {
+      try {
+        final req = http.Request(method, Uri.parse('$b$path'))
+          ..headers.addAll(await _sign(method, path, const []))
+          ..headers.addAll(extra ?? const {});
+        final res = await http.Response.fromStream(
+          await _client.send(req).timeout(const Duration(seconds: 15)),
+        );
+        if (done.isCompleted) return;
+        soon?.cancel();
+        if (b != _bases.first) {
+          _bases
+            ..remove(b)
+            ..insert(0, b);
+        }
+        done.complete(res);
+      } catch (e) {
+        failed++;
+        if (done.isCompleted) return;
+        if (failed == order.length) {
+          done.completeError(e);
+        } else {
+          // (the first failing outright: the others at once)
+          askOthers();
+        }
+      }
+    }
+
+    askOthers = () {
+      if (others || done.isCompleted) return;
+      others = true;
+      soon?.cancel();
+      for (final b in order.skip(1)) {
+        unawaited(ask(b));
+      }
+    };
+    unawaited(ask(order.first));
+    soon = Timer(const Duration(milliseconds: 1500), askOthers);
+    return done.future;
+  }
+
   Future<void>? _probed;
 
   /// Before the first request that can't be sent twice: finds an address
@@ -144,18 +199,12 @@ class HttpPartyApi implements PartyApi {
   /// order stays and the request goes out as usual.
   Future<void> _probe() => _probed ??= () async {
     if (_bases.length < 2) return;
-    for (final b in List.of(_bases)) {
-      try {
-        await _client.get(Uri.parse('$b/api/events')).timeout(const Duration(seconds: 8));
-        if (b != _bases.first) {
-          _bases
-            ..remove(b)
-            ..insert(0, b);
-        }
-        return;
-      } catch (_) {}
+    // (the same race as any read: whichever address answers first leads)
+    try {
+      await _race('GET', '/api/health', null);
+    } catch (_) {
+      _probed = null; // (none answered: look again next time)
     }
-    _probed = null; // (none answered: look again next time)
   }();
 
   PartyEvent _event(Object? j) => PartyEvent.fromJson((j! as Map).cast<String, Object?>());

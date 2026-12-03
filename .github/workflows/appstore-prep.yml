@@ -1,0 +1,25 @@
+name: App Store review prep
+# After "Release to the App Store" with submit off: App Review notes, the
+# age rating's user-generated content answer, and a report of the version
+# (tool/appstore/prep_review.py). Never submits.
+on:
+  workflow_dispatch:
+    inputs:
+      dry:
+        description: Only read and report
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  prep:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet PyJWT cryptography
+      - env:
+          ASC_KEY: ${{ secrets.APPSTORE_KEY }}
+          ASC_KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          ASC_ISSUER: ${{ secrets.APPSTORE_ISSUER_ID }}
+          DRY: ${{ inputs.dry && '1' || '0' }}
+        run: python3 -I tool/appstore/prep_review.py

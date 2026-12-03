@@ -1046,8 +1046,17 @@ UI
 
 - `ios/DarkroomWidgets/DarkroomWidgets.swift`: one widget (`DarkroomDeveloping`)
   in five families (lock: circular, rectangular, inline; home: small,
-  medium) + an iOS 18 `ControlWidget` (lock screen corner / Control Center,
-  SF symbol `camera.aperture`: controls can't take our PNGs).
+  medium) + an iOS 18 `ControlWidget` (lock screen corner / Control Center:
+  controls draw only symbols, so the rabbit is a custom symbol,
+  `Rabbit-eyeless.symbolset` from `tool/icon/make_symbols.py`).
+- A custom symbol for a control needs the three masters SF Symbols exports
+  (Ultralight-S, Regular-S, Black-S). With one master it compiles and draws
+  in the app, but the control is a blank circle everywhere (2.5.4 to
+  2.5.11: five blind tries). Anything on the lock screen / Control Center
+  that can't be seen from here: `tool/ios/lab` (a tiny app + widgets + a UI
+  test that opens Control Center's gallery on a simulator; run the "Symbol
+  lab" workflow on the branch, screenshots in its `labshots` artifact).
+  Look there before sending him a build to try.
 - Not in the repo's Xcode project (there is none): `tool/ios/add_widgets.rb`
   (xcodeproj gem) adds the target after `flutter create` in build-apk.yml,
   with the app's version/build, embedded before Flutter's Thin Binary.

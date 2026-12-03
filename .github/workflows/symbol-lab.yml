@@ -1,9 +1,8 @@
 name: Symbol lab
-# Temporary (session branch only): the lock screen button's symbol on a simulator.
+# Control symbols (the lock screen / Control Center button) on a simulator:
+# tool/ios/lab, screenshots in the labshots artifact. Run by hand on a branch.
 on:
-  push:
-    branches: ['claude/hopeful-hopper-g5svof']
-    paths: ['tool/ios/lab/**', '.github/workflows/symbol-lab.yml']
+  workflow_dispatch:
 jobs:
   lab:
     runs-on: macos-latest

@@ -1,5 +1,6 @@
 #!/bin/bash
-# Lab only: the symbol variants under test.
+# Lab only: the symbol variants under test (ours, and SwiftDraw's of the
+# same rabbit as a known-good one).
 set -ex
 cd "$(dirname "$0")"
 A=proj/Assets.xcassets

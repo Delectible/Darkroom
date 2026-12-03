@@ -2977,79 +2977,131 @@ class _FlipCardState extends State<_FlipCard> with SingleTickerProviderStateMixi
         // the flap shows the paper's other side: the back's from the
         // front, the picture side's (its border) from the back
         final backPaper = widget.instant ? const Color(0xFF222222) : const Color(0xFFE9E3D6);
+        final dpr = MediaQuery.devicePixelRatioOf(context);
+        final card = Stack(
+          fit: StackFit.passthrough,
+          children: [
+            // The front always sets the card's size (invisible while the
+            // back shows), so turning it over never changes its shape.
+            Visibility(
+              visible: !showBack,
+              maintainSize: true,
+              maintainAnimation: true,
+              maintainState: true,
+              // (the folded corner cut away, so the cork shows under the fold)
+              child: showBack ? widget.front : ClipPath(clipper: _CornerCut(ear), child: widget.front),
+            ),
+            if (!showBack) ...[
+              // The folded corner: the tap target for the easter egg.
+              Positioned(
+                right: 0,
+                bottom: 0,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _toggle,
+                  // Generous target round a small corner: easy to hit
+                  // without the fold itself getting bigger.
+                  child: SizedBox(
+                    width: 46,
+                    height: 46,
+                    child: Align(
+                      alignment: Alignment.bottomRight,
+                      child: CustomPaint(
+                        size: Size.square(ear.box),
+                        painter: _BakedEar(ear, dpr, paper: backPaper),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ] else
+              // Mirror the back so its text reads correctly after the turn.
+              Positioned.fill(
+                child: Transform(
+                  alignment: Alignment.center,
+                  transform: Matrix4.identity()..rotateY(math.pi),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _toggle,
+                    // the same corner from behind: folded away from you,
+                    // so only the crease's edge, the flap out of sight
+                    child: Stack(
+                      fit: StackFit.passthrough,
+                      children: [
+                        ClipPath(clipper: _CornerCut(ear, mirrored: true), child: widget.back),
+                        Positioned(
+                          left: 0,
+                          bottom: 0,
+                          child: Transform(
+                            alignment: Alignment.center,
+                            transform: Matrix4.identity()..rotateY(math.pi),
+                            child: CustomPaint(size: Size.square(ear.box), painter: _BakedEar(ear, dpr)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+        // Lying flat (nearly always): no 3D transform round every print.
+        if (a == 0) return card;
         return Transform(
           alignment: Alignment.center,
           transform: Matrix4.identity()
             ..setEntry(3, 2, 0.0012)
             ..rotateY(a),
-          child: Stack(
-            fit: StackFit.passthrough,
-            children: [
-              // The front always sets the card's size (invisible while the
-              // back shows), so turning it over never changes its shape.
-              Visibility(
-                visible: !showBack,
-                maintainSize: true,
-                maintainAnimation: true,
-                maintainState: true,
-                // (the folded corner cut away, so the cork shows under the fold)
-                child: showBack ? widget.front : ClipPath(clipper: _CornerCut(ear), child: widget.front),
-              ),
-              if (!showBack) ...[
-                // The folded corner: the tap target for the easter egg.
-                Positioned(
-                  right: 0,
-                  bottom: 0,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _toggle,
-                    // Generous target round a small corner: easy to hit
-                    // without the fold itself getting bigger.
-                    child: SizedBox(
-                      width: 46,
-                      height: 46,
-                      child: Align(
-                        alignment: Alignment.bottomRight,
-                        child: CustomPaint(size: Size.square(ear.box), painter: _DogEar(ear, backPaper)),
-                      ),
-                    ),
-                  ),
-                ),
-              ] else
-                // Mirror the back so its text reads correctly after the turn.
-                Positioned.fill(
-                  child: Transform(
-                    alignment: Alignment.center,
-                    transform: Matrix4.identity()..rotateY(math.pi),
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: _toggle,
-                      // the same corner from behind: folded away from you,
-                      // so only the crease's edge, the flap out of sight
-                      child: Stack(
-                        fit: StackFit.passthrough,
-                        children: [
-                          ClipPath(clipper: _CornerCut(ear, mirrored: true), child: widget.back),
-                          Positioned(
-                            left: 0,
-                            bottom: 0,
-                            child: Transform(
-                              alignment: Alignment.center,
-                              transform: Matrix4.identity()..rotateY(math.pi),
-                              child: CustomPaint(size: Size.square(ear.box), painter: _FoldedIn(ear)),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
+          child: card,
         );
       },
     );
   }
+}
+
+/// A dog-ear drawn once into a small picture and reused: its soft shadows
+/// were live blurs on every print, every frame, and Impeller redoes each
+/// blur offscreen (most of the Pixel's GPU time scrolling the board,
+/// 2.5.13 Performance Report). [paper] null: the corner seen from behind.
+class _BakedEar extends CustomPainter {
+  const _BakedEar(this.ear, this.dpr, {this.paper});
+
+  final _Ear ear;
+  final double dpr;
+  final Color? paper;
+
+  /// Room round the box for the shadows' blur.
+  static const _pad = 7.0;
+  static final _cache = <(_Ear, int, double), ui.Image>{};
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final key = (ear, paper?.toARGB32() ?? 0, dpr);
+    var image = _cache.remove(key);
+    if (image == null) {
+      final rec = ui.PictureRecorder();
+      final c = Canvas(rec)
+        ..scale(dpr)
+        ..translate(_pad, _pad);
+      final p = paper;
+      (p == null ? _FoldedIn(ear) : _DogEar(ear, p)).paint(c, size);
+      final px = ((size.width + _pad * 2) * dpr).ceil();
+      image = rec.endRecording().toImageSync(px, px);
+      // a few hundred prints at most on screen and scrolled past: keep the
+      // most recent, let the oldest go
+      if (_cache.length > 300) _cache.remove(_cache.keys.first)?.dispose();
+    }
+    _cache[key] = image; // (re-added: most recently used last)
+    canvas.drawImageRect(
+      image,
+      Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
+      Rect.fromLTWH(-_pad, -_pad, image.width / dpr, image.height / dpr),
+      Paint()..filterQuality = FilterQuality.low,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_BakedEar old) => old.ear != ear || old.paper != paper || old.dpr != dpr;
 }
 
 /// One print's dog-ear: how far the fold runs up the side ([up]) and

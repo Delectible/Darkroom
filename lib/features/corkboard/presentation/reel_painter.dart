@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/ui/baked_shadow.dart';
+
 /// A small Super 8 projection reel: pressed-metal flange with three windows
 /// showing the wound film, a hub, and a strip of label tape.
 class ReelPainter extends CustomPainter {
@@ -177,56 +179,58 @@ class FilmTail extends StatelessWidget {
         return SizedBox(
           width: w,
           height: pitch * frames + pitch * 0.4,
-          child: DecoratedBox(
-            decoration: const BoxDecoration(
-              // Developed reversal film: dense, slightly warm black between frames.
-              color: Color(0xFF16100C),
-              boxShadow: [BoxShadow(color: Color(0x66000000), blurRadius: 3, offset: Offset(2, 3))],
-            ),
-            child: Stack(
-              children: [
-                for (var i = 0; i < frames; i++) ...[
-                  Positioned(
-                    left: edge,
-                    top: pitch * 0.2 + i * pitch,
-                    width: picW,
-                    height: picH,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(picW * 0.06),
-                      child: ColorFiltered(
-                        // Seen against the cork, not a lightbox: a touch dim and warm.
-                        colorFilter: const ColorFilter.matrix([
-                          0.92, 0, 0, 0, 6, //
-                          0, 0.86, 0, 0, 2, //
-                          0, 0, 0.78, 0, 0, //
-                          0, 0, 0, 1, 0,
-                        ]),
-                        child: frame,
+          child: BakedBoxShadow(
+            shadows: const [BoxShadow(color: Color(0x66000000), blurRadius: 3, offset: Offset(2, 3))],
+            child: DecoratedBox(
+              decoration: const BoxDecoration(
+                // Developed reversal film: dense, slightly warm black between frames.
+                color: Color(0xFF16100C),
+              ),
+              child: Stack(
+                children: [
+                  for (var i = 0; i < frames; i++) ...[
+                    Positioned(
+                      left: edge,
+                      top: pitch * 0.2 + i * pitch,
+                      width: picW,
+                      height: picH,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(picW * 0.06),
+                        child: ColorFiltered(
+                          // Seen against the cork, not a lightbox: a touch dim and warm.
+                          colorFilter: const ColorFilter.matrix([
+                            0.92, 0, 0, 0, 6, //
+                            0, 0.86, 0, 0, 2, //
+                            0, 0, 0.78, 0, 0, //
+                            0, 0, 0, 1, 0,
+                          ]),
+                          child: frame,
+                        ),
                       ),
                     ),
-                  ),
-                  Positioned(
-                    left: edge * 0.32,
-                    top: pitch * 0.2 + i * pitch + picH * 0.38,
-                    width: edge * 0.38,
-                    height: picH * 0.24,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFB9A88F),
-                        borderRadius: BorderRadius.circular(edge * 0.08),
+                    Positioned(
+                      left: edge * 0.32,
+                      top: pitch * 0.2 + i * pitch + picH * 0.38,
+                      width: edge * 0.38,
+                      height: picH * 0.24,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFB9A88F),
+                          borderRadius: BorderRadius.circular(edge * 0.08),
+                        ),
                       ),
                     ),
+                  ],
+                  // Cut end: slightly ragged.
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    height: pitch * 0.12,
+                    child: const ColoredBox(color: Color(0x33FFFFFF)),
                   ),
                 ],
-                // Cut end: slightly ragged.
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  height: pitch * 0.12,
-                  child: const ColoredBox(color: Color(0x33FFFFFF)),
-                ),
-              ],
+              ),
             ),
           ),
         );

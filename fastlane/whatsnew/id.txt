@@ -1,6 +1,6 @@
-Baru di 2.4.8:
-• Favorit: beri bintang pada cetakan terbaikmu dan tampilkan hanya favorit di papan gabus.
-• Filter dan Urutkan di papan gabus untuk menemukan foto dengan cepat.
-• Film lebih realistis: butiran lebih halus, cacat lebih halus.
-• Darkroom 98: Pengaturan baru, ikon Start, tips lebih jelas, dan resolusi piksel retro.
-• Beri Nilai Darkroom kini membuka halaman toko.
+Baru di 2.5:
+• Party Roll (pratinjau): berbagi kamera dengan teman di sebuah acara. Semua orang memotret, dan fotonya dicuci keesokan paginya.
+• Widget untuk layar utama dan layar kunci, termasuk satu yang menampilkan fotomu sendiri.
+• Tombol di layar kunci dan Pusat Kontrol untuk membuka Darkroom.
+• Pilih ikon aplikasi lain.
+• Penjelajahan lebih mulus, dan tidak ada lagi jepretan yang hilang.

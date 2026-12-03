@@ -1,6 +1,6 @@
-Novidades na 2.4.8:
-• Favoritos: marque suas melhores fotos com estrela e mostre só os favoritos no mural.
-• Filtros e Ordenar por no mural para achar qualquer foto rápido.
-• Filme mais realista: grão mais fino e defeitos mais sutis.
-• Darkroom 98: novas Configurações, ícone no Iniciar, dicas mais claras e uma resolução de pixels retrô.
-• Avaliar o Darkroom agora abre a loja.
+Novidades da 2.5:
+• Party Roll (prévia): compartilhe câmeras com amigos em um evento. Todos fotografam e as fotos são reveladas na manhã seguinte.
+• Widgets para a tela inicial e a tela de bloqueio, incluindo um com suas próprias fotos.
+• Um botão na tela de bloqueio e na Central de Controle que abre o Darkroom.
+• Escolha outro ícone para o app.
+• Navegação mais suave, e nenhum clique do obturador se perde.

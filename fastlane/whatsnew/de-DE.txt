@@ -1,6 +1,6 @@
-Neu in 2.4.8:
-• Favoriten: Markiere deine besten Abzüge mit Stern und zeig auf der Pinnwand nur Favoriten.
-• Pinnwand-Filter und Sortieren, um jedes Foto schnell zu finden.
-• Echterer Film: feineres Korn und dezentere Filmfehler.
-• Darkroom 98: neue Einstellungen, Startmenü-Symbol, klarere Tipps und eine Retro-Pixel-Auflösung.
-• „Darkroom bewerten“ öffnet jetzt die Store-Seite.
+Neu in 2.5:
+• Party Roll (Vorschau): Teile Kameras mit Freunden auf einem Event. Alle fotografieren, und die Fotos entwickeln sich am nächsten Morgen.
+• Widgets für Home- und Sperrbildschirm, auch eins mit deinen eigenen Fotos.
+• Eine Taste auf dem Sperrbildschirm und im Kontrollzentrum, die Darkroom öffnet.
+• Wähle ein anderes App-Symbol.
+• Flüssigeres Blättern, und kein Auslöserdruck geht mehr verloren.

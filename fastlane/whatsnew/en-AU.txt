@@ -1,6 +1,6 @@
-New in 2.4.8:
-• Favourites: star your best prints and show only favourites on the corkboard.
-• Corkboard filters and Sort by, to find any photo fast.
-• More realistic film: finer grain and subtler film flaws.
-• Darkroom 98: new Settings, a Start menu icon, clearer tips and a retro pixel resolution.
-• Rate Darkroom now opens the store page.
+New in 2.5:
+• Party Roll (preview): share cameras with friends at an event. Everyone shoots, and the photos develop the morning after.
+• Widgets for your home and lock screen, including one that shows your own photos.
+• A lock screen and Control Center button that opens Darkroom.
+• Pick a different app icon.
+• Smoother browsing, and shutter presses that never get lost.

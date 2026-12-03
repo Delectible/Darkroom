@@ -1,6 +1,6 @@
-2.4.8'de yeni:
-• Favoriler: En iyi baskılarını yıldızla, mantar panoda yalnızca favorileri göster.
-• Mantar pano filtreleri ve Sırala ile her fotoğrafı hızla bul.
-• Daha gerçekçi film: daha ince gren, daha zarif kusurlar.
-• Darkroom 98: yeni Ayarlar, Başlat simgesi, daha net ipuçları ve retro piksel çözünürlüğü.
-• Darkroom'u Değerlendir artık mağaza sayfasını açıyor.
+2.5'te yeni:
+• Party Roll (önizleme): Bir etkinlikte arkadaşlarınla kameraları paylaş. Herkes çeker, fotoğraflar ertesi sabah banyo edilir.
+• Ana ekran ve kilit ekranı için widget'lar, kendi fotoğraflarını gösteren biri dahil.
+• Kilit ekranında ve Denetim Merkezi'nde Darkroom'u açan bir düğme.
+• Farklı bir uygulama simgesi seç.
+• Daha akıcı gezinme ve artık hiçbir deklanşör basışı kaybolmuyor.

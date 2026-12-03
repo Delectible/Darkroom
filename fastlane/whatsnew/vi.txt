@@ -1,6 +1,6 @@
-Mới trong 2.4.8:
-• Yêu thích: gắn sao cho ảnh đẹp nhất và chỉ hiện ảnh yêu thích trên bảng ghim.
-• Bộ lọc và Sắp xếp trên bảng ghim để tìm ảnh thật nhanh.
-• Phim chân thực hơn: hạt mịn hơn, lỗi phim tinh tế hơn.
-• Darkroom 98: Cài đặt mới, biểu tượng Start, mẹo rõ hơn và độ phân giải pixel cổ điển.
-• Đánh giá Darkroom giờ mở trang cửa hàng.
+Mới trong 2.5:
+• Party Roll (xem trước): chia sẻ máy ảnh với bạn bè tại một sự kiện. Mọi người cùng chụp, và ảnh được tráng vào sáng hôm sau.
+• Tiện ích cho màn hình chính và màn hình khóa, có cả tiện ích hiển thị ảnh của bạn.
+• Nút trên màn hình khóa và Trung tâm điều khiển để mở Darkroom.
+• Chọn biểu tượng ứng dụng khác.
+• Duyệt mượt hơn, và không còn lần bấm chụp nào bị mất.

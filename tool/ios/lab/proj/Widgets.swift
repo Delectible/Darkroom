@@ -14,7 +14,7 @@ struct ControlA: ControlWidget {
 struct ControlB: ControlWidget {
   var body: some ControlWidgetConfiguration {
     StaticControlConfiguration(kind: "lab.b") {
-      ControlWidgetButton(action: OpenLabIntent()) { Label("LabB image", image: "Rabbit-eyeless") }
+      ControlWidgetButton(action: OpenLabIntent()) { Label("LabB image", image: "Rabbit-classic") }
     }.displayName("LabB image")
   }
 }

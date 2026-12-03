@@ -123,6 +123,11 @@ jobs:
           for r in rows: print(r)
           for r in rows: print({k: r.get(k) for k in ('Name', 'AssetType', 'Template Mode', 'RenderingMode', 'Rendering Mode', 'Encoding')})
           if not rows: print('::warning::No Rabbit symbol in the compiled catalog')
+          # (a control asks for other weights than the app: a symbol with one
+          # master compiled, and drew in the app, but the button was blank)
+          weights = {r.get('Glyph Weight') for r in rows}
+          print(sorted(str(w) for w in weights))
+          if not {'Ultralight', 'Regular', 'Black'} <= weights: print('::error::The rabbit symbols lack weights (the lock screen button would be blank): %s' % weights); sys.exit(1)
           PY
           grep -i 'rabbit' "$out/log.txt" | sed 's/^/::warning::/' || true
       - uses: subosito/flutter-action@v2

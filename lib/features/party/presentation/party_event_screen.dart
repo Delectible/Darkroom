@@ -685,6 +685,69 @@ class _Stats extends StatelessWidget {
   }
 }
 
+/// The status line's dot: grey, or lit amber and slowly blinking like a
+/// recording light (down to 15%, never out; still when the phone asks for
+/// less motion).
+class _Dot extends StatefulWidget {
+  const _Dot({required this.lit});
+
+  final bool lit;
+
+  @override
+  State<_Dot> createState() => _DotState();
+}
+
+class _DotState extends State<_Dot> with SingleTickerProviderStateMixin {
+  late final _blink = AnimationController(vsync: this, duration: const Duration(milliseconds: 1800));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _run();
+  }
+
+  @override
+  void didUpdateWidget(_Dot old) {
+    super.didUpdateWidget(old);
+    _run();
+  }
+
+  void _run() {
+    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (widget.lit && !still) {
+      if (!_blink.isAnimating) _blink.repeat(reverse: true);
+    } else {
+      _blink
+        ..stop()
+        ..value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _blink.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dot = Container(
+      width: 8,
+      height: 8,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: widget.lit ? PartyColors.safelight : PartyStyle.muted,
+        boxShadow: widget.lit ? const [BoxShadow(color: Color(0xAAF2C14E), blurRadius: 8)] : null,
+      ),
+    );
+    if (!widget.lit) return dot;
+    return FadeTransition(
+      opacity: _blink.drive(Tween(begin: 1.0, end: 0.15).chain(CurveTween(curve: Curves.easeInOutSine))),
+      child: dot,
+    );
+  }
+}
+
 /// Where the party stands, in one line: a lit dot while it's on.
 class _Status extends StatelessWidget {
   const _Status({required this.event, required this.now});
@@ -698,15 +761,7 @@ class _Status extends StatelessWidget {
     final live = e.liveAt(now);
     Widget line(String text, {bool lit = false}) => Row(
       children: [
-        Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: lit ? PartyColors.safelight : PartyStyle.muted,
-            boxShadow: lit ? const [BoxShadow(color: Color(0xAAF2C14E), blurRadius: 8)] : null,
-          ),
-        ),
+        _Dot(lit: lit),
         const SizedBox(width: 8),
         Expanded(
           child: Text(

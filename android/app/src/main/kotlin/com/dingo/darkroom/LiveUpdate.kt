@@ -86,14 +86,21 @@ object LiveUpdate {
     }
 
     /// "3h", "40m", "2d"
-    private fun left(ms: Long): String {
-        val m = (ms / 60000).coerceAtLeast(1)
+    /// Time left for the chip: minutes rounded up (never "0m"), hours with
+    /// their minutes under 10 h ("1h20m", not a flat "1h" for 1 h 59 m).
+    internal fun left(ms: Long): String {
+        val m = ((ms + 59_999) / 60_000).coerceAtLeast(1)
         return when {
             m >= 48 * 60 -> "${m / (24 * 60)}d"
-            m >= 60 -> "${m / 60}h"
+            m >= 10 * 60 -> "${m / 60}h"
+            m >= 60 -> if (m % 60 == 0L) "${m / 60}h" else "${m / 60}h${"%02d".format(m % 60)}m"
             else -> "${m}m"
         }
     }
+
+    /// The bar: how much of the party's time has gone (start to end).
+    internal fun partyGone(now: Long, starts: Long, ends: Long): Double =
+        if (now <= starts || ends <= starts) 0.0 else ((now - starts).toDouble() / (ends - starts)).coerceIn(0.0, 1.0)
 
     private fun build(context: Context, o: JSONObject, now: Long): Notification? {
         // (switched off in Settings)
@@ -122,8 +129,13 @@ object LiveUpdate {
                 .setContentIntent(link(context, "partyinfo/$id", 20))
                 .addAction(Notification.Action.Builder(null, "Party Info", link(context, "partyinfo/$id", 21)).build())
                 .addAction(Notification.Action.Builder(null, "View photos", link(context, "partyphotos/$id", 22)).build())
-            val frac = if (open && ends > starts) (now - starts).toDouble() / (ends - starts) else 0.0
-            promote(b, if (open) "$shots · ${left(ends - now)}" else "soon", frac, Color.rgb(242, 193, 78))
+            if (open) {
+                // (a countdown to the end that ticks by itself, exact between
+                // the minute redraws that move the bar)
+                b.setWhen(ends).setShowWhen(true).setUsesChronometer(true)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) b.setChronometerCountDown(true)
+            }
+            promote(b, if (open) "$shots · ${left(ends - now)}" else "soon", partyGone(now, starts, ends), Color.rgb(242, 193, 78))
             return b.build()
         }
 

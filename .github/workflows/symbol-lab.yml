@@ -1,0 +1,35 @@
+name: Symbol lab
+# Temporary (session branch only): the lock screen button's symbol on a simulator.
+on:
+  push:
+    branches: ['claude/hopeful-hopper-g5svof']
+    paths: ['tool/ios/lab/**', '.github/workflows/symbol-lab.yml']
+jobs:
+  lab:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          x=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1); [ -n "$x" ] && sudo xcode-select -s "$x"
+          xcodebuild -version
+          xcrun simctl list devices available | head -60
+      - run: |
+          brew install swiftdraw
+          ruby -e 'require "xcodeproj"' 2>/dev/null || gem install xcodeproj --no-document || sudo gem install xcodeproj --no-document
+          tool/ios/lab/make_assets.sh
+          ruby tool/ios/lab/make_project.rb
+      - run: |
+          cd tool/ios/lab/proj
+          name=$(xcrun simctl list devices available | grep -E '^\s+iPhone [0-9]+ Pro \(' | tail -1 | sed -E 's/^ *(iPhone [0-9]+ Pro) .*/\1/')
+          echo "device: $name"
+          set -o pipefail
+          xcodebuild test -project Lab.xcodeproj -scheme Lab -destination "platform=iOS Simulator,name=$name" -resultBundlePath /tmp/lab.xcresult 2>&1 | tee /tmp/labshots/xcodebuild.log | grep -vE '^\s*(cd|export|/Applications|builtin-|Ld|CompileC|SwiftCompile|SwiftDriver|ProcessInfoPlist|Copy|CodeSign|Touch|Validate|RegisterExecutionPolicyException|ExtractAppIntentsMetadata|GenerateAssetSymbols|WriteAuxiliaryFile|CreateBuildDirectory|MkDir|SwiftEmitModule|SwiftMergeGeneratedHeaders|EmitSwiftModule|ProcessProductPackaging|Linking|ScanDependencies|ClangStatCache)' | tail -150
+        continue-on-error: true
+      - if: always()
+        run: |
+          xcrun xcresulttool export attachments --path /tmp/lab.xcresult --output-path /tmp/labshots/att || true
+          ls -la /tmp/labshots /tmp/labshots/att || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: labshots, path: /tmp/labshots }

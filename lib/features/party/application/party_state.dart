@@ -111,6 +111,8 @@ class PartyNotifier extends Notifier<PartyState> {
       for (final e in saved)
         if (e.keptAt(t)) e,
     ];
+    // (what's kept on the phone for parties gone since: photo and guest lists)
+    _prune({...kept.map((e) => e.id), ...state.events.map((e) => e.id)});
     if (_touched || (kept.isEmpty && code == null)) return;
     _set(
       state.copyWith(events: kept.isEmpty ? null : kept, pendingCode: state.pendingCode ?? code),
@@ -122,7 +124,10 @@ class PartyNotifier extends Notifier<PartyState> {
     // for a phone that isn't at a party: no request at all.)
     const day = Duration(days: 1);
     if (kept.any(
-      (e) => e.liveAt(t) || (e.upcomingAt(t) && e.startsAt.difference(t) < day) || t.difference(e.revealAt).abs() < day,
+      (e) =>
+          e.liveAt(t) ||
+          (e.upcomingAt(t) && e.startsAt.difference(t) < day) ||
+          t.difference(e.revealAt).abs() < day,
     )) {
       try {
         unawaited(ref.read(partyApiProvider).warmUp());
@@ -415,6 +420,13 @@ class PartyNotifier extends Notifier<PartyState> {
         shooting: state.activeId == id ? false : null,
       ),
     );
+    _prune({for (final x in events) x.id});
+  }
+
+  void _prune(Set<String> keep) {
+    try {
+      unawaited(ref.read(partyApiProvider).prune(keep));
+    } catch (_) {}
   }
 }
 

@@ -8,6 +8,9 @@
 
     <!-- Party Roll: talking to the server (release builds have no network without it) -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Party Roll's diagnostics: Wi-Fi or mobile data, internet or not
+         (read on the phone only; no prompt) -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- Darkroom notifications (Android 13+ runtime permission) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

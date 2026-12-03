@@ -108,6 +108,14 @@ abstract class PartyApi {
   /// asking the server; null when there are none.
   Future<List<PartyPhoto>?> keptPhotos(PartyEvent event) async => null;
 
+  /// The guest list as Party Info last showed it (kept on the phone), at
+  /// once, without asking the server; null when there's none.
+  Future<List<PartyGuest>?> keptGuests(PartyEvent event) async => null;
+
+  /// Lets go of what's kept on the phone for parties not in [keep] (left,
+  /// deleted, or past keeping): their photo lists and guest lists.
+  Future<void> prune(Set<String> keep) async {}
+
   /// The party's state as the last photo list brought it (its end, reveal,
   /// guests, joining, this phone's role), or null.
   Map<String, Object?>? eventState(String eventId) => null;

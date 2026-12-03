@@ -1,9 +1,10 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/diagnostics/perf_recorder.dart';
+import '../../../core/diagnostics/net_log.dart';
 
 import 'package:material_ui/material_ui.dart' show AppLifecycleListener, AppLifecycleState, WidgetsBinding;
 
@@ -60,6 +61,11 @@ abstract final class PartyMine {
   static void set(String id, int n) => _counts[id] = n;
 }
 
+final _random = math.Random();
+
+/// Up to [seconds] at random (timed asks spread out across phones).
+Duration _spread(int seconds) => Duration(milliseconds: _random.nextInt(seconds * 1000));
+
 /// When each event's list last came from the server.
 final _fetchedAt = <String, DateTime>{};
 
@@ -108,7 +114,9 @@ final _serverPhotosProvider = FutureProvider.autoDispose.family<List<PartyPhoto>
   final after = partyRefreshAfter(e, now);
   if (after != null) {
     var due = false;
-    final t = Timer(after + const Duration(seconds: 1), () {
+    // (a few seconds' spread: every phone at hundreds of parties revealed
+    // at 9 doesn't ask in the same second)
+    final t = Timer(after + const Duration(seconds: 1) + _spread(8), () {
       final front = WidgetsBinding.instance.lifecycleState;
       if (front == null || front == AppLifecycleState.resumed) {
         ref.invalidateSelf();
@@ -132,7 +140,7 @@ final _serverPhotosProvider = FutureProvider.autoDispose.family<List<PartyPhoto>
   // notice someone joining or the first shot.
   if (partyAlone(e) || e.shots == 0) {
     if (e.liveAt(now) || e.upcomingAt(now)) {
-      final t = Timer(const Duration(minutes: 5), () async {
+      final t = Timer(const Duration(minutes: 5) + _spread(30), () async {
         final front = WidgetsBinding.instance.lifecycleState;
         if (front != null && front != AppLifecycleState.resumed) return;
         try {
@@ -154,13 +162,14 @@ final _serverPhotosProvider = FutureProvider.autoDispose.family<List<PartyPhoto>
   if (_shownKept.add(eventId) && out) {
     final kept = await api.keptPhotos(e);
     if (kept != null && kept.isNotEmpty) {
+      NetLog.note('photo list ${e.code}: the copy kept on the phone shown at once (${kept.length} photos)');
       scheduleMicrotask(ref.invalidateSelf);
       return kept;
     }
   }
   final t = Stopwatch()..start();
   final list = await api.photos(e);
-  PerfRecorder.event('party list: ${t.elapsedMilliseconds} ms, ${list.length} photos');
+  NetLog.note('photo list ${e.code}: ${t.elapsedMilliseconds} ms, ${list.length} photos');
   _fetchedAt[eventId] = DateTime.now();
   // (the party's own state rides on the list: merged in, no request of its own)
   final st = api.eventState(eventId);

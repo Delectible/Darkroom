@@ -85,6 +85,57 @@ fetched ahead); everything else is one lean request, or a 304.
 Rough load, 300 parties x 30 phones open: ~150 list requests/s, each one
 D1 trip (mostly 304s); photo files from Cloudflare's cache with no D1 at all.
 
+### Where it runs, and how we see it (2.5.12)
+
+- **No Smart Placement.** It ran every /api request beside the database, so
+  `caches.default` (per data center) was that one's, far from most phones.
+  Now the Worker runs where the phone is: photos from the nearest cache.
+- **D1 read replication + sessions.** Each request opens
+  `env.DB.withSession(bookmark)`: reads from the nearest copy of the
+  database, writes to the main one. Answers carry `x-d1-bookmark`; the app
+  sends the last one back, so what it wrote is in what it reads next. Until
+  replication is switched on (Cloudflare: D1 > party > Settings > Enable
+  Read Replication) everything goes to the main copy as before.
+- **Rate limits** (binding, per Cloudflare location): 120 invite-code
+  requests a minute per network (a venue's guests share one), 600 signed
+  requests a minute per phone (a stuck app). 429 + `retry-after: 60`.
+- **Logs:** Workers Logs on, errors only (`invocation_logs: false`): no
+  request logs, in line with the privacy policy.
+- **Server-Timing** on every answer: `total` (the server's own wait on
+  D1/R2/cache) and `rtt` (the phone's round trip to Cloudflare, Cloudflare's
+  measure); `x-dr-cache: hit|miss` on photo files. With `cf-ray`'s data
+  center and the protocol (h2/h3), the app's Network Report tells a slow
+  network from a slow server.
+- **Zone settings worth switching on** (Cloudflare dashboard, Speed >
+  Settings > Protocol Optimization): HTTP/3 and 0-RTT (GETs only; ours are
+  signed reads, harmless to replay).
+- **Free-plan limits to watch before launch:** Workers Free is 100k
+  requests a day (every photo file is one); D1 Free fails queries past 5M
+  rows read / 100k written a day. Workers Paid ($5/month) lifts both.
+
+### On the phone (2.5.12)
+
+- **Network Report** (Debug > Party Roll > Network Report, `NetLog`): every
+  request (address, race, ms to first byte and whole, data, status, the
+  server's own ms, data center, protocol), errors in plain words then the
+  stack's, pictures from the phone vs fetched, preloads, the waits people
+  saw, invite steps, the phone's connection (Wi-Fi/mobile, internet
+  checked, VPN, Private DNS, Low Data Mode, Data Saver), what's kept on the
+  phone. The last 3 launches are kept (`network_log.json`). Party Roll is
+  out of the Performance Report.
+- **"Waiting on server…"** (`PartyWait`): a party screen still loading
+  after 2 s says what it's waiting on, from NetLog's live view: asking
+  darkroomcamera.app, racing the backup, one couldn't be reached (why),
+  downloading (KB so far), offline / Wi-Fi without internet; slower than
+  usual at 8 s, a Wi-Fi hint at 12 s, "you can leave" at 20 s. On the
+  invite, join, board, Party Info guests, new party, moderation and a photo
+  that's slow in the viewer. Each message (with its stage) is in the report.
+- **Kept on the phone:** photo lists, Party Info (guest list + ETag,
+  `party_info/<event>.json`), moderation lists, pictures (400 MB / 35 days),
+  the faster address. A party's lists go when it leaves the phone.
+- Timed asks are spread by a few random seconds (a reveal at 9 for hundreds
+  of parties isn't one second's burst). Cronet asks for Brotli.
+
 ## Server migrations
 
 - 0002 (photo list ETag, stored counts): run on the live database (owner, 1 Dec 2026).

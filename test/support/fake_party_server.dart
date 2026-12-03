@@ -35,6 +35,12 @@ class FakePartyServer implements PartyApi {
   Future<List<PartyPhoto>?> keptPhotos(PartyEvent event) async => null;
 
   @override
+  Future<List<PartyGuest>?> keptGuests(PartyEvent event) async => null;
+
+  @override
+  Future<void> prune(Set<String> keep) async {}
+
+  @override
   Map<String, Object?>? eventState(String eventId) => null;
 
   FakePartyServer(this._prefs);

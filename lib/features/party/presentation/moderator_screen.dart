@@ -10,6 +10,7 @@ import '../../camera/application/camera_ui_state.dart' show PrefKeys;
 import '../application/http_party_api.dart';
 import '../application/party_api.dart';
 import 'party_style.dart';
+import 'party_wait.dart';
 import 'party_board_screen.dart' show PartyPicture;
 
 /// This phone is a Party Roll moderator device (enrolled in Debug).
@@ -466,7 +467,11 @@ class _ModeratorScreenState extends ConsumerState<ModeratorScreen> {
               if ((_tab == 0 ? _reports : _stats) == null && _error == null)
                 const Padding(
                   padding: EdgeInsets.only(top: 80),
-                  child: Center(child: CircularProgressIndicator(color: _Mod.safe)),
+                  child: PartyWait(
+                    screen: 'moderation',
+                    kinds: ['moderation'],
+                    spinner: CircularProgressIndicator(color: _Mod.safe),
+                  ),
                 )
               else if (_tab == 0)
                 ..._reportsTab()

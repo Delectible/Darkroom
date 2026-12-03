@@ -257,6 +257,52 @@ open class MainActivity : FlutterActivity() {
         )
     }
 
+    /// How the phone is connected right now: Wi-Fi or mobile data, whether
+    /// Android found internet on it (or a sign-in page), VPN, Private DNS,
+    /// Data Saver, its own speed estimate. Nothing leaves the phone.
+    private fun networkState(): Map<String, Any?> = try {
+        val cm = getSystemService(CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        val net = cm.activeNetwork
+        val caps = net?.let { cm.getNetworkCapabilities(it) }
+        val link = net?.let { cm.getLinkProperties(it) }
+        fun has(t: Int) = caps?.hasTransport(t) == true
+        fun can(c: Int) = caps?.hasCapability(c) == true
+        val transport = when {
+            caps == null -> "none"
+            has(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+            has(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) -> "mobile data"
+            has(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) -> "ethernet"
+            has(android.net.NetworkCapabilities.TRANSPORT_BLUETOOTH) -> "bluetooth"
+            has(android.net.NetworkCapabilities.TRANSPORT_VPN) -> "VPN"
+            else -> "other"
+        }
+        val addresses = link?.linkAddresses?.map { it.address } ?: emptyList()
+        mapOf(
+            "online" to (caps != null),
+            "transport" to transport,
+            "validated" to caps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED),
+            "captive" to can(android.net.NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL),
+            "vpn" to has(android.net.NetworkCapabilities.TRANSPORT_VPN),
+            "metered" to (caps != null && !can(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED)),
+            "roaming" to (caps != null && Build.VERSION.SDK_INT >= 28 &&
+                !can(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING)),
+            "dataSaver" to (cm.restrictBackgroundStatus ==
+                android.net.ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED),
+            "privateDns" to (if (Build.VERSION.SDK_INT >= 28 && link?.isPrivateDnsActive == true) {
+                link.privateDnsServerName ?: "automatic"
+            } else {
+                ""
+            }),
+            "downKbps" to caps?.linkDownstreamBandwidthKbps,
+            "upKbps" to caps?.linkUpstreamBandwidthKbps,
+            "ipv4" to addresses.any { it is java.net.Inet4Address },
+            "ipv6" to addresses.any { it is java.net.Inet6Address && !it.isLinkLocalAddress },
+            "airplane" to (Settings.Global.getInt(contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) != 0),
+        )
+    } catch (e: Exception) {
+        mapOf("error" to (e.message ?: e.javaClass.simpleName))
+    }
+
     private fun surfaceRate(surface: Surface) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !surface.isValid) return
         val hz = if (fastRate && fastHz > 0f) fastHz else 60f
@@ -406,6 +452,8 @@ open class MainActivity : FlutterActivity() {
                         result.success(render ?: d?.refreshRate?.toDouble())
                     }
                     "deviceState" -> result.success(deviceState())
+                    // Debug > Network Report and Party Roll's "Waiting on server…"
+                    "network" -> result.success(networkState())
                     // a stronger 120 Hz request (true) or the usual one (false)
                     "strongVote" -> {
                         strongVote = call.arguments == true

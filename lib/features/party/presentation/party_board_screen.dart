@@ -22,6 +22,7 @@ import '../domain/party_event.dart';
 import 'party_colors.dart';
 import 'party_reports.dart';
 import 'party_style.dart';
+import 'party_wait.dart';
 import 'party_text.dart';
 import 'party_viewer.dart';
 import '../../../core/device/haptics.dart';
@@ -189,7 +190,11 @@ class _PartyBoardScreenState extends ConsumerState<PartyBoardScreen> {
                 if (!photos.hasValue && !photos.hasError)
                   const SliverFillRemaining(
                     hasScrollBody: false,
-                    child: Center(child: CircularProgressIndicator(color: PartyColors.safelight)),
+                    child: PartyWait(
+                      screen: 'party board',
+                      kinds: ['photo list'],
+                      local: 'Getting the photos ready on this phone…',
+                    ),
                   )
                 else if (photos.hasError && all.isEmpty)
                   SliverFillRemaining(
@@ -709,11 +714,22 @@ class PartyPicture extends StatelessWidget {
           ? child
           : full
           // (the board's small copy, already in memory, until it's ready)
-          ? Image(
-              image: providerOf(photo, thumb: true),
-              fit: BoxFit.cover,
-              filterQuality: crisp,
-              gaplessPlayback: true,
+          ? Stack(
+              fit: StackFit.expand,
+              children: [
+                Image(
+                  image: providerOf(photo, thumb: true),
+                  fit: BoxFit.cover,
+                  filterQuality: crisp,
+                  gaplessPlayback: true,
+                ),
+                // (still not here after 2 s: what it's waiting on)
+                if (photo.path == null && photo.asset == null)
+                  const Align(
+                    alignment: Alignment.bottomCenter,
+                    child: PartyWait.note(screen: 'photo viewer', kinds: ['picture'], boxed: true),
+                  ),
+              ],
             )
           : const SizedBox.expand(),
       errorBuilder: (_, _, _) => const ColoredBox(

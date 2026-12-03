@@ -24,6 +24,7 @@ import '../../../../core/diagnostics/sample_feed.dart';
 import '../../../../core/diagnostics/screenshot_hide.dart';
 import '../../../../core/diagnostics/lag_watch.dart';
 import '../../../../core/diagnostics/launch_timer.dart';
+import '../../../../core/diagnostics/net_log.dart';
 import '../../../../core/diagnostics/perf_recorder.dart';
 import '../../../../core/diagnostics/speed_test_run.dart';
 import '../../../../core/diagnostics/speed_tests.dart';
@@ -177,6 +178,16 @@ final _tools = <_Tool>[
         'step, every frame since the app started (by activity, with any Speed Tests on), the 3D camera\'s '
         'quality and memory. Clear starts a fresh recording.',
     (context, ref) => _perfReport(context, ref.read),
+  ),
+  _Tool(
+    PixelIcon.transfer,
+    'Network Report',
+    'Everything Party Roll asked the server, to copy and send: which address answered and how fast '
+        '(and how much of that was the server), errors as the phone gave them, the race between the two '
+        'addresses, pictures from the phone or fetched, the "Waiting on server" messages shown, invite '
+        'steps, this phone\'s connection, and what is kept on the phone. The last launches are kept too. '
+        'Clear starts afresh.',
+    (context, _) => _netReport(context),
   ),
   _Tool(
     PixelIcon.hourglass,
@@ -391,6 +402,75 @@ Future<void> _perfReport(BuildContext context, _Read read) async {
                   const SizedBox(width: 6),
                   Win98Button(
                     minWidth: 64,
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('OK'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    ),
+  );
+}
+
+/// Debug > Network Report (NetLog): Party Roll's requests, in one text to copy.
+Future<void> _netReport(BuildContext context) async {
+  var text = await NetLog.report();
+  if (!context.mounted) return;
+  await showWin98Window<void>(
+    context,
+    title: 'Network Report - Notepad',
+    width: 340,
+    icon: const PixelIconView(PixelIcon.transfer),
+    builder: (context) => StatefulBuilder(
+      builder: (context, setState) {
+        Future<void> again({bool clear = false}) async {
+          if (clear) await NetLog.clear();
+          text = await NetLog.report();
+          if (context.mounted) setState(() {});
+        }
+
+        return Padding(
+          padding: const EdgeInsets.all(8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 320),
+                child: Win98Bevel(
+                  style: BevelStyle.sunken,
+                  color: W98.white,
+                  padding: const EdgeInsets.all(6),
+                  child: SingleChildScrollView(child: Text(text, style: W98.text.copyWith(fontSize: 10))),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  Win98Button(
+                    minWidth: 60,
+                    onPressed: () => unawaited(again(clear: true)),
+                    child: const Text('Clear'),
+                  ),
+                  const SizedBox(width: 6),
+                  Win98Button(
+                    minWidth: 60,
+                    onPressed: () => unawaited(again()),
+                    child: const Text('Refresh'),
+                  ),
+                  const SizedBox(width: 6),
+                  Win98Button(
+                    minWidth: 60,
+                    onPressed: () => unawaited(Clipboard.setData(ClipboardData(text: text))),
+                    child: const Text('Copy'),
+                  ),
+                  const SizedBox(width: 6),
+                  Win98Button(
+                    minWidth: 60,
                     onPressed: () => Navigator.of(context).pop(),
                     child: const Text('OK'),
                   ),
@@ -721,7 +801,7 @@ final _groups = <(String, List<String>)>[
   ('Performance', ['Run Speed Test', 'Performance Report', 'Quality Manager', 'FPS Counter', 'Slow Motion']),
   ('Darkroom', ['Darkroom Development', 'Develop Everything Now', 'Development Stats']),
   ('Pro & Unlocks', ['Darkroom Pro', 'Refill Film & Battery', 'Unlock All Skins']),
-  ('Party Roll', ['Party Roll Moderator']),
+  ('Party Roll', ['Network Report', 'Party Roll Moderator']),
   ('Speed Test Switches', [for (final (name, _, _) in _speedTests) name]),
   ('Diagnostics', ['Camera Log', 'Picture Readback Test', 'Crash Reports', 'Test Crash']),
   ('Marketing', ['Sample Viewfinder', 'Hide Photos']),

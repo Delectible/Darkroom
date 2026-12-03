@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/diagnostics/crumbs.dart';
-import '../../../core/diagnostics/launch_timer.dart';
+import '../../../core/diagnostics/net_log.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -18,6 +18,7 @@ import '../domain/party_event.dart';
 import 'party_colors.dart';
 import 'party_rules_screen.dart';
 import 'party_style.dart';
+import 'party_wait.dart';
 import 'party_text.dart';
 
 /// The one screen a guest sees: the event, what's going on, the name they
@@ -50,12 +51,12 @@ class _PartyJoinScreenState extends ConsumerState<PartyJoinScreen> {
   @override
   void initState() {
     super.initState();
-    LaunchTimer.after('invite: join screen');
+    NetLog.step('invite: join screen');
     Crumbs.add('invite: join screen');
     _event.then((_) {
-      LaunchTimer.after('invite: shown');
+      NetLog.step('invite: shown');
       Crumbs.add('invite: shown');
-    }, onError: (Object _) {}).ignore();
+    }, onError: (Object e) => NetLog.step('invite: failed ($e)')).ignore();
     _editing = _name.text.trim().isEmpty;
   }
 
@@ -117,7 +118,11 @@ class _PartyJoinScreenState extends ConsumerState<PartyJoinScreen> {
           future: _event,
           builder: (context, snap) {
             if (snap.connectionState != ConnectionState.done) {
-              return const Center(child: CircularProgressIndicator(color: PartyColors.safelight));
+              return const PartyWait(
+                screen: 'invite',
+                kinds: ['invite lookup'],
+                local: 'Reading the invite…',
+              );
             }
             final e = snap.data;
             if (e == null) return _failed(snap.error);
@@ -237,6 +242,7 @@ class _PartyJoinScreenState extends ConsumerState<PartyJoinScreen> {
                   ),
           ),
         ),
+        if (_joining) const PartyWait.note(screen: 'join', kinds: ['join', 'health check']),
         const SizedBox(height: 14),
         Center(
           child: TextButton(

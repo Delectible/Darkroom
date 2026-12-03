@@ -3,6 +3,7 @@ import AVFoundation
 import AVKit
 import Flutter
 import MetricKit
+import Network
 import Photos
 import Security
 import UIKit
@@ -39,6 +40,8 @@ import os
     // Debug > Crash Reports: crashes in the camera or other native code
     // never reach the Dart crash log.
     NativeCrashes.shared.start()
+    // The connection, kept up to date for Party Roll's diagnostics.
+    NetworkWatch.shared.start()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
@@ -90,6 +93,9 @@ import os
           "freeMb": free,
           "maxHz": UIScreen.main.maximumFramesPerSecond,
         ])
+      case "network":
+        // Debug > Network Report and Party Roll's "Waiting on server…"
+        result(NetworkWatch.shared.state())
       case "brightness":
         // the front flash: the screen at full brightness (0..1), or back to
         // what it was (below 0)
@@ -676,4 +682,54 @@ struct OpenDarkroomIntent: AppIntent {
   static let openAppWhenRun: Bool = true
 
   func perform() async throws -> some IntentResult { .result() }
+}
+
+/// Debug > Network Report and Party Roll's "Waiting on server…": how the
+/// phone is connected (Wi-Fi or mobile, Low Data Mode, a proxy), kept up
+/// to date by NWPathMonitor. Nothing leaves the phone.
+final class NetworkWatch: @unchecked Sendable {
+  static let shared = NetworkWatch()
+  private let monitor = NWPathMonitor()
+  private let lock = NSLock()
+  private var path: NWPath?
+
+  func start() {
+    monitor.pathUpdateHandler = { [weak self] p in
+      guard let self = self else { return }
+      self.lock.lock()
+      self.path = p
+      self.lock.unlock()
+    }
+    monitor.start(queue: DispatchQueue(label: "darkroom.network"))
+  }
+
+  func state() -> [String: Any] {
+    lock.lock()
+    let current = path
+    lock.unlock()
+    guard let p = current else { return ["transport": "not known yet"] }
+    let transport: String
+    if p.usesInterfaceType(.wifi) {
+      transport = "Wi-Fi"
+    } else if p.usesInterfaceType(.cellular) {
+      transport = "mobile data"
+    } else if p.usesInterfaceType(.wiredEthernet) {
+      transport = "ethernet"
+    } else {
+      transport = p.status == .satisfied ? "other" : "none"
+    }
+    var proxy = false
+    if let s = CFNetworkCopySystemProxySettings()?.takeRetainedValue() as? [String: Any] {
+      proxy = (s["HTTPEnable"] as? Int) == 1 || (s["ProxyAutoConfigEnable"] as? Int) == 1
+    }
+    return [
+      "online": p.status == .satisfied,
+      "transport": transport,
+      "expensive": p.isExpensive,
+      "constrained": p.isConstrained,
+      "ipv4": p.supportsIPv4,
+      "ipv6": p.supportsIPv6,
+      "proxy": proxy,
+    ]
+  }
 }

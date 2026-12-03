@@ -144,11 +144,14 @@ class _PartyPhotoViewerState extends ConsumerState<PartyPhotoViewer> {
     final kept = _kept[p.id] ?? false;
     final actions = Container(
       margin: landscape ? const EdgeInsets.fromLTRB(4, 12, 12, 12) : const EdgeInsets.fromLTRB(12, 8, 12, 12),
-      padding: landscape ? const EdgeInsets.symmetric(vertical: 10) : const EdgeInsets.fromLTRB(4, 10, 4, 8),
+      padding: landscape ? const EdgeInsets.symmetric(vertical: 10) : const EdgeInsets.fromLTRB(4, 12, 4, 10),
       decoration: BoxDecoration(color: const Color(0x14FFFFFF), borderRadius: BorderRadius.circular(22)),
       child: Flex(
         direction: landscape ? Axis.vertical : Axis.horizontal,
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        // (every button the same height, room for two lines under each: the
+        // circles in one line however many lines a label has)
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _Round(
             icon: kept ? Icons.check : Icons.push_pin_outlined,
@@ -557,10 +560,14 @@ class _Round extends StatelessWidget {
             child: Icon(icon, color: primary ? PartyColors.ink : Colors.white, size: 23),
           ),
           const SizedBox(height: 6),
-          Text(
-            label,
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.white70, fontSize: 11.5, height: 1.2),
+          SizedBox(
+            height: 28,
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              style: const TextStyle(color: Colors.white70, fontSize: 11.5, height: 1.2),
+            ),
           ),
         ],
       ),

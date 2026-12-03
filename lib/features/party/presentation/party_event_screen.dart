@@ -24,6 +24,7 @@ import 'party_colors.dart';
 import 'party_qr.dart';
 import 'party_reports.dart';
 import 'party_style.dart';
+import 'party_wait.dart';
 import 'party_text.dart';
 
 export 'party_style.dart';
@@ -74,6 +75,16 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
     super.initState();
     PerfRecorder.event('screen: party info');
     PartyEventScreen._open++;
+    // (the guest list as last seen, kept on the phone: at once, then the
+    // server's answer, a 304 when nothing changed)
+    final e = ref.read(partyProvider).active;
+    if (e != null && !e.pending) {
+      unawaited(
+        ref.read(partyApiProvider).keptGuests(e).then((g) {
+          if (mounted && _guests == null && g != null) setState(() => _guests = g);
+        }, onError: (Object _) {}),
+      );
+    }
     unawaited(_refresh());
     // A party just started is shown while the server makes it (pending):
     // the first refresh can't ask yet, so it's asked once, the moment the
@@ -375,7 +386,13 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
     if (_guests == null) {
       return const Padding(
         padding: EdgeInsets.all(8),
-        child: Text('Loading…', style: PartyStyle.body),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Loading…', style: PartyStyle.body),
+            PartyWait.note(screen: 'party info', kinds: ['party info', 'party refresh']),
+          ],
+        ),
       );
     }
     return Column(
@@ -564,7 +581,15 @@ class _Working extends StatelessWidget {
           child: CircularProgressIndicator(strokeWidth: 2.2, color: PartyColors.safelight),
         ),
         SizedBox(width: 12),
-        Expanded(child: Text('Working out the details…', style: PartyStyle.label)),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Working out the details…', style: PartyStyle.label),
+              PartyWait.note(screen: 'new party', kinds: ['create party', 'health check']),
+            ],
+          ),
+        ),
       ],
     ),
   );

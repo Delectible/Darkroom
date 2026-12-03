@@ -8,8 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
 import '../../../core/diagnostics/crumbs.dart';
-import '../../../core/diagnostics/launch_timer.dart';
-import '../../../core/diagnostics/perf_recorder.dart';
+import '../../../core/diagnostics/net_log.dart';
 
 import '../domain/party_event.dart';
 import 'party_api.dart';
@@ -33,6 +32,7 @@ class HttpPartyApi implements PartyApi {
     : _bases = [base, ...fallbacks] {
     // (pictures go through PartyHttp: the same addresses, the same order)
     PartyHttp.bases = _bases;
+    NetLog.addresses = () => _bases;
     PartyHttp.onFaster = (b) => unawaited(_saveFaster(b));
     PartyHttp.onTicketRefused = _ticketRefused;
     unawaited(_loadFaster());
@@ -51,15 +51,21 @@ class HttpPartyApi implements PartyApi {
   Future<void> _loadFaster() async {
     try {
       final b = (await (await _fasterFile())?.readAsString())?.trim();
-      if (b != null && b != _bases.first && _bases.contains(b)) {
-        _bases
-          ..remove(b)
-          ..insert(0, b);
+      if (b != null && _bases.contains(b)) {
+        NetLog.saved = b;
+        if (b != _bases.first) {
+          _bases
+            ..remove(b)
+            ..insert(0, b);
+          NetLog.note('${Uri.parse(b).host} asked first (it answered first last time)');
+        }
       }
     } catch (_) {}
   }
 
   Future<void> _saveFaster(String b) async {
+    NetLog.saved = b;
+    NetLog.note('${Uri.parse(b).host} answered first: asked first from now on, and saved for next launch');
     try {
       await (await _fasterFile())?.writeAsString(b);
     } catch (_) {}
@@ -70,7 +76,16 @@ class HttpPartyApi implements PartyApi {
   bool _api2 = false;
   void _heard(http.BaseResponse res) {
     if ((int.tryParse(res.headers['x-dr-api'] ?? '') ?? 0) >= 2) _api2 = true;
+    final mark = res.headers['x-d1-bookmark'];
+    if (mark != null && mark.isNotEmpty) _bookmark = mark;
   }
+
+  /// The database's bookmark from the last answer, sent back with every
+  /// request: the server reads from the copy of the database nearest it,
+  /// and the bookmark makes that copy at least as fresh as what this phone
+  /// last saw or wrote (a photo just sent is in the next list).
+  String? _bookmark;
+  Map<String, String> get _marked => {'x-d1-bookmark': ?_bookmark};
 
   static const main = 'https://darkroomcamera.app';
   static const backup = 'https://darkroom-site.darkroomphotoapp.workers.dev';
@@ -150,31 +165,49 @@ class HttpPartyApi implements PartyApi {
     if (body.isEmpty && _bases.length > 1) return _race(method, path, extra);
     if (body.isNotEmpty) await _probe();
     Object? last;
+    final call = NetLog.start(method, path, bytesOut: body.length);
     for (final b in List.of(_bases)) {
+      final t = call.ask(b);
       try {
         final req = http.Request(method, Uri.parse('$b$path'))
           ..headers.addAll(await _sign(method, path, body))
+          ..headers.addAll(_marked)
           ..headers.addAll(extra ?? const {});
         if (isJson) req.headers['content-type'] = 'application/json';
         if (body.isNotEmpty) req.bodyBytes = body;
+        t.link(req);
         final wait = Duration(seconds: body.isEmpty ? 15 : 90);
-        final res = await http.Response.fromStream(await _client.send(req).timeout(wait));
+        final streamed = await _client.send(req).timeout(wait);
+        t.headers(streamed, protocol: PartyHttp.protocolOf(streamed));
+        final res = await t.receive(streamed, timeout: wait);
         _heard(res);
         if (b != _bases.first) {
           _bases
             ..remove(b)
             ..insert(0, b);
         }
+        call.answered(t);
         return res;
       } on SocketException catch (e) {
+        t.failed(e);
         last = e;
       } on http.ClientException catch (e) {
+        t.failed(e);
         last = e;
       } on TimeoutException catch (e) {
-        if (body.isNotEmpty) rethrow;
+        t.failed(e);
+        if (body.isNotEmpty) {
+          call.failed(e);
+          rethrow;
+        }
         last = e;
+      } catch (e) {
+        t.failed(e);
+        call.failed(e);
+        rethrow;
       }
     }
+    call.failed(last ?? 'no address');
     throw last ?? const SocketException('no address');
   }
 
@@ -184,7 +217,7 @@ class HttpPartyApi implements PartyApi {
   Future<http.Response> _race(String method, String path, Map<String, String>? extra) async {
     final res = await PartyHttp.raceGet(
       path,
-      () async => {...await _sign(method, path, const []), ...?extra},
+      () async => {...await _sign(method, path, const []), ..._marked, ...?extra},
       timeout: const Duration(seconds: 15),
     );
     _heard(res);
@@ -215,7 +248,7 @@ class HttpPartyApi implements PartyApi {
     // still starting: the join screen then picks up that same answer)
     final kept = _lookups[code];
     if (kept != null && DateTime.now().difference(kept.$1) < const Duration(minutes: 1)) return kept.$2;
-    // (each step timed: Debug > Performance Report and Crash Reports'
+    // (each step timed: Debug > Network Report and Crash Reports'
     // last moments show where an invite's wait goes)
     Future<PartyEvent> ask() async {
       final t = Stopwatch()..start();
@@ -237,8 +270,7 @@ class HttpPartyApi implements PartyApi {
   final _lookups = <String, (DateTime, Future<PartyEvent>)>{};
 
   static void _note(String what) {
-    LaunchTimer.after(what.split(' ').take(2).join(' '));
-    PerfRecorder.event(what);
+    NetLog.step(what);
     Crumbs.add(what);
   }
 
@@ -273,17 +305,64 @@ class HttpPartyApi implements PartyApi {
 
   /// The last answer to each Party Info / party GET and its ETag: asked
   /// again (every 30 s while Party Info is open), the server answers an empty
-  /// 304 when nothing it shows changed, and makes no guest list.
+  /// 304 when nothing it shows changed, and makes no guest list. Party Info's
+  /// is kept on the phone too (party_info/(event).json): after a relaunch
+  /// the guest list shows at once, and the first ask is a 304.
   final _tagged = <String, (String, Map<String, Object?>)>{};
 
-  Future<Map<String, Object?>> _getTagged(String path) async {
+  static Future<Directory?> _infoDir() async {
+    try {
+      return await Directory('${(await getApplicationSupportDirectory()).path}/party_info')
+          .create(recursive: true);
+    } catch (_) {
+      return null; // (tests)
+    }
+  }
+
+  /// Party Info's path for [eventId], and its file.
+  static String _infoPath(String eventId) => '/api/events/$eventId?guests';
+  static Future<File?> _infoFile(String eventId) async {
+    final d = await _infoDir();
+    return d == null ? null : File('${d.path}/$eventId.json');
+  }
+
+  static String? _eventOf(String path) =>
+      RegExp(r'^/api/events/([^/?]+)\?guests$').firstMatch(path)?.group(1);
+
+  Future<(String, Map<String, Object?>)?> _keptTagged(String path) async {
     final had = _tagged[path];
+    if (had != null) return had;
+    final id = _eventOf(path);
+    if (id == null) return null;
+    try {
+      final f = await _infoFile(id);
+      if (f == null || !f.existsSync()) return null;
+      final j = (jsonDecode(await f.readAsString()) as Map).cast<String, Object?>();
+      final kept = (j['tag']! as String, (j['body']! as Map).cast<String, Object?>());
+      return _tagged[path] ??= kept;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<Map<String, Object?>> _getTagged(String path) async {
+    final had = await _keptTagged(path);
     final res = await _send('GET', path, const [], false, had == null ? null : {'if-none-match': had.$1});
     if (res.statusCode == 304 && had != null) return had.$2;
     if (res.statusCode >= 200 && res.statusCode < 300) {
       final j = (jsonDecode(utf8.decode(res.bodyBytes)) as Map).cast<String, Object?>();
       final tag = res.headers['etag'];
-      if (tag != null) _tagged[path] = (tag, j);
+      if (tag != null) {
+        _tagged[path] = (tag, j);
+        final id = _eventOf(path);
+        if (id != null) {
+          unawaited(() async {
+            try {
+              await (await _infoFile(id))?.writeAsString(jsonEncode({'tag': tag, 'body': j}));
+            } catch (_) {}
+          }());
+        }
+      }
       return j;
     }
     // (the usual errors, worded as every other call's)
@@ -700,16 +779,47 @@ class HttpPartyApi implements PartyApi {
     try {
       // (the key loaded, the fastest address found and a connection open:
       // the request that follows skips all three)
+      final t = Stopwatch()..start();
       await _identity;
+      final key = t.elapsedMilliseconds;
       _probed = null;
       await _probe();
+      NetLog.note(
+        'warm-up: key ready $key ms, an address answered ${t.elapsedMilliseconds} ms (${Uri.parse(base).host} first)',
+      );
+    } catch (_) {}
+  }
+
+  @override
+  Future<List<PartyGuest>?> keptGuests(PartyEvent event) async {
+    final kept = await _keptTagged(_infoPath(event.id));
+    final list = kept?.$2['guestList'];
+    return list is List ? _guestsOf(list) : null;
+  }
+
+  @override
+  Future<void> prune(Set<String> keep) async {
+    try {
+      final support = await getApplicationSupportDirectory();
+      for (final name in ['party_lists', 'party_info']) {
+        final d = Directory('${support.path}/$name');
+        if (!d.existsSync()) continue;
+        for (final f in d.listSync()) {
+          final id = f.uri.pathSegments.last.replaceAll('.json', '');
+          if (f is File && !keep.contains(id)) {
+            await f.delete();
+            _lists.remove(id);
+            _tagged.remove(_infoPath(id));
+          }
+        }
+      }
     } catch (_) {}
   }
 
   /// The event and its guest list in one request (Party Info).
   @override
   Future<(PartyEvent, List<PartyGuest>)> refreshWithGuests(PartyEvent event) async {
-    final j = await _getTagged('/api/events/${event.id}?guests');
+    final j = await _getTagged(_infoPath(event.id));
     var e = _event(j);
     if (e.hostName.isEmpty) e = _withHost(e, event.hostName);
     return (e, _guestsOf((j['guestList'] as List?) ?? const []));

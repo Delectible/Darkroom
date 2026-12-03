@@ -8,7 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:http/http.dart' as http;
 
-import '../../../core/diagnostics/perf_recorder.dart';
+import '../../../core/diagnostics/net_log.dart';
 
 import 'package:http/io_client.dart';
 import 'package:path_provider/path_provider.dart';
@@ -37,23 +37,46 @@ class PartyHttp {
   static http.Client _make() {
     if (!kIsWeb && Platform.isAndroid) {
       try {
-        return CronetClient.fromCronetEngine(
-          CronetEngine.build(cacheMode: CacheMode.disabled, enableHttp2: true, enableQuic: true),
+        final c = CronetClient.fromCronetEngine(
+          CronetEngine.build(
+            cacheMode: CacheMode.disabled,
+            enableHttp2: true,
+            enableQuic: true,
+            // (lists come compressed: Brotli is smaller than gzip for JSON)
+            enableBrotli: true,
+          ),
           closeEngine: true,
         );
+        NetLog.client = "Cronet (Chrome's network stack: HTTP/2, HTTP/3, Brotli)";
+        return c;
       } catch (_) {
         // (no Cronet on this phone, e.g. without Google Play services)
       }
     }
     if (!kIsWeb && (Platform.isIOS || Platform.isMacOS)) {
       try {
-        return CupertinoClient.fromSessionConfiguration(
+        final c = CupertinoClient.fromSessionConfiguration(
           URLSessionConfiguration.ephemeralSessionConfiguration(),
+          // (the Network Report: HTTP/2 or HTTP/3, a connection already open)
+          onMetrics: (request, task, metrics) {
+            final t = NetTry.of(request);
+            final x = metrics.transactionMetrics.lastOrNull;
+            if (t == null || x == null) return;
+            t.protocol = x.networkProtocolName ?? t.protocol;
+            t.reused = x.reusedConnection;
+          },
         );
+        NetLog.client = "URLSession (the iPhone's network stack, ephemeral)";
+        return c;
       } catch (_) {}
     }
+    NetLog.client = "Dart's HttpClient";
     return IOClient(HttpClient()..connectionTimeout = const Duration(seconds: 8));
   }
+
+  /// The protocol the answer came over, when the stack says (Cronet).
+  static String? protocolOf(http.StreamedResponse r) =>
+      r is CronetStreamedResponse ? r.negotiatedProtocol : null;
 
   /// The bytes at [url] (a signed picture), from the phone's copy when
   /// there is one.
@@ -76,20 +99,35 @@ class PartyHttp {
     Future<Map<String, String>> Function()? headers, {
     Duration head = const Duration(milliseconds: 1500),
     Duration timeout = const Duration(seconds: 30),
+    String? why,
   }) {
     final order = bases.isEmpty ? const <String>[] : List.of(bases);
     if (order.isEmpty) return Future.error(const SocketException('no address'));
+    final call = NetLog.start('GET', path, why: why);
     final done = Completer<http.Response>();
     var failed = 0;
     var others = false;
     Timer? soon;
     late void Function() askOthers;
     Future<void> ask(String b) async {
+      final t = call.ask(b);
       try {
         final req = http.Request('GET', Uri.parse('$b$path'));
         if (headers != null) req.headers.addAll(await headers());
-        final res = await http.Response.fromStream(await client.send(req).timeout(timeout));
-        if (done.isCompleted) return;
+        t.link(req);
+        final streamed = await client.send(req).timeout(timeout);
+        t.headers(streamed, protocol: protocolOf(streamed));
+        if (done.isCompleted) {
+          // (another address answered first: this body isn't downloaded)
+          t.lost = true;
+          unawaited(streamed.stream.listen(null).cancel());
+          return;
+        }
+        final res = await t.receive(streamed, timeout: timeout);
+        if (done.isCompleted) {
+          t.lost = true;
+          return;
+        }
         soon?.cancel();
         if (b != bases.first) {
           try {
@@ -101,11 +139,14 @@ class PartyHttp {
           }
           onFaster?.call(b);
         }
+        call.answered(t);
         done.complete(res);
       } catch (e) {
+        t.failed(e);
         failed++;
         if (done.isCompleted) return;
         if (failed == order.length) {
+          call.failed(e);
           done.completeError(e);
         } else {
           askOthers();
@@ -134,19 +175,36 @@ class PartyHttp {
     return null;
   }
 
-  static Future<Uint8List> _fetch(String url, PartySigner? sign) async {
+  static Future<Uint8List> _fetch(String url, PartySigner? sign, String? why) async {
     final path = _pathAtBase(url);
     final http.Response res;
     if (path != null && bases.length > 1) {
       // (raced like any read: a picture never waits on a held-up address)
-      res = await raceGet(path, sign, timeout: const Duration(seconds: 60));
+      res = await raceGet(path, sign, timeout: const Duration(seconds: 60), why: why);
     } else {
-      res = await client
-          .get(Uri.parse(url), headers: sign == null ? null : await sign())
-          .timeout(const Duration(seconds: 60));
+      final u = Uri.parse(url);
+      final call = NetLog.start('GET', u.hasQuery ? '${u.path}?${u.query}' : u.path, why: why);
+      final t = call.ask('${u.scheme}://${u.authority}');
+      try {
+        final req = http.Request('GET', u);
+        if (sign != null) req.headers.addAll(await sign());
+        t.link(req);
+        final streamed = await client.send(req).timeout(const Duration(seconds: 60));
+        t.headers(streamed, protocol: protocolOf(streamed));
+        res = await t.receive(streamed, timeout: const Duration(seconds: 60));
+        call.answered(t);
+      } catch (e) {
+        t.failed(e);
+        call.failed(e);
+        rethrow;
+      }
     }
     if (res.statusCode != 200) {
-      if (res.statusCode == 403 && url.contains('/api/f/')) onTicketRefused?.call(url);
+      if (res.statusCode == 403 && url.contains('/api/f/')) {
+        NetLog.ticketsRefused++;
+        NetLog.note('photo ticket refused (run out): the list is asked again for a new one');
+        onTicketRefused?.call(url);
+      }
       throw http.ClientException('HTTP ${res.statusCode}', Uri.parse(url));
     }
     return res.bodyBytes;
@@ -167,8 +225,12 @@ abstract final class PartyPreload {
   static var _running = 0;
 
   static void files(Iterable<(String, PartySigner?)> pictures) {
+    NetLog.preloadWaiting = () => _queue.length + _running;
     for (final p in pictures) {
-      if (_asked.add(PartyFiles.keyOf(p.$1))) _queue.add(p);
+      if (_asked.add(PartyFiles.keyOf(p.$1))) {
+        _queue.add(p);
+        NetLog.preloadAsked++;
+      }
     }
     _pump();
   }
@@ -178,10 +240,11 @@ abstract final class PartyPreload {
       final (url, sign) = _queue.removeAt(0);
       _running++;
       unawaited(
-        PartyFiles.file(url, sign)
+        PartyFiles.file(url, sign, why: 'ahead')
             .then<void>(
-              (_) {},
+              (_) => NetLog.preloadDone++,
               onError: (Object _) {
+                NetLog.preloadFailed++;
                 _asked.remove(PartyFiles.keyOf(url));
               },
             )
@@ -262,13 +325,23 @@ abstract final class PartyFiles {
 
   /// The picture at [url] as a file on the phone, fetched the first time
   /// (once, however many ask at the same time).
-  static Future<File> file(String url, PartySigner? sign) async {
+  static Future<File> file(String url, PartySigner? sign, {String? why}) async {
     final have = await existing(url);
-    if (have != null) return have;
+    if (have != null) {
+      NetLog.pictureFile(fromPhone: true);
+      return have;
+    }
     final key = keyOf(url);
     return _pending[key] ??= () async {
       try {
-        final bytes = await PartyHttp._fetch(url, sign);
+        final Uint8List bytes;
+        try {
+          bytes = await PartyHttp._fetch(url, sign, why);
+        } catch (_) {
+          NetLog.picFailed++;
+          rethrow;
+        }
+        NetLog.pictureFile(fromPhone: false, bytes: bytes.length);
         final f = File('${(await _folder()).path}/${_name(url)}');
         final tmp = File('${f.path}.part');
         await tmp.writeAsBytes(bytes, flush: true);
@@ -301,13 +374,22 @@ class PartyNetworkImage extends ImageProvider<PartyNetworkImage> {
 
   Future<Codec> _load(PartyNetworkImage key, ImageDecoderCallback decode) async {
     try {
-      // (timed into the Performance Report: where a slow photo's wait goes)
+      // (timed into the Network Report: where a slow photo's wait goes)
       final t = Stopwatch()..start();
-      final f = await PartyFiles.file(key.url, key.sign);
+      final had = await PartyFiles.existing(key.url);
+      if (had != null) NetLog.pictureFile(fromPhone: true);
+      final f = had ?? await PartyFiles.file(key.url, key.sign, why: 'shown');
       final got = t.elapsedMilliseconds;
       final c = await decode(await ImmutableBuffer.fromFilePath(f.path));
-      PerfRecorder.event(
-        'party photo${key.url.contains('thumb') ? ' (small)' : ''}: file $got ms, decoded ${t.elapsedMilliseconds} ms',
+      NetLog.pictureShown(
+        key.url.contains('thumb')
+            ? 'small'
+            : RegExp(r'[?&]v(&|$)').hasMatch(key.url)
+            ? 'screen'
+            : 'full',
+        fileMs: got,
+        ms: t.elapsedMilliseconds,
+        fetched: had == null,
       );
       return c;
     } catch (_) {

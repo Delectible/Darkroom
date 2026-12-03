@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers.dart';
@@ -20,6 +22,15 @@ class PartyApiException implements Exception {
 
   @override
   String toString() => message;
+}
+
+/// Parties the server says are gone (deleted by a host, a moderator or the
+/// cleanup): their ids, as any request about them hears "That Party Roll is
+/// gone." The party state takes them off the phone.
+abstract final class PartyGone {
+  static final _c = StreamController<String>.broadcast();
+  static Stream<String> get stream => _c.stream;
+  static void add(String id) => _c.add(id);
 }
 
 /// One shot handed to the server.

@@ -162,9 +162,15 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
   @override
   Widget build(BuildContext context) {
     // (a party that couldn't be made after all: back where they were; the
-    // note says why)
+    // note says why. One deleted on the server: back too, and a note.)
     ref.listen(partyProvider.select((p) => p.active), (was, now) {
-      if (was != null && was.pending && now == null) Navigator.of(context).maybePop();
+      if (was == null || now != null) return;
+      if (!was.pending) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(content: Text('That Party Roll was deleted, so it\'s gone from this phone.')),
+        );
+      }
+      Navigator.of(context).maybePop();
     });
     final s = ref.watch(partyProvider);
     final e = s.active;

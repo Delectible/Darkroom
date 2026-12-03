@@ -81,6 +81,12 @@ class PartyNotifier extends Notifier<PartyState> {
       pendingCode: prefs?.getString(PrefKeys.partyPending),
     );
     ref.onDispose(() => _endTimer?.cancel());
+    // (deleted on the server: it goes from the phone too, or it would stay
+    // forever, and a host has no Leave while it's on)
+    final gone = PartyGone.stream.listen((id) {
+      if (state.events.any((e) => e.id == id)) unawaited(forget(id));
+    });
+    ref.onDispose(gone.cancel);
     // A reinstall: the vault still has the events and the invite.
     if (events.isEmpty) unawaited(_restore());
     _armEnd(s);

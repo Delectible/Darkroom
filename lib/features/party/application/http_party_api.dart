@@ -93,6 +93,10 @@ class HttpPartyApi implements PartyApi {
   final PartyVault _vault;
   final List<String> _bases;
 
+  /// The server's answer to anything about a party it no longer has
+  /// (darkroom-site api/worker.js, the events route).
+  static const goneMessage = 'That Party Roll is gone.';
+
   /// The address in use (the one that last worked).
   String get base => _bases.first;
   PartyIdentity? _id;
@@ -129,6 +133,10 @@ class HttpPartyApi implements PartyApi {
       final message = data is Map && data['error'] is String
           ? data['error'] as String
           : 'Something went wrong. Try again.';
+      if (res.statusCode == 404 && message == goneMessage) {
+        final id = RegExp(r'^/api/events/([^/?]+)').firstMatch(path)?.group(1);
+        if (id != null) PartyGone.add(id);
+      }
       throw PartyApiException(
         message,
         retry: res.statusCode >= 500 || res.statusCode == 429 || res.statusCode == 422,

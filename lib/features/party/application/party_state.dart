@@ -111,6 +111,7 @@ class PartyNotifier extends Notifier<PartyState> {
       for (final e in saved)
         if (e.keptAt(t)) e,
     ];
+    if (!ref.mounted) return;
     // (what's kept on the phone for parties gone since: photo and guest lists)
     _prune({...kept.map((e) => e.id), ...state.events.map((e) => e.id)});
     if (_touched || (kept.isEmpty && code == null)) return;

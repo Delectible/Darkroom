@@ -1,0 +1,14 @@
+{
+  "name": "Camera swipe pacing",
+  "about": "Why swipes drop frames with nothing drawn: single swipes after a long rest vs back to back, the camera kept live, slow drags.",
+  "steps": [
+    {"name": "one after 4 s rest", "do": [{"wait": 4}, {"swipe": {"times": 1}}], "repeat": 4},
+    {"name": "back to back", "do": [{"swipe": {"times": 6}}]},
+    {"name": "slow drags, no toss", "do": [{"swipe": {"distance": 0.25, "ms": 700, "times": 4, "slow": true}}]},
+    {"name": "nothing drawn, after rest", "do": [{"wait": 4}, {"swipe": {"times": 1}}], "repeat": 3, "set": {"no 3D": true, "no face": true, "no desk shadow": true, "no strap": true}},
+    {"name": "nothing drawn, back to back", "do": [{"swipe": {"times": 6}}], "set": {"no 3D": true, "no face": true, "no desk shadow": true, "no strap": true}},
+    {"name": "camera kept live", "do": [{"swipe": {"times": 4}}], "set": {"live vf": true}},
+    {"name": "strong 120, after rest", "do": [{"wait": 4}, {"swipe": {"times": 1}}], "repeat": 3, "set": {"strong 120": true}},
+    {"name": "corkboard scroll (control)", "do": ["board in", "board scroll", "out"]}
+  ]
+}

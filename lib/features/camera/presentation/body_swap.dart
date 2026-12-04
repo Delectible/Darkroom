@@ -3,7 +3,8 @@ import 'dart:async';
 import '../../../core/diagnostics/probe.dart';
 
 import 'dart:math' as math;
-import 'dart:ui' show PathMetric;
+import 'dart:typed_data';
+import 'dart:ui' show PointMode;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
@@ -596,24 +597,25 @@ class _StrapPainter extends CustomPainter {
     final start = ringC.translate(0, 7);
     final mid = Offset(top.dx + side * 26 + lag, size.height * 0.35);
     final bottom = Offset(top.dx + side * 10 + lag * 1.6, size.height * 0.9);
-    final path = rope != null
-        ? _smooth([start, ...rope.skip(1)])
-        : (Path()
-            ..moveTo(start.dx, start.dy)
-            ..quadraticBezierTo(mid.dx, mid.dy, bottom.dx, bottom.dy));
-    final metric = path.computeMetrics().first;
+    final line = _Line(rope != null ? _smooth([start, ...rope.skip(1)]) : _quad(start, mid, bottom));
+    final len = line.length;
     // (Quality.lightStrap: no shadow, highlights or stitching, the cheap
     // strap for a phone whose processor is the limit)
     final full = !Quality.lightStrap.value;
     if (full) {
-      softStroke(canvas, path.shift(Offset(-side * 4.0, 10)), 24, 9, Colors.black.withValues(alpha: 0.4));
+      softStroke(
+        canvas,
+        _poly(line.slice(0, len), Offset(-side * 4.0, 10)),
+        24,
+        9,
+        Colors.black.withValues(alpha: 0.4),
+      );
     }
     final dark = Color.lerp(color, Colors.black, 0.35)!;
     final light = Color.lerp(color, const Color(0xFFE0B48A), 0.28)!;
     // The end tab: narrower, doubled back from the ring to the keeper.
-    final tab = metric.extractPath(0, 52);
     canvas.drawPath(
-      tab,
+      _poly(line.slice(0, 52)),
       Paint()
         ..color = dark
         ..style = PaintingStyle.stroke
@@ -621,40 +623,47 @@ class _StrapPainter extends CustomPainter {
         ..strokeCap = StrokeCap.round,
     );
     // The strap, with a soft highlight down one side so it reads round.
-    final strap = metric.extractPath(36, metric.length);
     canvas.drawPath(
-      strap,
+      _poly(line.slice(36, len)),
       Paint()
         ..color = color
         ..style = PaintingStyle.stroke
         ..strokeWidth = 20,
     );
     canvas.drawPath(
-      _parallel(metric, -4.5, 36, metric.length),
+      _poly(line.slice(36, len, -4.5)),
       Paint()
         ..color = light.withValues(alpha: 0.55)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 5,
     );
     canvas.drawPath(
-      _parallel(metric, 7.5, 36, metric.length),
+      _poly(line.slice(36, len, 7.5)),
       Paint()
         ..color = dark.withValues(alpha: 0.6)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 3,
     );
-    for (final off in full ? [-7.0, 7.0] : const <double>[]) {
-      _dashed(
-        canvas,
-        _parallel(metric, off, 44, metric.length),
+    if (full) {
+      // Stitches both edges: one draw of all the dashes.
+      final dashes = <double>[];
+      for (final off in const [-7.0, 7.0]) {
+        final edge = _Line(line.slice(44, len, off));
+        for (var d = 0.0; d + 4.5 < edge.length; d += 9) {
+          final a = edge.at(d).$1, b = edge.at(d + 4.5).$1;
+          dashes.addAll([a.dx, a.dy, b.dx, b.dy]);
+        }
+      }
+      canvas.drawRawPoints(
+        PointMode.lines,
+        Float32List.fromList(dashes),
         Paint()
           ..color = stitch.withValues(alpha: 0.55)
-          ..style = PaintingStyle.stroke
           ..strokeWidth = 1,
       );
     }
     // Keeper loop across the strap where the tab tucks in.
-    _across(canvas, metric, 48, 26, 9, (rect, paint) {
+    _across(canvas, line, 48, 26, 9, (rect, paint) {
       canvas.drawRRect(RRect.fromRectAndRadius(rect, const Radius.circular(2)), paint..color = dark);
       canvas.drawLine(
         rect.topLeft.translate(2, 2),
@@ -665,7 +674,7 @@ class _StrapPainter extends CustomPainter {
       );
     });
     // Buckle: a metal frame with its bar, the strap running under it.
-    _across(canvas, metric, metric.length * 0.48, 28, 15, (rect, paint) {
+    _across(canvas, line, len * 0.48, 28, 15, (rect, paint) {
       final frame = RRect.fromRectAndRadius(rect, const Radius.circular(3));
       canvas.drawRRect(
         frame.shift(const Offset(0, 1.5)),
@@ -714,7 +723,7 @@ class _StrapPainter extends CustomPainter {
   void _wristCord(Canvas canvas, Size size, Offset top, double lag, [List<Offset>? rope]) {
     var bead = Offset(top.dx + side * 14 + lag * 0.8, size.height * 0.16);
     final loopEnd = Offset(top.dx + side * 18 + lag * 1.5, size.height * 0.4);
-    final Path cord;
+    final List<List<Offset>> cord;
     if (rope != null) {
       // The cord to the lock along the rope, then the loop: two strands
       // either side of the rest of it, widest half way down.
@@ -730,45 +739,61 @@ class _StrapPainter extends CustomPainter {
         left.add(tail[i] + n * w);
         right.add(tail[i] - n * w);
       }
-      cord = _smooth([top.translate(0, 6), ...rope.sublist(1, k + 1)])
-        ..addPath(_smooth([...left, ...right.reversed]), Offset.zero);
+      cord = [
+        _smooth([top.translate(0, 6), ...rope.sublist(1, k + 1)]),
+        _smooth([...left, ...right.reversed]),
+      ];
     } else {
-      cord = Path()
-        ..moveTo(top.dx, top.dy + 6)
-        ..quadraticBezierTo(top.dx + side * 4, (top.dy + bead.dy) / 2, bead.dx, bead.dy)
-        ..cubicTo(bead.dx - 30, bead.dy + 60, loopEnd.dx - 28, loopEnd.dy, loopEnd.dx, loopEnd.dy)
-        ..cubicTo(loopEnd.dx + 28, loopEnd.dy, bead.dx + 30, bead.dy + 60, bead.dx, bead.dy);
+      final a = top.translate(0, 6);
+      cord = [
+        [
+          ..._quad(a, Offset(top.dx + side * 4, (top.dy + bead.dy) / 2), bead),
+          ..._cubic(bead, bead.translate(-30, 60), loopEnd.translate(-28, 0), loopEnd).skip(1),
+          ..._cubic(loopEnd, loopEnd.translate(28, 0), bead.translate(30, 60), bead).skip(1),
+        ],
+      ];
     }
     final full = !Quality.lightStrap.value;
     if (full) {
-      softStroke(canvas, cord.shift(Offset(-side * 3.0, 6)), 6, 4, Colors.black.withValues(alpha: 0.4));
+      final shadow = Path();
+      for (final c in cord) {
+        shadow.addPolygon([for (final o in c) o.translate(-side * 3.0, 6)], false);
+      }
+      softStroke(canvas, shadow, 6, 4, Colors.black.withValues(alpha: 0.4));
+    }
+    final path = Path();
+    for (final c in cord) {
+      path.addPolygon(c, false);
     }
     canvas.drawPath(
-      cord,
+      path,
       Paint()
         ..color = color
         ..style = PaintingStyle.stroke
         ..strokeWidth = 5
-        ..strokeCap = StrokeCap.round,
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
     );
-    // Woven texture: short slanted ticks along the cord.
-    final weave = Paint()
-      ..color = Colors.white.withValues(alpha: 0.16)
-      ..strokeWidth = 1.1;
-    // (one path of ticks, not a line each: ~110 draws a frame cost the
-    // swipe more than a millisecond)
-    final ticks = Path();
-    for (final m in full ? cord.computeMetrics() : const <PathMetric>[]) {
-      for (var d = 0.0; d < m.length; d += 3.2) {
-        final tan = m.getTangentForOffset(d)!;
-        final n = Offset(-tan.vector.dy, tan.vector.dx);
-        final a = tan.position + n * 2 - tan.vector * 1.2, b = tan.position - n * 2 + tan.vector * 1.2;
-        ticks
-          ..moveTo(a.dx, a.dy)
-          ..lineTo(b.dx, b.dy);
+    if (full) {
+      // Woven texture: short slanted ticks along the cord, one draw.
+      final ticks = <double>[];
+      for (final c in cord) {
+        final m = _Line(c);
+        for (var d = 0.0; d < m.length; d += 3.2) {
+          final (at, v) = m.at(d);
+          final n = Offset(-v.dy, v.dx);
+          final a = at + n * 2 - v * 1.2, b = at - n * 2 + v * 1.2;
+          ticks.addAll([a.dx, a.dy, b.dx, b.dy]);
+        }
       }
+      canvas.drawRawPoints(
+        PointMode.lines,
+        Float32List.fromList(ticks),
+        Paint()
+          ..color = Colors.white.withValues(alpha: 0.16)
+          ..strokeWidth = 1.1,
+      );
     }
-    canvas.drawPath(ticks, weave..style = PaintingStyle.stroke);
     // Connector: a thin loop through the lug.
     canvas.drawOval(
       Rect.fromCenter(center: top, width: 9, height: 12),
@@ -788,73 +813,128 @@ class _StrapPainter extends CustomPainter {
         ..shader = const LinearGradient(colors: [Color(0xFF55595F), Color(0xFF2A2C30), Color(0xFF16171A)])
             .createShader(lock.outerRect),
     );
-    final ridge = Paint()
-      ..color = Colors.white.withValues(alpha: 0.18)
-      ..strokeWidth = 1;
+    final ridges = <double>[];
     for (var y = lock.top + 4; y < lock.bottom - 3; y += 3) {
-      canvas.drawLine(Offset(lock.left + 2, y), Offset(lock.right - 2, y), ridge);
+      ridges.addAll([lock.left + 2, y, lock.right - 2, y]);
     }
+    canvas.drawRawPoints(
+      PointMode.lines,
+      Float32List.fromList(ridges),
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.18)
+        ..strokeWidth = 1,
+    );
   }
 
-  /// A smooth curve through [p] (Catmull-Rom).
-  static Path _smooth(List<Offset> p) {
-    final path = Path()..moveTo(p.first.dx, p.first.dy);
+  /// Points along a smooth curve through [p] (Catmull-Rom), about 6 dp
+  /// apart: everything along the strap is built from them in Dart. (It was
+  /// a Path measured each frame: a thousand-odd calls into the engine for
+  /// the stitches and edges, ~1.5 ms of the UI thread a frame in a swipe.)
+  static List<Offset> _smooth(List<Offset> p) {
+    final out = <Offset>[p.first];
     for (var i = 0; i < p.length - 1; i++) {
       final p0 = p[math.max(0, i - 1)], p1 = p[i], p2 = p[i + 1], p3 = p[math.min(p.length - 1, i + 2)];
       final c1 = p1 + (p2 - p0) / 6, c2 = p2 - (p3 - p1) / 6;
-      path.cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, p2.dx, p2.dy);
-    }
-    return path;
-  }
-
-  /// A path running alongside [m] at [off] px (positive = right of travel).
-  Path _parallel(PathMetric m, double off, double from, double to) {
-    final out = Path();
-    var first = true;
-    for (var d = from; d <= to; d += 4) {
-      final tan = m.getTangentForOffset(d);
-      if (tan == null) break;
-      final p = tan.position + Offset(-tan.vector.dy, tan.vector.dx) * off;
-      if (first) {
-        out.moveTo(p.dx, p.dy);
-        first = false;
-      } else {
-        out.lineTo(p.dx, p.dy);
-      }
+      out.addAll(_cubic(p1, c1, c2, p2).skip(1));
     }
     return out;
   }
 
-  /// Draws a [w] x [h] piece lying across the strap at [at] along it.
-  void _across(Canvas canvas, PathMetric m, double at, double w, double h, void Function(Rect, Paint) draw) {
-    final tan = m.getTangentForOffset(at);
-    if (tan == null) return;
-    canvas.save();
-    canvas.translate(tan.position.dx, tan.position.dy);
-    canvas.rotate(tan.angle * -1 + math.pi / 2);
-    draw(Rect.fromCenter(center: Offset.zero, width: w, height: h), Paint());
-    canvas.restore();
+  /// A cubic Bézier as points about 6 dp apart (the first is [a]).
+  static List<Offset> _cubic(Offset a, Offset b, Offset c, Offset d) {
+    final n = (((b - a).distance + (c - b).distance + (d - c).distance) / 6).ceil().clamp(2, 40);
+    return [
+      for (var k = 0; k <= n; k++)
+        () {
+          final t = k / n, u = 1 - t;
+          return a * (u * u * u) + b * (3 * u * u * t) + c * (3 * u * t * t) + d * (t * t * t);
+        }(),
+    ];
   }
 
-  /// Stitches: dashes along [path], drawn as one path (a draw per dash was
-  /// ~190 draws a frame).
-  void _dashed(Canvas canvas, Path path, Paint paint) {
-    final dashes = Path();
-    for (final metric in path.computeMetrics()) {
-      for (var d = 0.0; d + 4.5 < metric.length; d += 9) {
-        // (straight dashes: the line they follow is short straight pieces too)
-        final a = metric.getTangentForOffset(d)!.position, b = metric.getTangentForOffset(d + 4.5)!.position;
-        dashes
-          ..moveTo(a.dx, a.dy)
-          ..lineTo(b.dx, b.dy);
-      }
-    }
-    canvas.drawPath(dashes, paint);
+  /// A quadratic Bézier as points (the first is [a]).
+  static List<Offset> _quad(Offset a, Offset c, Offset b) =>
+      _cubic(a, a + (c - a) * (2 / 3), b + (c - b) * (2 / 3), b);
+
+  /// [p] as an open path (one call into the engine), moved by [shift].
+  static Path _poly(List<Offset> p, [Offset shift = Offset.zero]) =>
+      Path()..addPolygon(shift == Offset.zero ? p : [for (final o in p) o + shift], false);
+
+  /// Draws a [w] x [h] piece lying across the strap at [at] along it.
+  void _across(Canvas canvas, _Line m, double at, double w, double h, void Function(Rect, Paint) draw) {
+    if (m.length <= 0) return;
+    final (pos, v) = m.at(at);
+    canvas.save();
+    canvas.translate(pos.dx, pos.dy);
+    canvas.rotate(math.atan2(v.dy, v.dx) + math.pi / 2);
+    draw(Rect.fromCenter(center: Offset.zero, width: w, height: h), Paint());
+    canvas.restore();
   }
 
   @override
   bool shouldRepaint(_StrapPainter old) =>
       old.rope != null || old.swing != swing || old.side != side || old.film != film || old.color != color;
+}
+
+/// A line of points along the strap, with the distance along it at each:
+/// where a stitch or the buckle goes is looked up here, in Dart.
+class _Line {
+  _Line(this.p) : d = Float64List(math.max(1, p.length)) {
+    for (var i = 1; i < p.length; i++) {
+      d[i] = d[i - 1] + (p[i] - p[i - 1]).distance;
+    }
+  }
+
+  final List<Offset> p;
+  final Float64List d;
+
+  double get length => d.last;
+
+  /// The piece [s] falls in (d[i] <= s <= d[i + 1]).
+  int _piece(double s) {
+    var lo = 0, hi = p.length - 1;
+    while (hi - lo > 1) {
+      final m = (lo + hi) >> 1;
+      if (d[m] <= s) {
+        lo = m;
+      } else {
+        hi = m;
+      }
+    }
+    return lo;
+  }
+
+  Offset _dir(int i) {
+    final v = p[math.min(i + 1, p.length - 1)] - p[i];
+    final l = v.distance;
+    return l == 0 ? const Offset(0, 1) : v / l;
+  }
+
+  /// The point [s] along, and the way the line runs there (unit length).
+  (Offset, Offset) at(double s) {
+    if (p.length < 2) return (p.isEmpty ? Offset.zero : p.first, const Offset(0, 1));
+    s = s.clamp(0.0, length);
+    final i = _piece(s);
+    final span = d[i + 1] - d[i];
+    return (Offset.lerp(p[i], p[i + 1], span == 0 ? 0 : (s - d[i]) / span)!, _dir(i));
+  }
+
+  /// The points from [from] to [to] along, [off] dp to the right of travel.
+  List<Offset> slice(double from, double to, [double off = 0]) {
+    if (p.length < 2) return List.of(p);
+    to = math.min(to, length);
+    Offset side(Offset v) => Offset(-v.dy, v.dx) * off;
+    final (a, va) = at(from);
+    final out = [a + side(va)];
+    for (var i = _piece(from) + 1; i < p.length - 1 && d[i] < to; i++) {
+      final v = _dir(i - 1) + _dir(i);
+      final l = v.distance;
+      out.add(p[i] + side(l == 0 ? _dir(i) : v / l));
+    }
+    final (b, vb) = at(to);
+    out.add(b + side(vb));
+    return out;
+  }
 }
 
 /// Stand-in for a body that hasn't been seen yet this session (no picture

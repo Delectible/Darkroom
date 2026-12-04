@@ -13,6 +13,7 @@ import 'package:flutter_scene/scene.dart' as fs;
 import 'package:vector_math/vector_math.dart' as vm;
 import 'package:vector_math/vector_math_64.dart' as v64 show Vector3;
 
+import '../../../core/diagnostics/probe.dart';
 import '../../../core/device/device_memory.dart';
 import '../../../core/diagnostics/launch_timer.dart';
 import '../../../core/diagnostics/perf_recorder.dart';
@@ -1028,7 +1029,9 @@ class _RenderSyncParts extends RenderProxyBox {
 
   @override
   void paint(PaintingContext context, Offset offset) {
+    final clock = Stopwatch()..start();
     body.syncParts();
+    Probes.record('3d.sync', clock.elapsedMicroseconds);
     super.paint(context, offset);
   }
 }
@@ -1071,8 +1074,15 @@ class _RenderLivePart extends RenderBox {
   String? _state;
   LiveFace? face;
 
-  /// Where it was last drawn (WholeBody.poses).
-  String? pose;
+  /// Where it was last drawn (WholeBody.poses): made into words only when
+  /// asked (it was built on every frame of a swipe, for every part).
+  String? get pose {
+    final p = _pose;
+    if (p == null) return null;
+    return '${(p.dx * 2).round()},${(p.dy * 2).round()},${(p.angle * 200).round()},${p.state ?? ''}';
+  }
+
+  ({double dx, double dy, double angle, String? state})? _pose;
 
   void setFace(LiveFace? f) {
     if (f?.body != face?.body && attached) {
@@ -1126,7 +1136,7 @@ class _RenderLivePart extends RenderBox {
     final rest = f.rest(_name);
     final angle = math.atan2(m.entry(1, 0), m.entry(0, 0));
     final dx = at.dx - rest.dx, dy = at.dy - rest.dy;
-    pose = '${(dx * 2).round()},${(dy * 2).round()},${(angle * 200).round()},${_state ?? ''}';
+    _pose = (dx: dx, dy: dy, angle: angle, state: _state);
     f.body.live?.setPart(_name, dx: dx, dy: dy, angle: angle, state: _state, quiet: quiet);
   }
 }
@@ -1249,6 +1259,7 @@ class _BodyScenePainter extends CustomPainter {
     final clock = Stopwatch()..start();
     if (!_FrameRing.works || SpeedTests.noCopy.value) {
       scene.render(camera, canvas, viewport: area, pixelRatio: ratio);
+      _passes();
       ring.last = null;
       _timeGpu(clock, null);
       return;
@@ -1257,6 +1268,8 @@ class _BodyScenePainter extends CustomPainter {
     final recorder = ui.PictureRecorder();
     scene.render(camera, Canvas(recorder), viewport: area, pixelRatio: ratio);
     recorder.endRecording().dispose();
+    _passes();
+    final copying = Stopwatch()..start();
     // (on phones the library's textures are Flutter GPU's own; the cast is
     // for the analyzer, which sees the library's stand-in type)
     final drawn = scene.surface.lastSwapchainColorTexture() as gpu.Texture?;
@@ -1278,6 +1291,21 @@ class _BodyScenePainter extends CustomPainter {
     ring.last = copy == null ? null : image;
     ring.lastSize = size;
     _draw(canvas, image, area);
+    Probes.record('3d.copy', copying.elapsedMicroseconds);
+  }
+
+  /// The speed test's PROBES: the library's own timing of each pass of the
+  /// render just encoded (UI thread), as `3d.<pass>`, and the whole as
+  /// `3d.render`.
+  void _passes() {
+    final f = scene.renderStats.latest;
+    if (f == null) return;
+    Probes.record('3d.render', f.cpuMicros);
+    for (final v in f.views) {
+      for (final p in v.passes) {
+        Probes.record('3d.${p.name}', p.cpuMicros);
+      }
+    }
   }
 
   /// The 3D render's cost for the speed test: the UI thread's time encoding

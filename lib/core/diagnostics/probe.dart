@@ -35,7 +35,9 @@ class Probes {
   /// (µs, how many paints, the slowest since [resetMax]).
   static final totals = <String, ({int us, int count, int max})>{};
 
-  static void _record(String name, int us) {
+  /// Adds [us] µs of work to [name] (a probe's paint, or a piece of work
+  /// timed by hand: the 3D renders' passes).
+  static void record(String name, int us) {
     final t = totals[name];
     totals[name] = t == null
         ? (us: us, count: 1, max: us)
@@ -108,6 +110,6 @@ class _RenderProbe extends RenderProxyBox {
       ..start();
     super.paint(context, offset);
     _clock.stop();
-    Probes._record(_name, _clock.elapsedMicroseconds);
+    Probes.record(_name, _clock.elapsedMicroseconds);
   }
 }

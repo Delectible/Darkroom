@@ -546,7 +546,7 @@ class SpeedTestRun {
           final probes = Probes.since(probesBefore, frames.where((f) => f.moving || !p.motion).length);
           if (probes.isNotEmpty) {
             probeRows.add(
-              '${name.padRight(_nameWidth)}${[for (final q in probes.take(part == _Part.plan ? 8 : 4)) '${q.name} ${q.perFrame.toStringAsFixed(2)}'].join(', ')}',
+              '${name.padRight(_nameWidth)} ${[for (final q in probes.take(part == _Part.plan ? 12 : 4)) '${q.name} ${q.perFrame.toStringAsFixed(2)}'].join(', ')}',
             );
           }
           if (part != _Part.board && part != _Part.win98) {

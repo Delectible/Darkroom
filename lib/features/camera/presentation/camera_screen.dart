@@ -1009,10 +1009,29 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
   /// over a stopped camera, Pixel 9 Pro, 2.1.5) is put right after 3 s and
   /// logged with the state it was found in.
   Timer? _stuckTimer;
-  int _stuckFor = 0;
+  int _stuckFor = 0, _coverLeft = 0;
 
   void _checkStuck() {
     if (!mounted) return;
+    // The screen's still picture (_coverScreen) up with nothing over the
+    // camera for over a second: left behind (the screen grey and dead to
+    // touch, the owner's Pixel, 2.5.16). Dropped, and the camera asked for.
+    if (_cover != null &&
+        !_settingsOpen &&
+        !_pushing &&
+        !_selectorOpen &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+        ModalRoute.of(context)?.isCurrent == true) {
+      if (++_coverLeft >= 3) {
+        _coverLeft = 0;
+        CameraLog.add('unstuck: the screen\'s still picture left up');
+        _uncoverScreen();
+        ref.read(cameraSessionProvider.notifier).setScreenVisible(true);
+        _dropWhenLive();
+      }
+    } else {
+      _coverLeft = 0;
+    }
     // A waking still with the viewfinder open and still: nothing should be
     // drawing it, so it's left over (it covered the live picture).
     if (ViewfinderShutter.waking.value != null && _shutter.value == 0 && !_shutter.isAnimating) {
@@ -1256,7 +1275,13 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
       session.setScreenVisible(false);
     }
     final run = ++_settingsRun;
-    await showSettingsSheet(context);
+    _settingsOpen = true;
+    try {
+      await showSettingsSheet(context);
+    } finally {
+      // (a sheet that fails to open must not leave the picture up)
+      if (run == _settingsRun) _settingsOpen = false;
+    }
     _claimEdges();
     if (!pause) return;
     // Let the sheet finish closing before the camera starts up.
@@ -1278,6 +1303,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
   /// Where the viewfinder is in [_cover]: its shutter is drawn over it.
   Rect? _coverShut;
   int _settingsRun = 0;
+  bool _settingsOpen = false;
   ui.Image? _cover;
 
   void _coverScreen() {

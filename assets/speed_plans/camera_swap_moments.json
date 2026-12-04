@@ -1,0 +1,11 @@
+{
+  "name": "Camera swap moments",
+  "about": "Which part of a swipe drops frames when nothing is drawn: a toss that springs back (no camera change), a slow swap, a fast swap; then the same with everything drawn.",
+  "steps": [
+    {"name": "springs back, nothing drawn", "do": [{"wait": 3}, {"swipe": {"distance": 0.25, "ms": 400, "times": 1}}], "repeat": 3, "set": {"no 3D": true, "no face": true, "no desk shadow": true, "no strap": true}},
+    {"name": "slow swap, nothing drawn", "do": [{"wait": 4}, {"swipe": {"distance": 0.6, "ms": 700, "times": 1, "slow": true}}], "repeat": 3, "set": {"no 3D": true, "no face": true, "no desk shadow": true, "no strap": true}},
+    {"name": "fast swap, nothing drawn", "do": [{"wait": 4}, {"swipe": {"times": 1}}], "repeat": 3, "set": {"no 3D": true, "no face": true, "no desk shadow": true, "no strap": true}},
+    {"name": "springs back, all drawn", "do": [{"wait": 3}, {"swipe": {"distance": 0.25, "ms": 400, "times": 1}}], "repeat": 3},
+    {"name": "fast swap, all drawn", "do": [{"wait": 4}, {"swipe": {"times": 1}}], "repeat": 3}
+  ]
+}

@@ -1155,7 +1155,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
     // picture of itself, as under Settings: drawn live, its layers (desk, 3D
     // body, face) cost the Pixel ~5 ms a frame on top of the panel's own,
     // and the slides dropped 11-44% of their frames (2.5.14 Speed Test).
-    if (slides) _coverScreen();
+    if (slides) _coverScreen('slide');
     _snapMoving();
     session.setScreenVisible(false);
     if (!mounted) return;
@@ -1270,7 +1270,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
     final session = ref.read(cameraSessionProvider.notifier);
     final pause = !ref.read(captureControllerProvider).isRecording;
     if (pause) {
-      _coverScreen();
+      _coverScreen('settings');
       _snapMoving();
       session.setScreenVisible(false);
     }
@@ -1306,8 +1306,9 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
   bool _settingsOpen = false;
   ui.Image? _cover;
 
-  void _coverScreen() {
+  void _coverScreen(String why) {
     if (_cover != null) return;
+    CameraLog.add('screen still up ($why)');
     try {
       final boundary = _screenKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
       if (boundary == null || !boundary.hasSize) return;
@@ -1323,6 +1324,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
   void _uncoverScreen() {
     final image = _cover;
     if (image == null || !mounted) return;
+    CameraLog.add('screen still dropped');
     setState(() => _cover = null);
     WidgetsBinding.instance.addPostFrameCallback((_) => image.dispose());
   }

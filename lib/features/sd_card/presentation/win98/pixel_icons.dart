@@ -134,13 +134,15 @@ class _SpritePainter extends CustomPainter {
 
   final List<String> rows;
 
-  /// Each sprite as a 16 x 16 picture (Run Speed Test: "icon images").
+  /// Each sprite as a 16 x 16 picture, made once: drawn square by square
+  /// (up to 256 each), a folder of icons was thousands of draws a frame,
+  /// most of Darkroom 98's GPU time browsing (2.5.14 Speed Test).
   static final _images = Expando<ui.Image>();
 
   @override
   void paint(Canvas canvas, Size size) {
     if (SpeedTests.noIcons.value) return;
-    if (SpeedTests.iconImages.value) {
+    if (!SpeedTests.oldIcons.value) {
       final image = _images[rows] ??= () {
         final rec = ui.PictureRecorder();
         _draw(Canvas(rec), 1);

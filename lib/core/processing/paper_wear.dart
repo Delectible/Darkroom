@@ -88,7 +88,18 @@ class PaperWear {
 
   /// Over the whole sheet (clipped to [outline]): the light across the
   /// bowed paper, the cut edge, and the handling.
-  void paintOver(Canvas canvas, Size size, {double corner = 0}) {
+  ///
+  /// [tone]: the soft shading (bow, light, worn corners); [yellow]: the
+  /// yellowing (a multiply blend: it tints what's under it, so it can't be
+  /// kept in a picture); [marks]: the fine lines (thumbprint, cut edge).
+  void paintOver(
+    Canvas canvas,
+    Size size, {
+    double corner = 0,
+    bool tone = true,
+    bool marks = true,
+    bool yellow = true,
+  }) {
     if (!on) return;
     final rect = Offset.zero & size;
     final u = math.min(size.width, size.height);
@@ -98,87 +109,99 @@ class PaperWear {
     // than its middle; the light comes a little from one side.
     final across = r.nextBool();
     final bow = 0.045 + 0.03 * h;
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = LinearGradient(
-          begin: across ? Alignment.centerLeft : Alignment.topCenter,
-          end: across ? Alignment.centerRight : Alignment.bottomCenter,
-          colors: [
-            Color.fromRGBO(0, 0, 0, bow),
-            const Color(0x00000000),
-            const Color(0x00000000),
-            Color.fromRGBO(0, 0, 0, bow * 0.7),
-          ],
-          stops: const [0, 0.22, 0.7, 1],
-        ).createShader(rect),
-    );
     final lightFrom = Alignment(r.nextDouble() * 2 - 1, -1);
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = LinearGradient(
-          begin: lightFrom,
-          end: -lightFrom,
-          colors: const [Color(0x14FFFFFF), Color(0x00FFFFFF), Color(0x0A000000)],
-        ).createShader(rect),
-    );
-    if (h > 0.02) {
-      // a little yellowing, deepest at the edges
-      if (!SpeedTests.noYellowing.value) {
-        canvas.drawRect(
-          rect,
-          Paint()
-            ..blendMode = BlendMode.multiply
-            ..shader = RadialGradient(
-              radius: 0.85,
-              colors: [
-                const Color(0xFFFFFFFF),
-                Color.lerp(const Color(0xFFFFFFFF), const Color(0xFFFFFCF5), h)!,
-                Color.lerp(const Color(0xFFFFFFFF), const Color(0xFFF7EEDC), h)!,
-              ],
-              stops: const [0, 0.6, 1],
-            ).createShader(rect),
-        );
-      }
-      // worn corners: the fibres show, lighter
-      for (var i = 0; i < 2 && !SpeedTests.noThumbprint.value; i++) {
-        final c = [rect.topLeft, rect.topRight, rect.bottomRight, rect.bottomLeft][r.nextInt(4)];
-        final rad = u * (0.03 + r.nextDouble() * 0.03);
-        canvas.drawCircle(
-          c,
-          rad,
-          Paint()
-            ..shader = RadialGradient(
-              colors: [Color.fromRGBO(255, 255, 255, 0.33 * h), const Color(0x00FFFFFF)],
-            ).createShader(Rect.fromCircle(center: c, radius: rad)),
-        );
-      }
-      // a thumbprint, where a print is held
-      final at = Offset(
-        size.width * (0.7 + r.nextDouble() * 0.2),
-        size.height * (0.82 + r.nextDouble() * 0.12),
+    if (tone) {
+      canvas.drawRect(
+        rect,
+        Paint()
+          ..shader = LinearGradient(
+            begin: across ? Alignment.centerLeft : Alignment.topCenter,
+            end: across ? Alignment.centerRight : Alignment.bottomCenter,
+            colors: [
+              Color.fromRGBO(0, 0, 0, bow),
+              const Color(0x00000000),
+              const Color(0x00000000),
+              Color.fromRGBO(0, 0, 0, bow * 0.7),
+            ],
+            stops: const [0, 0.22, 0.7, 1],
+          ).createShader(rect),
       );
-      final ridge = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = u * 0.0022
-        ..color = Color.fromRGBO(0, 0, 0, 0.055 * h);
-      canvas.save();
-      canvas.translate(at.dx, at.dy);
-      canvas.rotate(r.nextDouble() * math.pi);
-      for (var k = 1; k <= 11 && !SpeedTests.noThumbprint.value; k++) {
-        final rr = u * 0.0062 * k;
-        canvas.drawArc(
-          Rect.fromCenter(center: Offset.zero, width: rr * 1.5, height: rr * 2),
-          -math.pi * (0.9 + r.nextDouble() * 0.2),
-          math.pi * (1.4 + r.nextDouble() * 0.4),
-          false,
-          ridge,
-        );
-      }
-      canvas.restore();
+      canvas.drawRect(
+        rect,
+        Paint()
+          ..shader = LinearGradient(
+            begin: lightFrom,
+            end: -lightFrom,
+            colors: const [Color(0x14FFFFFF), Color(0x00FFFFFF), Color(0x0A000000)],
+          ).createShader(rect),
+      );
     }
-    // the cut edge: a fine dark line, the light catching just inside it
+    if (h <= 0.02) {
+      if (marks) _edge(canvas, size, u, corner);
+      return;
+    }
+    // a little yellowing, deepest at the edges
+    if (yellow && !SpeedTests.noYellowing.value) {
+      canvas.drawRect(
+        rect,
+        Paint()
+          ..blendMode = BlendMode.multiply
+          ..shader = RadialGradient(
+            radius: 0.85,
+            colors: [
+              const Color(0xFFFFFFFF),
+              Color.lerp(const Color(0xFFFFFFFF), const Color(0xFFFFFCF5), h)!,
+              Color.lerp(const Color(0xFFFFFFFF), const Color(0xFFF7EEDC), h)!,
+            ],
+            stops: const [0, 0.6, 1],
+          ).createShader(rect),
+      );
+    }
+    // worn corners: the fibres show, lighter
+    for (var i = 0; i < 2; i++) {
+      final c = [rect.topLeft, rect.topRight, rect.bottomRight, rect.bottomLeft][r.nextInt(4)];
+      final rad = u * (0.03 + r.nextDouble() * 0.03);
+      if (!tone || SpeedTests.noThumbprint.value) continue;
+      canvas.drawCircle(
+        c,
+        rad,
+        Paint()
+          ..shader = RadialGradient(
+            colors: [Color.fromRGBO(255, 255, 255, 0.33 * h), const Color(0x00FFFFFF)],
+          ).createShader(Rect.fromCircle(center: c, radius: rad)),
+      );
+    }
+    if (!marks) return;
+    // a thumbprint, where a print is held
+    final at = Offset(
+      size.width * (0.7 + r.nextDouble() * 0.2),
+      size.height * (0.82 + r.nextDouble() * 0.12),
+    );
+    final ridge = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = u * 0.0022
+      ..color = Color.fromRGBO(0, 0, 0, 0.055 * h);
+    canvas.save();
+    canvas.translate(at.dx, at.dy);
+    canvas.rotate(r.nextDouble() * math.pi);
+    for (var k = 1; k <= 11; k++) {
+      final rr = u * 0.0062 * k;
+      final start = -math.pi * (0.9 + r.nextDouble() * 0.2), sweep = math.pi * (1.4 + r.nextDouble() * 0.4);
+      if (SpeedTests.noThumbprint.value) continue;
+      canvas.drawArc(
+        Rect.fromCenter(center: Offset.zero, width: rr * 1.5, height: rr * 2),
+        start,
+        sweep,
+        false,
+        ridge,
+      );
+    }
+    canvas.restore();
+    _edge(canvas, size, u, corner);
+  }
+
+  /// The cut edge: a fine dark line, the light catching just inside it.
+  void _edge(Canvas canvas, Size size, double u, double corner) {
     final edge = outline(size, corner: corner);
     canvas.drawPath(
       edge,
@@ -198,6 +221,34 @@ class PaperWear {
     );
     canvas.restore();
   }
+
+  /// [paintOver]'s soft shading (bow, light, worn corners) drawn once into
+  /// a small picture and kept: on the board they were layers over every
+  /// print, every frame (the paper's shading cost 1.7 ms of the Pixel's
+  /// 6.3 ms a frame scrolling, 2.5.14 Speed Test). Soft, so a picture 96 px
+  /// across, stretched, looks the same.
+  void paintToneBaked(Canvas canvas, Size size, {double corner = 0}) {
+    if (!on || size.isEmpty) return;
+    final aspect = size.height / size.width;
+    final w = 96, hgt = (96 * aspect).round().clamp(8, 400);
+    final k = (key, hgt, (corner * 1000).round());
+    var image = _toneCache.remove(k);
+    if (image == null) {
+      final rec = ui.PictureRecorder();
+      paintOver(Canvas(rec), Size(w.toDouble(), hgt.toDouble()), corner: corner, marks: false, yellow: false);
+      image = rec.endRecording().toImageSync(w, hgt);
+      if (_toneCache.length >= 240) _toneCache.remove(_toneCache.keys.first)?.dispose();
+    }
+    _toneCache[k] = image; // (most recently used last)
+    canvas.drawImageRect(
+      image,
+      Rect.fromLTWH(0, 0, w.toDouble(), hgt.toDouble()),
+      Offset.zero & size,
+      Paint()..filterQuality = FilterQuality.low,
+    );
+  }
+
+  static final _toneCache = <(String, int, int), ui.Image>{};
 
   /// Over an instant print's picture [rect]: its corners a little round
   /// (the frame's mask), sunk a hair below the paper, and the developer's
@@ -357,7 +408,13 @@ class _Over extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (window case final w?) wear.paintWindow(canvas, w, paper);
-    wear.paintOver(canvas, size, corner: corner);
+    // (Run Speed Test "old paper": the shading drawn live, as before 2.5.15)
+    if (SpeedTests.oldPaper.value) {
+      wear.paintOver(canvas, size, corner: corner);
+      return;
+    }
+    wear.paintToneBaked(canvas, size, corner: corner);
+    wear.paintOver(canvas, size, corner: corner, tone: false);
   }
 
   @override

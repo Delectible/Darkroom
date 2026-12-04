@@ -303,6 +303,7 @@ class SpeedTestRun {
     ('old dog-ears', [SpeedTests.oldEars]),
     ('no dog-ears', [SpeedTests.noEars]),
     ('no corner clip', [SpeedTests.noCornerClip]),
+    ('old paper', [SpeedTests.oldPaper]),
     ('no paper wear', [SpeedTests.noWear]),
     ('no yellowing', [SpeedTests.noYellowing]),
     ('no thumbprints', [SpeedTests.noThumbprint]),
@@ -351,7 +352,7 @@ class SpeedTestRun {
     ('no glass', [SpeedTests.noGlass]),
     ('no screen clip', [SpeedTests.noScreenClip]),
     ('no bezel', [SpeedTests.noBezel]),
-    ('icon images', [SpeedTests.iconImages]),
+    ('old icons', [SpeedTests.oldIcons]),
     ('no icons', [SpeedTests.noIcons]),
     ('no thumbnails', [SpeedTests.noThumbs]),
     (

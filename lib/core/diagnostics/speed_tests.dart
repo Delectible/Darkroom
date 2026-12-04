@@ -106,9 +106,13 @@ class SpeedTests {
   /// No monitor bezel, tube rim or knobs.
   static final noBezel = ValueNotifier<bool>(false);
 
-  /// Pixel icons drawn from a small picture made once, instead of up to
-  /// 256 little squares each, every frame (a possible fix).
-  static final iconImages = ValueNotifier<bool>(false);
+  /// Pixel icons drawn square by square (up to 256 each, every frame), as
+  /// before 2.5.15, instead of from a small picture made once.
+  static final oldIcons = ValueNotifier<bool>(false);
+
+  /// Prints' paper shading drawn live in four layers (a multiply blend
+  /// among them), as before 2.5.15, instead of one kept picture.
+  static final oldPaper = ValueNotifier<bool>(false);
 
   /// No pixel icons at all.
   static final noIcons = ValueNotifier<bool>(false);
@@ -152,7 +156,8 @@ class SpeedTests {
     'no glass': noGlass,
     'no screen clip': noScreenClip,
     'no bezel': noBezel,
-    'icon images': iconImages,
+    'old icons': oldIcons,
+    'old paper': oldPaper,
     'no icons': noIcons,
     'no thumbs': noThumbs,
   };

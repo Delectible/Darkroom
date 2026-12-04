@@ -3,13 +3,13 @@ class AppInfo {
   const AppInfo._();
 
   static const name = 'Darkroom';
-  static const version = '2.5.14';
+  static const version = '2.5.15';
   static const build = '1998.10.05';
 
   /// What changed in this build, in plain words: Google Play's "What's new"
   /// (tool/play/whats_new.py). Replace it every build.
   static const latest =
-      'Smoother Corkboard scrolling on Android: folded corners drawn once, not every frame.';
+      'Smoother Corkboard and Darkroom 98 on Android: paper shading and pixel icons drawn once, not every frame.';
 
   /// Help > About: the main ideas of each version, a few words each.
   static const revisions = <(String, List<String>)>[

@@ -1898,13 +1898,10 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
                                   // out once the new body has settled.
                                   AnimatedBuilder(
                                     animation: _swap,
-                                    builder: (context, _) => Probe(
-                                      'camera.peek',
-                                      child: _ModePeek(
-                                        mode: mode,
-                                        onSwap: _tossByTap,
-                                        hidden: _committing || _swap.isAnimating || _swap.value != 0,
-                                      ),
+                                    builder: (context, _) => _ModePeek(
+                                      mode: mode,
+                                      onSwap: _tossByTap,
+                                      hidden: _committing || _swap.isAnimating || _swap.value != 0,
                                     ),
                                   ),
                                   const Probe('camera.banner', child: _DarkroomBannerOverlay()),
@@ -2230,7 +2227,11 @@ class _ModePeekState extends State<_ModePeek> with SingleTickerProviderStateMixi
           right: onRight ? -shift : null,
           left: onRight ? null : -shift,
           top: MediaQuery.sizeOf(context).height * _ModePeek.topFraction,
-          child: IgnorePointer(ignoring: _tuck.value > 0.05, child: _tab(context, onRight)),
+          // (the probe inside: a Positioned must sit right in the Stack)
+          child: Probe(
+            'camera.peek',
+            child: IgnorePointer(ignoring: _tuck.value > 0.05, child: _tab(context, onRight)),
+          ),
         );
       },
     );

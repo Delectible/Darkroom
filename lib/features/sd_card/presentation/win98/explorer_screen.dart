@@ -1,4 +1,7 @@
 import 'dart:async';
+
+import '../../../../core/diagnostics/probe.dart';
+
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -857,16 +860,19 @@ class _ExplorerScreenState extends ConsumerState<ExplorerScreen> with SingleTick
                             // (all of the desktop: a tap on its empty space
                             // clears the selection)
                             Positioned.fill(
-                              child: _DesktopIcons(
-                                onPictures: () {
-                                  _go(ExplorerPlace.c);
-                                  _openWindow();
-                                },
-                                onCamera: () => Navigator.of(context).pop(),
-                                onGames: () => showGamesFolder(context),
-                                onPhotoRoom: _photoRoom,
-                                onSettings: () => showExplorerOptions(context),
-                                onParty: () => showPartyWindow(context),
+                              child: Probe(
+                                'win98.desktop',
+                                child: _DesktopIcons(
+                                  onPictures: () {
+                                    _go(ExplorerPlace.c);
+                                    _openWindow();
+                                  },
+                                  onCamera: () => Navigator.of(context).pop(),
+                                  onGames: () => showGamesFolder(context),
+                                  onPhotoRoom: _photoRoom,
+                                  onSettings: () => showExplorerOptions(context),
+                                  onParty: () => showPartyWindow(context),
+                                ),
                               ),
                             ),
                             Padding(
@@ -1240,91 +1246,100 @@ class _ExplorerScreenState extends ConsumerState<ExplorerScreen> with SingleTick
                                                                 ExplorerPlace.floppy => _aScroll,
                                                                 _ => _cScroll,
                                                               },
-                                                              child: ExplorerFilePane(
-                                                                items: visible,
-                                                                // (Photo Room's folder, always first in C:)
-                                                                folders: place == ExplorerPlace.c
-                                                                    ? [
-                                                                        (
-                                                                          name: 'Photo Room',
-                                                                          files: ref
-                                                                              .watch(photoRoomFolderProvider)
-                                                                              .length,
-                                                                          selected: _folderPicked,
-                                                                          onSelect: () => setState(() {
-                                                                            _selected.clear();
-                                                                            _folderPicked = true;
-                                                                          }),
-                                                                          onOpen: () {
-                                                                            setState(
-                                                                              () => _folderPicked = false,
-                                                                            );
-                                                                            _go(ExplorerPlace.photoRoom);
-                                                                          },
-                                                                        ),
-                                                                      ]
-                                                                    : const [],
-                                                                view: prefs.view,
-                                                                prefs: prefs,
-                                                                controller: switch (place) {
-                                                                  ExplorerPlace.sd => _sdScroll,
-                                                                  ExplorerPlace.floppy => _aScroll,
-                                                                  _ => _cScroll,
-                                                                },
-                                                                selected: _selected,
-                                                                locked: place == ExplorerPlace.sd || onFloppy,
-                                                                emptyText: onFloppy
-                                                                    ? 'There are no files on the floppy disk.'
-                                                                    : null,
-                                                                // (Save to Photos automatically: new files
-                                                                // go straight to C:, the card stays empty)
-                                                                emptyNote:
-                                                                    (place == ExplorerPlace.sd || onFloppy) &&
-                                                                        ref.watch(
-                                                                          globalSettingsProvider.select(
-                                                                            (s) => s.autoSave,
+                                                              child: Probe(
+                                                                'win98.files',
+                                                                child: ExplorerFilePane(
+                                                                  items: visible,
+                                                                  // (Photo Room's folder, always first in C:)
+                                                                  folders: place == ExplorerPlace.c
+                                                                      ? [
+                                                                          (
+                                                                            name: 'Photo Room',
+                                                                            files: ref
+                                                                                .watch(
+                                                                                  photoRoomFolderProvider,
+                                                                                )
+                                                                                .length,
+                                                                            selected: _folderPicked,
+                                                                            onSelect: () => setState(() {
+                                                                              _selected.clear();
+                                                                              _folderPicked = true;
+                                                                            }),
+                                                                            onOpen: () {
+                                                                              setState(
+                                                                                () => _folderPicked = false,
+                                                                              );
+                                                                              _go(ExplorerPlace.photoRoom);
+                                                                            },
                                                                           ),
-                                                                        )
-                                                                    ? 'Auto Transfer is Enabled'
-                                                                    : null,
-                                                                multi: _multi,
-                                                                marked: ref.watch(hideModeProvider)
-                                                                    ? ref.watch(hiddenPhotosProvider)
-                                                                    : const {},
-                                                                onSelect: (m) => setState(() {
-                                                                  if (ref.read(hideModeProvider)) {
-                                                                    ref
-                                                                        .read(hiddenPhotosProvider.notifier)
-                                                                        .toggle(m.id);
-                                                                    return;
-                                                                  }
-                                                                  _folderPicked = false;
-                                                                  if (_multi) {
-                                                                    if (!_selected.remove(m.id)) {
-                                                                      _selected.add(m.id);
-                                                                    }
-                                                                  } else {
-                                                                    _selected
-                                                                      ..clear()
-                                                                      ..add(m.id);
-                                                                  }
-                                                                }),
-                                                                onOpen: (m) => ref.read(hideModeProvider)
-                                                                    ? ref
+                                                                        ]
+                                                                      : const [],
+                                                                  view: prefs.view,
+                                                                  prefs: prefs,
+                                                                  controller: switch (place) {
+                                                                    ExplorerPlace.sd => _sdScroll,
+                                                                    ExplorerPlace.floppy => _aScroll,
+                                                                    _ => _cScroll,
+                                                                  },
+                                                                  selected: _selected,
+                                                                  locked:
+                                                                      place == ExplorerPlace.sd || onFloppy,
+                                                                  emptyText: onFloppy
+                                                                      ? 'There are no files on the floppy disk.'
+                                                                      : null,
+                                                                  // (Save to Photos automatically: new files
+                                                                  // go straight to C:, the card stays empty)
+                                                                  emptyNote:
+                                                                      (place == ExplorerPlace.sd ||
+                                                                              onFloppy) &&
+                                                                          ref.watch(
+                                                                            globalSettingsProvider.select(
+                                                                              (s) => s.autoSave,
+                                                                            ),
+                                                                          )
+                                                                      ? 'Auto Transfer is Enabled'
+                                                                      : null,
+                                                                  multi: _multi,
+                                                                  marked: ref.watch(hideModeProvider)
+                                                                      ? ref.watch(hiddenPhotosProvider)
+                                                                      : const {},
+                                                                  onSelect: (m) => setState(() {
+                                                                    if (ref.read(hideModeProvider)) {
+                                                                      ref
                                                                           .read(hiddenPhotosProvider.notifier)
-                                                                          .toggle(m.id)
-                                                                    : _open(m),
-                                                                // (a stray tap on the blank part
-                                                                // doesn't throw away what's picked)
-                                                                onClearSelection: () {
-                                                                  if (!_multi) {
-                                                                    setState(() {
-                                                                      _selected.clear();
-                                                                      _folderPicked = false;
-                                                                    });
-                                                                  }
-                                                                },
-                                                                onSort: prefsN.sortBy,
+                                                                          .toggle(m.id);
+                                                                      return;
+                                                                    }
+                                                                    _folderPicked = false;
+                                                                    if (_multi) {
+                                                                      if (!_selected.remove(m.id)) {
+                                                                        _selected.add(m.id);
+                                                                      }
+                                                                    } else {
+                                                                      _selected
+                                                                        ..clear()
+                                                                        ..add(m.id);
+                                                                    }
+                                                                  }),
+                                                                  onOpen: (m) => ref.read(hideModeProvider)
+                                                                      ? ref
+                                                                            .read(
+                                                                              hiddenPhotosProvider.notifier,
+                                                                            )
+                                                                            .toggle(m.id)
+                                                                      : _open(m),
+                                                                  // (a stray tap on the blank part
+                                                                  // doesn't throw away what's picked)
+                                                                  onClearSelection: () {
+                                                                    if (!_multi) {
+                                                                      setState(() {
+                                                                        _selected.clear();
+                                                                        _folderPicked = false;
+                                                                      });
+                                                                    }
+                                                                  },
+                                                                  onSort: prefsN.sortBy,
+                                                                ),
                                                               ),
                                                             ),
                                                     ),
@@ -1400,11 +1415,14 @@ class _ExplorerScreenState extends ConsumerState<ExplorerScreen> with SingleTick
                           ],
                         ),
                       ),
-                      _Taskbar(
-                        title: _window.isDismissed ? null : title,
-                        icon: pathIcon,
-                        onStart: _start,
-                        onClockHold: () => showBlueScreen(context),
+                      Probe(
+                        'win98.taskbar',
+                        child: _Taskbar(
+                          title: _window.isDismissed ? null : title,
+                          icon: pathIcon,
+                          onStart: _start,
+                          onClockHold: () => showBlueScreen(context),
+                        ),
                       ),
                     ],
                   ),

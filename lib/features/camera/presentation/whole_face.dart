@@ -1,4 +1,7 @@
 import 'dart:async';
+
+import '../../../core/diagnostics/probe.dart';
+
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -120,7 +123,7 @@ class WholeFace extends ConsumerWidget {
                           radius: windowRadius,
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(windowRadius),
-                            child: const CameraViewport(),
+                            child: const Probe('camera.viewfinder', child: CameraViewport()),
                           ),
                         ),
                       ),

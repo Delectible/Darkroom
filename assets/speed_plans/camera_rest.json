@@ -1,0 +1,15 @@
+{
+  "name": "Camera at rest",
+  "about": "The camera held still: the viewfinder's film look, grain and 3D body, each taken away.",
+  "steps": [
+    {"name": "as usual", "do": [{"rest": 5}]},
+    {"name": "no look", "do": [{"rest": 5}], "set": {"no look": true}},
+    {"name": "grain 12", "do": [{"rest": 5}], "set": {"slow grain": true}},
+    {"name": "no viewfinder", "do": [{"rest": 5}], "set": {"hide": ["camera.viewfinder"]}},
+    {"name": "no face", "do": [{"rest": 5}], "set": {"hide": ["camera.face"]}},
+    {"name": "no 3D body", "do": [{"rest": 5}], "set": {"hide": ["body.model"]}},
+    {"name": "3D 50%", "do": [{"rest": 5}], "set": {"3D scale": 0.5}},
+    {"name": "drawn bodies", "do": [{"rest": 5}], "classic": true},
+    {"name": "as usual again", "do": [{"rest": 5}]}
+  ]
+}

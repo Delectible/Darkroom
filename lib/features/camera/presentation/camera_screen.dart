@@ -1,4 +1,7 @@
 import 'dart:async';
+
+import '../../../core/diagnostics/probe.dart';
+
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -1599,271 +1602,286 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
                         onHorizontalDragCancel: () {
                           if (_dragging) _onDragEnd(DragEndDetails(primaryVelocity: 0));
                         },
-                        child: Scaffold(
-                          backgroundColor: const Color(0xFF0C0B0A),
-                          // Fades out and back in while Fancy graphics switches.
-                          body: ValueListenableBuilder<bool>(
-                            valueListenable: GraphicsVeil.shown,
-                            builder: (context, shown, child) => Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                AnimatedOpacity(
-                                  opacity: shown ? 1 : 0,
-                                  duration: GraphicsVeil.fade,
-                                  child: child,
-                                ),
-                                // Loading the 3D cameras can take a moment: say so if
-                                // the fade lasts (a quick switch never shows it).
-                                IgnorePointer(
-                                  child: AnimatedOpacity(
-                                    opacity: shown ? 0 : 1,
-                                    duration: shown ? GraphicsVeil.fade : const Duration(milliseconds: 900),
-                                    curve: shown ? Curves.linear : const Interval(0.6, 1),
-                                    child: const Center(
-                                      child: Text(
-                                        'Loading cameras…',
-                                        style: TextStyle(
-                                          color: Color(0x99E8E2D6),
-                                          fontSize: 13,
-                                          letterSpacing: 0.6,
+                        child: Probe(
+                          'camera',
+                          child: Scaffold(
+                            backgroundColor: const Color(0xFF0C0B0A),
+                            // Fades out and back in while Fancy graphics switches.
+                            body: ValueListenableBuilder<bool>(
+                              valueListenable: GraphicsVeil.shown,
+                              builder: (context, shown, child) => Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  AnimatedOpacity(
+                                    opacity: shown ? 1 : 0,
+                                    duration: GraphicsVeil.fade,
+                                    child: child,
+                                  ),
+                                  // Loading the 3D cameras can take a moment: say so if
+                                  // the fade lasts (a quick switch never shows it).
+                                  IgnorePointer(
+                                    child: AnimatedOpacity(
+                                      opacity: shown ? 0 : 1,
+                                      duration: shown ? GraphicsVeil.fade : const Duration(milliseconds: 900),
+                                      curve: shown ? Curves.linear : const Interval(0.6, 1),
+                                      child: const Center(
+                                        child: Text(
+                                          'Loading cameras…',
+                                          style: TextStyle(
+                                            color: Color(0x99E8E2D6),
+                                            fontSize: 13,
+                                            letterSpacing: 0.6,
+                                          ),
                                         ),
                                       ),
                                     ),
                                   ),
-                                ),
-                              ],
-                            ),
-                            child: Stack(
-                              children: [
-                                // The desk the cameras rest on (seen between them mid-swap).
-                                const Positioned.fill(child: ColoredBox(color: Color(0xFF0C0B0A))),
-                                AnimatedBuilder(
-                                  animation: _swap,
-                                  builder: (context, child) {
-                                    final moving = _committing || _swap.isAnimating || _swap.value != 0;
-                                    final other = mode == AppMode.film ? AppMode.digital : AppMode.film;
-                                    Widget picture(ui.Image? image, AppMode m) => image == null
-                                        // 3D: the model is the body; only its labels are missing.
-                                        ? (whole != null ? const SizedBox.shrink() : BodyStandIn(mode: m))
-                                        : RawImage(image: image, fit: BoxFit.fill);
-                                    // 3D: the bodies are drawn from the whole-body renders as they
-                                    // move; each viewfinder a still (live: retaken every frame).
-                                    final rendered = wholeArt == null || whole == null
-                                        ? null
-                                        : RenderedSwap(
-                                            art: wholeArt,
-                                            shutter: (m) {
-                                              final spec = CameraCatalog.byId(
-                                                ref.read(selectedCameraProvider)[m]!,
+                                ],
+                              ),
+                              child: Stack(
+                                children: [
+                                  // The desk the cameras rest on (seen between them mid-swap).
+                                  const Positioned.fill(child: ColoredBox(color: Color(0xFF0C0B0A))),
+                                  Probe(
+                                    'camera.swap',
+                                    child: AnimatedBuilder(
+                                      animation: _swap,
+                                      builder: (context, child) {
+                                        final moving = _committing || _swap.isAnimating || _swap.value != 0;
+                                        final other = mode == AppMode.film ? AppMode.digital : AppMode.film;
+                                        Widget picture(ui.Image? image, AppMode m) => image == null
+                                            // 3D: the model is the body; only its labels are missing.
+                                            ? (whole != null ? const SizedBox.shrink() : BodyStandIn(mode: m))
+                                            : RawImage(image: image, fit: BoxFit.fill);
+                                        // 3D: the bodies are drawn from the whole-body renders as they
+                                        // move; each viewfinder a still (live: retaken every frame).
+                                        final rendered = wholeArt == null || whole == null
+                                            ? null
+                                            : RenderedSwap(
+                                                art: wholeArt,
+                                                shutter: (m) {
+                                                  final spec = CameraCatalog.byId(
+                                                    ref.read(selectedCameraProvider)[m]!,
+                                                  );
+                                                  if (!spec.recordsVideo) return 'shutter';
+                                                  return m == AppMode.film ? 'run' : 'rec';
+                                                },
+                                                // (shutting as the camera stops; the
+                                                // other camera's shut, unless the live
+                                                // swipe switch is on)
+                                                viewfinder: (m, live) => live
+                                                    ? ValueListenableBuilder<ui.Image?>(
+                                                        valueListenable: CameraViewport.freeze,
+                                                        builder: (context, still, _) => ViewfinderShut(
+                                                          mode: m,
+                                                          still: still ?? _lastFrame[m],
+                                                        ),
+                                                      )
+                                                    : ViewfinderShut(
+                                                        mode: m,
+                                                        still: _lastFrame[m],
+                                                        progress: CameraViewport.liveUnder.value ? 0 : 1,
+                                                      ),
                                               );
-                                              if (!spec.recordsVideo) return 'shutter';
-                                              return m == AppMode.film ? 'run' : 'rec';
-                                            },
-                                            // (shutting as the camera stops; the
-                                            // other camera's shut, unless the live
-                                            // swipe switch is on)
-                                            viewfinder: (m, live) => live
-                                                ? ValueListenableBuilder<ui.Image?>(
-                                                    valueListenable: CameraViewport.freeze,
-                                                    builder: (context, still, _) => ViewfinderShut(
-                                                      mode: m,
-                                                      still: still ?? _lastFrame[m],
-                                                    ),
-                                                  )
-                                                : ViewfinderShut(
-                                                    mode: m,
-                                                    still: _lastFrame[m],
-                                                    progress: CameraViewport.liveUnder.value ? 0 : 1,
-                                                  ),
-                                          );
 
-                                    if (!moving) {
-                                      return SwapStage(
-                                        progress: 0,
-                                        dir: _dirFor(mode),
-                                        leaving: child!,
-                                        leavingMode: mode,
-                                        arriving: null,
-                                        arrivingMode: other,
-                                        liveArriving: false,
-                                        rendered: rendered,
-                                      );
-                                    }
-                                    // After the commit, `mode` is already the arriving body.
-                                    return _committed
-                                        ? SwapStage(
-                                            progress: _swap.value,
-                                            dir: _dirFor(other),
-                                            // (shut by now: it stays so as it goes)
-                                            leaving: _outgoing != null && rendered == null
-                                                ? _pictureShutting(_outgoing!, other, shut: 1)
-                                                : picture(_outgoing, other),
-                                            leavingMode: other,
-                                            arriving: child,
-                                            arrivingMode: mode,
-                                            liveArriving: true,
-                                            rendered: rendered,
-                                          )
-                                        : SwapStage(
-                                            progress: _swap.value,
+                                        if (!moving) {
+                                          return SwapStage(
+                                            progress: 0,
                                             dir: _dirFor(mode),
-                                            leaving: _dragFace == null
-                                                ? child!
-                                                : Stack(
-                                                    fit: StackFit.expand,
-                                                    children: [
-                                                      // Kept alive (camera, state), not drawn.
-                                                      Visibility.maintain(visible: false, child: child!),
-                                                      _pictureShutting(_dragFace!, mode),
-                                                    ],
-                                                  ),
+                                            leaving: child!,
                                             leavingMode: mode,
-                                            arriving: picture(_lastLook[other], other),
+                                            arriving: null,
                                             arrivingMode: other,
                                             liveArriving: false,
                                             rendered: rendered,
                                           );
-                                  },
-                                  child: RepaintBoundary(
-                                    // 3D: the snapshots are of the face's widgets only (the
-                                    // model is drawn under them, posed).
-                                    key: whole != null ? null : _bodyKey,
-                                    child: Stack(
-                                      fit: StackFit.expand,
-                                      children: [
-                                        if (whole != null)
-                                          // The whole-body render with the controls on it.
-                                          Positioned.fill(
-                                            child: WholeFace(
-                                              key: ValueKey(mode),
-                                              art: wholeArt!,
-                                              body: whole,
-                                              mode: mode,
-                                              onSettings: settings,
-                                              onOpenSelector: _openSelector,
-                                              onOpenGallery: _openGallery,
-                                              processing: const ProcessingSpinner(),
-                                              overlayKey: _bodyKey,
-                                            ),
-                                          )
-                                        else ...[
-                                          // Leatherette or brushed metal; the texture tile is rendered
-                                          // once per body. No cross-fade: the new body slides in whole.
-                                          Positioned.fill(
-                                            child: switch (ref.watch(photoBodyProvider(mode))) {
-                                              // The rendered surface: chrome plates reach just
-                                              // below the top controls and just under the bottom row.
-                                              final art? => BodyBackdrop(
-                                                key: ValueKey(mode),
-                                                art: art,
-                                                mode: mode,
-                                                top: MediaQuery.paddingOf(context).top + 58,
-                                                bottom: MediaQuery.paddingOf(context).bottom + 12,
-                                              ),
-                                              null => Stack(
-                                                key: ValueKey(mode),
-                                                fit: StackFit.expand,
-                                                children: [
-                                                  SurfaceTexture(
-                                                    leather: mode == AppMode.film,
-                                                    base: mode == AppMode.film
-                                                        ? palette.body
-                                                        : palette.bodyHighlight,
-                                                    light: palette.bodyHighlight,
-                                                    dark: palette.bodyShadow,
+                                        }
+                                        // After the commit, `mode` is already the arriving body.
+                                        return _committed
+                                            ? SwapStage(
+                                                progress: _swap.value,
+                                                dir: _dirFor(other),
+                                                // (shut by now: it stays so as it goes)
+                                                leaving: _outgoing != null && rendered == null
+                                                    ? _pictureShutting(_outgoing!, other, shut: 1)
+                                                    : picture(_outgoing, other),
+                                                leavingMode: other,
+                                                arriving: child,
+                                                arrivingMode: mode,
+                                                liveArriving: true,
+                                                rendered: rendered,
+                                              )
+                                            : SwapStage(
+                                                progress: _swap.value,
+                                                dir: _dirFor(mode),
+                                                leaving: _dragFace == null
+                                                    ? child!
+                                                    : Stack(
+                                                        fit: StackFit.expand,
+                                                        children: [
+                                                          // Kept alive (camera, state), not drawn.
+                                                          Visibility.maintain(visible: false, child: child!),
+                                                          _pictureShutting(_dragFace!, mode),
+                                                        ],
+                                                      ),
+                                                leavingMode: mode,
+                                                arriving: picture(_lastLook[other], other),
+                                                arrivingMode: other,
+                                                liveArriving: false,
+                                                rendered: rendered,
+                                              );
+                                      },
+                                      child: RepaintBoundary(
+                                        // 3D: the snapshots are of the face's widgets only (the
+                                        // model is drawn under them, posed).
+                                        key: whole != null ? null : _bodyKey,
+                                        child: Stack(
+                                          fit: StackFit.expand,
+                                          children: [
+                                            if (whole != null)
+                                              // The whole-body render with the controls on it.
+                                              Positioned.fill(
+                                                child: Probe(
+                                                  'camera.face',
+                                                  child: WholeFace(
+                                                    key: ValueKey(mode),
+                                                    art: wholeArt!,
+                                                    body: whole,
+                                                    mode: mode,
+                                                    onSettings: settings,
+                                                    onOpenSelector: _openSelector,
+                                                    onOpenGallery: _openGallery,
+                                                    processing: const ProcessingSpinner(),
+                                                    overlayKey: _bodyKey,
                                                   ),
-                                                  // Studio light: a soft key from the top left,
-                                                  // the body falling off toward its bottom edge
-                                                  // (gradients: free to draw).
-                                                  const DecoratedBox(
-                                                    decoration: BoxDecoration(
-                                                      gradient: RadialGradient(
-                                                        center: Alignment(-0.7, -0.85),
-                                                        radius: 1.4,
-                                                        colors: [Color(0x1FFFFFFF), Color(0x00FFFFFF)],
+                                                ),
+                                              )
+                                            else ...[
+                                              // Leatherette or brushed metal; the texture tile is rendered
+                                              // once per body. No cross-fade: the new body slides in whole.
+                                              Positioned.fill(
+                                                child: switch (ref.watch(photoBodyProvider(mode))) {
+                                                  // The rendered surface: chrome plates reach just
+                                                  // below the top controls and just under the bottom row.
+                                                  final art? => BodyBackdrop(
+                                                    key: ValueKey(mode),
+                                                    art: art,
+                                                    mode: mode,
+                                                    top: MediaQuery.paddingOf(context).top + 58,
+                                                    bottom: MediaQuery.paddingOf(context).bottom + 12,
+                                                  ),
+                                                  null => Stack(
+                                                    key: ValueKey(mode),
+                                                    fit: StackFit.expand,
+                                                    children: [
+                                                      SurfaceTexture(
+                                                        leather: mode == AppMode.film,
+                                                        base: mode == AppMode.film
+                                                            ? palette.body
+                                                            : palette.bodyHighlight,
+                                                        light: palette.bodyHighlight,
+                                                        dark: palette.bodyShadow,
+                                                      ),
+                                                      // Studio light: a soft key from the top left,
+                                                      // the body falling off toward its bottom edge
+                                                      // (gradients: free to draw).
+                                                      const DecoratedBox(
+                                                        decoration: BoxDecoration(
+                                                          gradient: RadialGradient(
+                                                            center: Alignment(-0.7, -0.85),
+                                                            radius: 1.4,
+                                                            colors: [Color(0x1FFFFFFF), Color(0x00FFFFFF)],
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      const DecoratedBox(
+                                                        decoration: BoxDecoration(
+                                                          gradient: LinearGradient(
+                                                            begin: Alignment.topCenter,
+                                                            end: Alignment.bottomCenter,
+                                                            stops: [0, 0.12, 0.8, 1],
+                                                            colors: [
+                                                              Color(0x14FFFFFF),
+                                                              Color(0x00000000),
+                                                              Color(0x00000000),
+                                                              Color(0x40000000),
+                                                            ],
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                },
+                                              ),
+                                              SafeArea(
+                                                child: Column(
+                                                  children: [
+                                                    _TopBar(onSettings: settings),
+                                                    Expanded(
+                                                      child: Padding(
+                                                        padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+                                                        child: _ViewportBezel(
+                                                          mode: mode,
+                                                          child: const Probe(
+                                                            'camera.viewfinder',
+                                                            child: CameraViewport(),
+                                                          ),
+                                                        ),
                                                       ),
                                                     ),
-                                                  ),
-                                                  const DecoratedBox(
-                                                    decoration: BoxDecoration(
-                                                      gradient: LinearGradient(
-                                                        begin: Alignment.topCenter,
-                                                        end: Alignment.bottomCenter,
-                                                        stops: [0, 0.12, 0.8, 1],
-                                                        colors: [
-                                                          Color(0x14FFFFFF),
-                                                          Color(0x00000000),
-                                                          Color(0x00000000),
-                                                          Color(0x40000000),
+                                                    const SizedBox(height: 8),
+                                                    Padding(
+                                                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
+                                                      child: Row(
+                                                        children: [
+                                                          Expanded(child: StockLabel(onOpen: _openSelector)),
+                                                          // Every digital body has the same W|T rocker, so
+                                                          // nothing pops in or out when switching bodies.
+                                                          // Film bodies have no zoom at all.
+                                                          if (mode == AppMode.digital) ...[
+                                                            const SizedBox(width: 12),
+                                                            const ZoomRocker(),
+                                                          ],
                                                         ],
                                                       ),
                                                     ),
-                                                  ),
-                                                ],
-                                              ),
-                                            },
-                                          ),
-                                          SafeArea(
-                                            child: Column(
-                                              children: [
-                                                _TopBar(onSettings: settings),
-                                                Expanded(
-                                                  child: Padding(
-                                                    padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
-                                                    child: _ViewportBezel(
-                                                      mode: mode,
-                                                      child: const CameraViewport(),
+                                                    Padding(
+                                                      padding: const EdgeInsets.fromLTRB(24, 14, 24, 18),
+                                                      child: Row(
+                                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                                        children: [
+                                                          GalleryButton(onOpen: _openGallery),
+                                                          const ShutterButton(),
+                                                          StockButton(onOpen: _openSelector),
+                                                        ],
+                                                      ),
                                                     ),
-                                                  ),
+                                                  ],
                                                 ),
-                                                const SizedBox(height: 8),
-                                                Padding(
-                                                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
-                                                  child: Row(
-                                                    children: [
-                                                      Expanded(child: StockLabel(onOpen: _openSelector)),
-                                                      // Every digital body has the same W|T rocker, so
-                                                      // nothing pops in or out when switching bodies.
-                                                      // Film bodies have no zoom at all.
-                                                      if (mode == AppMode.digital) ...[
-                                                        const SizedBox(width: 12),
-                                                        const ZoomRocker(),
-                                                      ],
-                                                    ],
-                                                  ),
-                                                ),
-                                                Padding(
-                                                  padding: const EdgeInsets.fromLTRB(24, 14, 24, 18),
-                                                  child: Row(
-                                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                                    children: [
-                                                      GalleryButton(onOpen: _openGallery),
-                                                      const ShutterButton(),
-                                                      StockButton(onOpen: _openSelector),
-                                                    ],
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ],
-                                      ],
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                      ),
                                     ),
                                   ),
-                                ),
-                                // The other camera's tag floats over the desk, not on the
-                                // body: it tucks away as a swap starts and springs back
-                                // out once the new body has settled.
-                                AnimatedBuilder(
-                                  animation: _swap,
-                                  builder: (context, _) => _ModePeek(
-                                    mode: mode,
-                                    onSwap: _tossByTap,
-                                    hidden: _committing || _swap.isAnimating || _swap.value != 0,
+                                  // The other camera's tag floats over the desk, not on the
+                                  // body: it tucks away as a swap starts and springs back
+                                  // out once the new body has settled.
+                                  AnimatedBuilder(
+                                    animation: _swap,
+                                    builder: (context, _) => Probe(
+                                      'camera.peek',
+                                      child: _ModePeek(
+                                        mode: mode,
+                                        onSwap: _tossByTap,
+                                        hidden: _committing || _swap.isAnimating || _swap.value != 0,
+                                      ),
+                                    ),
                                   ),
-                                ),
-                                const _DarkroomBannerOverlay(),
-                              ],
+                                  const Probe('camera.banner', child: _DarkroomBannerOverlay()),
+                                ],
+                              ),
                             ),
                           ),
                         ),

@@ -290,6 +290,14 @@ class Quality {
     _cooldown = 2;
   }
 
+  /// Sets the steps for a speed test plan's step: applied, not saved, not
+  /// logged (the run puts them back as they were after).
+  static void debugSteps(int gpuStep, int uiStep) {
+    _gpu = gpuStep.clamp(0, gpuSteps.length);
+    _ui = uiStep.clamp(0, uiSteps.length);
+    _apply();
+  }
+
   /// Back to full quality, the saved steps forgotten.
   static void reset() {
     _taken.clear();

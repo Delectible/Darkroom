@@ -1,0 +1,22 @@
+{
+  "name": "Corkboard",
+  "about": "The corkboard sliding in and out and scrolled, with each part taken away in turn.",
+  "steps": [
+    {"name": "slide in", "do": ["board in"]},
+    {"name": "rest", "do": ["still"]},
+    {"name": "scroll", "do": ["board scroll"]},
+    {"name": "no cork", "do": ["board scroll"], "set": {"hide": ["board.cork"]}},
+    {"name": "no prints", "do": ["board scroll"], "set": {"hide": ["board.prints"]}},
+    {"name": "no header", "do": ["board scroll"], "set": {"hide": ["board.header"]}},
+    {"name": "no party panel", "do": ["board scroll"], "set": {"hide": ["board.party"]}},
+    {"name": "no darkroom strip", "do": ["board scroll"], "set": {"hide": ["board.darkroom"]}},
+    {"name": "no frame", "do": ["board scroll"], "set": {"no frame": true}},
+    {"name": "no shadows", "do": ["board scroll"], "set": {"no shadows": true}},
+    {"name": "no paper wear", "do": ["board scroll"], "set": {"no wear": true}},
+    {"name": "no photos", "do": ["board scroll"], "set": {"no photos": true}},
+    {"name": "fast flicks", "do": [{"scroll": {"distance": 0.7, "ms": 160, "times": 8}}]},
+    {"name": "slow drags", "do": [{"scroll": {"distance": 0.3, "ms": 700, "times": 4}}]},
+    {"name": "as usual again", "do": ["board scroll"]},
+    {"name": "slide out", "do": ["out"]}
+  ]
+}

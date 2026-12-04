@@ -1,4 +1,7 @@
 import 'dart:async';
+
+import '../../../core/diagnostics/probe.dart';
+
 import 'dart:math' as math;
 import 'dart:ui' show PathMetric;
 
@@ -968,11 +971,14 @@ extension on SwapBody {
                   width: size.width + geo.cap,
                   top: 0,
                   height: size.height,
-                  child: SoftShadow(
-                    color: Colors.black.withValues(alpha: 0.7),
-                    blurRadius: 34,
-                    offset: Offset(-capSide * 6.0, 22),
-                    radius: 30,
+                  child: Probe(
+                    'body.shadow',
+                    child: SoftShadow(
+                      color: Colors.black.withValues(alpha: 0.7),
+                      blurRadius: 34,
+                      offset: Offset(-capSide * 6.0, 22),
+                      radius: 30,
+                    ),
                   ),
                 ),
               ],
@@ -995,7 +1001,10 @@ extension on SwapBody {
                     children: [
                       // (Debug > Speed Tests: swipes without the models)
                       if (!(moving && SpeedTests.no3d.value))
-                        LiveBodyView(key: const ValueKey('model'), body: live, fit: fit, pose: m),
+                        Probe(
+                          'body.model',
+                          child: LiveBodyView(key: const ValueKey('model'), body: live, fit: fit, pose: m),
+                        ),
                       if (LaunchPicture.fading case final shown? when !moving)
                         LaunchPictureFade(image: shown),
                     ],
@@ -1011,19 +1020,25 @@ extension on SwapBody {
             // (at rest too: the face plane is unchanged, labels lifted onto
             // key tops get the model's perspective)
             transform: camera.clone()..multiply(m),
-            child: BodyYaw(yaw: capSide * pose.tilt, child: face),
+            child: Probe(
+              'body.face',
+              child: BodyYaw(yaw: capSide * pose.tilt, child: face),
+            ),
           ),
         ),
         if (moving && live != null && !SpeedTests.noStrap.value)
           Positioned.fill(
             child: IgnorePointer(
-              child: _HangingStrap(
-                anchor: lug + Offset(0, _lugSlot * fit.s),
-                film: film,
-                side: capSide,
-                color: film ? const Color(0xFF3A2416) : const Color(0xFF17181B),
-                stitch: p.bodyHighlight,
-                length: size.height * (film ? 0.95 : 0.42),
+              child: Probe(
+                'body.strap',
+                child: _HangingStrap(
+                  anchor: lug + Offset(0, _lugSlot * fit.s),
+                  film: film,
+                  side: capSide,
+                  color: film ? const Color(0xFF3A2416) : const Color(0xFF17181B),
+                  stitch: p.bodyHighlight,
+                  length: size.height * (film ? 0.95 : 0.42),
+                ),
               ),
             ),
           ),

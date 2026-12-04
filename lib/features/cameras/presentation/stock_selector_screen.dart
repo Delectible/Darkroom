@@ -1,4 +1,7 @@
 import 'dart:async';
+
+import '../../../core/diagnostics/probe.dart';
+
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show Drag;
@@ -38,7 +41,7 @@ Future<void> showStockSelector(BuildContext context, AppMode mode) {
       opaque: false,
       transitionDuration: const Duration(milliseconds: 340),
       reverseTransitionDuration: const Duration(milliseconds: 280),
-      pageBuilder: (_, _, _) => StockSelectorScreen(mode: mode),
+      pageBuilder: (_, _, _) => Probe('picker', child: StockSelectorScreen(mode: mode)),
       transitionsBuilder: (context, animation, _, child) => SlideTransition(
         // Closing is a trigger (no finger tracking), so it leaves at speed
         // and eases off as it goes, rather than starting from a standstill.

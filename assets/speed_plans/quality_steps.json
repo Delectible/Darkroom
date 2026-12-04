@@ -1,0 +1,14 @@
+{
+  "name": "Quality steps",
+  "about": "The camera swipe at each of the quality manager's graphics steps (0 = full).",
+  "steps": [
+    {"name": "gpu 0", "set": {"quality gpu": 0}},
+    {"name": "gpu 1", "set": {"quality gpu": 1}},
+    {"name": "gpu 2", "set": {"quality gpu": 2}},
+    {"name": "gpu 3", "set": {"quality gpu": 3}},
+    {"name": "gpu 4", "set": {"quality gpu": 4}},
+    {"name": "gpu 5", "set": {"quality gpu": 5}},
+    {"name": "gpu 6", "set": {"quality gpu": 6}},
+    {"name": "ui 3", "set": {"quality ui": 3}}
+  ]
+}

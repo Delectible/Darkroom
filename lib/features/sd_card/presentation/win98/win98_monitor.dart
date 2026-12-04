@@ -1,4 +1,7 @@
 import 'dart:async';
+
+import '../../../../core/diagnostics/probe.dart';
+
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
@@ -158,49 +161,55 @@ class _ExplorerMonitorState extends ConsumerState<ExplorerMonitor> with SingleTi
                             clipBehavior: clip,
                             child: RepaintBoundary(
                               // A CRT's picture bulges (the scan lines with it).
-                              child: CrtWarp(
-                                on: d.crt,
-                                inPlace: widget.inPlace,
-                                child: Win98Glass(
-                                  child: Stack(
-                                    fit: StackFit.expand,
-                                    children: [
-                                      AnimatedBuilder(
-                                        animation: _degauss,
-                                        // the insets are the monitor's; inside it is all screen
-                                        child: MediaQuery.removePadding(
-                                          context: context,
-                                          removeTop: true,
-                                          removeBottom: true,
-                                          removeLeft: true,
-                                          removeRight: true,
-                                          child: widget.child,
-                                        ),
-                                        // Always a Transform (identity at rest): swapping it
-                                        // in and out would rebuild the screen's state.
-                                        builder: (context, child) => Transform(
-                                          alignment: Alignment.center,
-                                          transform: _degauss.isAnimating
-                                              ? _wobble(_degauss.value)
-                                              : Matrix4.identity(),
-                                          child: child,
-                                        ),
+                              child: Probe(
+                                'win98.screen',
+                                child: CrtWarp(
+                                  on: d.crt,
+                                  inPlace: widget.inPlace,
+                                  child: Probe(
+                                    'win98.picture',
+                                    child: Win98Glass(
+                                      child: Stack(
+                                        fit: StackFit.expand,
+                                        children: [
+                                          AnimatedBuilder(
+                                            animation: _degauss,
+                                            // the insets are the monitor's; inside it is all screen
+                                            child: MediaQuery.removePadding(
+                                              context: context,
+                                              removeTop: true,
+                                              removeBottom: true,
+                                              removeLeft: true,
+                                              removeRight: true,
+                                              child: Probe('win98.content', child: widget.child),
+                                            ),
+                                            // Always a Transform (identity at rest): swapping it
+                                            // in and out would rebuild the screen's state.
+                                            builder: (context, child) => Transform(
+                                              alignment: Alignment.center,
+                                              transform: _degauss.isAnimating
+                                                  ? _wobble(_degauss.value)
+                                                  : Matrix4.identity(),
+                                              child: child,
+                                            ),
+                                          ),
+                                          IgnorePointer(
+                                            child: AnimatedBuilder(
+                                              animation: _degauss,
+                                              builder: (context, _) => _degauss.isAnimating
+                                                  ? CustomPaint(painter: _RainbowPainter(_degauss.value))
+                                                  : const SizedBox.shrink(),
+                                            ),
+                                          ),
+                                          // (Run Speed Test: keeps the screen redrawing)
+                                          const IgnorePointer(child: SpeedTestPulse()),
+                                          if (_osd case (final label, final v))
+                                            IgnorePointer(
+                                              child: _Osd(label: label, value: v),
+                                            ),
+                                        ],
                                       ),
-                                      IgnorePointer(
-                                        child: AnimatedBuilder(
-                                          animation: _degauss,
-                                          builder: (context, _) => _degauss.isAnimating
-                                              ? CustomPaint(painter: _RainbowPainter(_degauss.value))
-                                              : const SizedBox.shrink(),
-                                        ),
-                                      ),
-                                      // (Run Speed Test: keeps the screen redrawing)
-                                      const IgnorePointer(child: SpeedTestPulse()),
-                                      if (_osd case (final label, final v))
-                                        IgnorePointer(
-                                          child: _Osd(label: label, value: v),
-                                        ),
-                                    ],
+                                    ),
                                   ),
                                 ),
                               ),
@@ -213,11 +222,14 @@ class _ExplorerMonitorState extends ConsumerState<ExplorerMonitor> with SingleTi
                           seeThrough(
                             IgnorePointer(
                               child: RepaintBoundary(
-                                child: CustomPaint(
-                                  painter: CrtGlassPainter(
-                                    pitch: d.res.scanline,
-                                    lines: false,
-                                    ratio: MediaQuery.devicePixelRatioOf(context),
+                                child: Probe(
+                                  'win98.glass',
+                                  child: CustomPaint(
+                                    painter: CrtGlassPainter(
+                                      pitch: d.res.scanline,
+                                      lines: false,
+                                      ratio: MediaQuery.devicePixelRatioOf(context),
+                                    ),
                                   ),
                                 ),
                               ),
@@ -229,7 +241,12 @@ class _ExplorerMonitorState extends ConsumerState<ExplorerMonitor> with SingleTi
                 ),
                 if (bezelOn)
                   IgnorePointer(
-                    child: RepaintBoundary(child: CustomPaint(painter: _BezelPainter(bezel, finish, radius))),
+                    child: RepaintBoundary(
+                      child: Probe(
+                        'win98.bezel',
+                        child: CustomPaint(painter: _BezelPainter(bezel, finish, radius)),
+                      ),
+                    ),
                   ),
                 if (bezelOn) ..._controls(size, bezel, finish, d, land),
               ],

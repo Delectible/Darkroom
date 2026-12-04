@@ -98,8 +98,9 @@ final _tools = <_Tool>[
     'The one to send: about ${SpeedTestRun.minutes} minutes, hands off. The app swipes between the cameras '
         'and through the corkboard and Darkroom 98 by itself, trying each speed setting in turn, with live '
         'numbers on top. At the end it shows a short result to copy and send. Every result is kept '
-        '(Earlier Results), so closing the window loses nothing. Run Plan runs the steps asked for '
-        'this round instead (loaded from the internet), usually a few minutes.',
+        '(Earlier Results), so closing the window loses nothing. Run Plan: a list of shorter tests, '
+        'each aimed at one thing (the camera swipe, Darkroom 98...), loaded from the internet so '
+        'they can change without an update.',
     (context, ref) async {
       final kept = await SpeedTestHistory.all();
       if (!context.mounted) return;
@@ -121,32 +122,34 @@ final _tools = <_Tool>[
       // (SpeedPlan), loaded now.
       SpeedPlan? plan;
       if (go == 1) {
-        try {
-          plan = await SpeedPlan.load();
-        } catch (e) {
-          if (context.mounted) {
-            await showWin98MessageBox(
-              context,
-              title: 'Speed Test',
-              message: 'The test plan couldn\'t be loaded: $e.',
-              icon: Win98MessageIcon.error,
-              buttons: const ['OK'],
-            );
-          }
+        final unreadable = <String>[];
+        final plans = await SpeedPlan.loadAll(unreadable: unreadable);
+        if (!context.mounted) return;
+        if (plans.isEmpty) {
+          await showWin98MessageBox(
+            context,
+            title: 'Speed Test',
+            message:
+                'No test plans could be loaded.${unreadable.isEmpty ? '' : ' ${unreadable.join('; ')}.'}',
+            icon: Win98MessageIcon.error,
+            buttons: const ['OK'],
+          );
           return;
         }
-        if (!context.mounted) return;
-        final ok = await showWin98MessageBox(
-          context,
-          title: 'Speed Test Plan',
-          message:
-              '"${plan.name}": ${plan.length} steps, about ${plan.minutes} minutes. Put the phone down '
-              'upright and don\'t touch it.'
-              '${plan.problems.isEmpty ? '' : '\n\nSkipped: ${plan.problems.join('; ')}.'}',
-          icon: Win98MessageIcon.question,
-          buttons: const ['Start', 'Cancel'],
-        );
-        if (ok != 0 || !context.mounted) return;
+        plan = await _pickPlan(context, plans, unreadable);
+        if (plan == null || !context.mounted) return;
+        if (plan.problems.isNotEmpty) {
+          final ok = await showWin98MessageBox(
+            context,
+            title: 'Speed Test Plan',
+            message:
+                'Some of "${plan.name}" can\'t run on this version and will be skipped: '
+                '${plan.problems.join('; ')}.',
+            icon: Win98MessageIcon.warning,
+            buttons: const ['Start', 'Cancel'],
+          );
+          if (ok != 0 || !context.mounted) return;
+        }
       }
       final container = ProviderScope.containerOf(context, listen: false);
       SpeedTestRun.header = () => _testHeader(container.read);
@@ -1190,6 +1193,77 @@ String _testHeader(_Read read) {
     _compressionSupport().replaceFirst('GPU texture compression: ', 'GPU compression: '),
   ].join('\n');
 }
+
+/// Run Plan: the test plans to choose from (SpeedPlan), each a button
+/// with how long it takes and what it's for. Null if none was chosen.
+Future<SpeedPlan?> _pickPlan(
+  BuildContext context,
+  List<SpeedPlan> plans,
+  List<String> unreadable,
+) => showWin98Window<SpeedPlan>(
+  context,
+  title: 'Test Plans',
+  width: 320,
+  icon: const PixelIconView(PixelIcon.views),
+  builder: (context) => Padding(
+    padding: const EdgeInsets.all(8),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          '${plans.first.builtIn ? 'The plans built into this version (GitHub didn\'t answer)' : 'The latest plans'}. '
+          'Put the phone down upright and don\'t touch it once one starts.',
+          style: W98.text,
+        ),
+        const SizedBox(height: 6),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 320),
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final p in plans)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Win98Button(
+                      onPressed: () => Navigator.of(context).pop(p),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${p.name}, ~${p.minutes} min',
+                              style: W98.text.copyWith(fontWeight: FontWeight.bold),
+                            ),
+                            if (p.about.isNotEmpty) Text(p.about, style: W98.text),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        if (unreadable.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text('Not readable: ${unreadable.join('; ')}', style: W98.text),
+        ],
+        const SizedBox(height: 6),
+        Align(
+          alignment: Alignment.centerRight,
+          child: Win98Button(
+            minWidth: 64,
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Cancel'),
+          ),
+        ),
+      ],
+    ),
+  ),
+);
 
 /// The kept speed test results, newest first: tap one to see and copy it.
 Future<void> _earlierResults(BuildContext context, List<({DateTime at, String text})> kept) =>

@@ -1,0 +1,11 @@
+{
+  "name": "Quick check",
+  "about": "One of everything, about a minute: swipe, corkboard, Darkroom 98, picker.",
+  "steps": [
+    {"name": "camera rest", "do": [{"rest": 4}]},
+    {"name": "camera swipe", "do": [{"swipe": {"times": 4}}]},
+    {"name": "picker", "do": ["picker"]},
+    {"name": "corkboard", "do": ["board in", "board scroll", "out"]},
+    {"name": "darkroom 98", "do": ["win98 in", "browse large", "out"]}
+  ]
+}

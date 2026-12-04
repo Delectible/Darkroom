@@ -13,18 +13,23 @@ import 'package:path_provider/path_provider.dart';
 import '../performance/quality.dart';
 import 'launch_timer.dart';
 import 'perf_recorder.dart';
+import 'probe.dart';
 import 'speed_tests.dart';
 
 /// A part of a step: what it does, about how long that takes (for the
 /// countdown), and whether it's about motion (judged on the frames drawn
 /// while something moved) or the screen at rest (all its frames).
 class _Phase {
-  const _Phase(this.name, this.seconds, this.act, {this.motion = true});
+  const _Phase(this.name, this.seconds, this.act, {this.motion = true, this.measure = true});
 
   final String name;
   final double seconds;
   final Future<void> Function(NavigatorState nav) act;
   final bool motion;
+
+  /// False for a plan's moves between measurements (a tap, opening a
+  /// screen): run, but given no row.
+  final bool measure;
 }
 
 /// One step of the run: phases on one screen, with switches on (and Fancy
@@ -39,7 +44,11 @@ class _Step {
     this.part = _Part.app,
     this.scale3d = 1,
     this.numbers = const {},
+    this.settle,
   });
+
+  /// Seconds to let things settle before its phases (null: the usual).
+  final double? settle;
 
   /// The 3D model's size for this step (SpeedTests.scale3d).
   final double scale3d;
@@ -401,7 +410,8 @@ class SpeedTestRun {
   static const _settle = 0.8, _fancyTime = 4.0;
 
   /// A drawing switch redraws the whole app from scratch: a little longer.
-  static double _settleOf(_Step s) => s.part == _Part.app || s.part == _Part.camera ? _settle : 1.5;
+  static double _settleOf(_Step s) =>
+      s.settle ?? (s.part == _Part.app || s.part == _Part.camera || s.part == _Part.plan ? _settle : 1.5);
 
   static double get _plannedSeconds => _secondsOf(_plan);
 
@@ -434,7 +444,8 @@ class SpeedTestRun {
     final total = _secondsOf(steps);
     final clock = Stopwatch()..start();
     final rows = {for (final p in _Part.values) p: <String>[]};
-    final details = <String>[];
+    final details = <String>[], probeRows = <String>[];
+    _qualityBefore = (Quality.gpu, Quality.ui);
     PerfRecorder.cpu3dMs.clear();
     PerfRecorder.gpu3dMs.clear();
     _viewBefore = null;
@@ -476,7 +487,7 @@ class SpeedTestRun {
         }
         SpeedTests.scale3d.value = s.scale3d;
         for (final MapEntry(:key, :value) in s.numbers.entries) {
-          if (!SpeedTests.set(key, value)) _notes.add('${s.name}: no setting "$key" = $value');
+          if (!await _apply(key, value)) _notes.add('${s.name}: no setting "$key" = $value');
         }
         if (s.classic) {
           stage = 'Fancy graphics off';
@@ -495,7 +506,17 @@ class SpeedTestRun {
             _Part.plan => '${s.name}: ${p.name}',
           };
           show();
+          if (!p.measure) {
+            try {
+              await p.act(navigator);
+            } catch (e) {
+              _notes.add('${s.name} ${p.name}: $e');
+            }
+            continue;
+          }
           final key = 'step $stepNo ${p.name}';
+          final probesBefore = Probes.snapshot();
+          Probes.resetMax();
           final renders = PerfRecorder.scene3d;
           final cpuFrom = PerfRecorder.cpu3dMs.length, gpuFrom = PerfRecorder.gpu3dMs.length;
           final time = Stopwatch()..start();
@@ -513,13 +534,21 @@ class SpeedTestRun {
           sampler.cancel();
           PerfRecorder.test = null;
           final perSecond = (PerfRecorder.scene3d - renders) / math.max(0.1, time.elapsedMilliseconds / 1000);
-          final name = s.variant || s.phases.length == 1 ? s.name : '${s.name} ${p.name}';
+          final measured = s.phases.where((q) => q.measure).length;
+          final name = s.variant || measured == 1 ? s.name : '${s.name} ${p.name}';
           final part = s.variant ? _Part.camera : s.part;
           rows[part]!.add(
             _row(name, PerfRecorder.framesOf(key), motion: p.motion, renders3d: perSecond, displayHz: hz),
           );
           // (the GPU's answers come a little after the step: a moment's grace)
           await Future<void>.delayed(const Duration(milliseconds: 150));
+          final frames = PerfRecorder.framesOf(key);
+          final probes = Probes.since(probesBefore, frames.where((f) => f.moving || !p.motion).length);
+          if (probes.isNotEmpty) {
+            probeRows.add(
+              '${name.padRight(_nameWidth)}${[for (final q in probes.take(part == _Part.plan ? 8 : 4)) '${q.name} ${q.perFrame.toStringAsFixed(2)}'].join(', ')}',
+            );
+          }
           if (part != _Part.board && part != _Part.win98) {
             details.add(
               _detail(
@@ -533,6 +562,7 @@ class SpeedTestRun {
           }
         }
         SpeedTests.allOff();
+        await _unapply();
         if (s.classic) {
           stage = 'Fancy graphics back on';
           show();
@@ -552,6 +582,7 @@ class SpeedTestRun {
       if (view != null) explorerShow?.call(view);
       Quality.paused = false;
       SpeedTests.allOff();
+      await _unapply();
       if ((fancy?.call() ?? wasFancy) != wasFancy) await setFancy?.call(wasFancy);
       navigator.popUntil((r) => r.isFirst);
       status.value = null;
@@ -569,6 +600,7 @@ class SpeedTestRun {
           states: [if (before != null) 'start: $before', if (after != null) 'end: $after'],
           head: head,
           details: details,
+          probes: probeRows,
           plan: plan,
         );
       } catch (e, st) {
@@ -699,6 +731,149 @@ class SpeedTestRun {
         '${'$byUi/$byGpu/$other'.padLeft(16)}';
   }
 
+  static (int, int) _qualityBefore = (0, 0);
+  static bool _strong = false;
+
+  /// The settings a plan can set besides the switches (SpeedTests): which
+  /// probes to hide, the quality manager's steps, and Android's stronger
+  /// request for the full refresh rate.
+  static bool _known(String key, Object? value) => switch (key) {
+    'hide' => value is List && value.every((v) => v is String),
+    'quality gpu' || 'quality ui' => value is num,
+    'strong 120' => value is bool,
+    '3D scale' => value is num && value > 0.1 && value <= 2,
+    _ => SpeedTests.byName(key) != null && value is bool,
+  };
+
+  static Future<bool> _apply(String key, Object? value) async {
+    if (!_known(key, value)) return false;
+    switch (key) {
+      case 'hide':
+        Probes.hide((value as List).cast<String>());
+      case 'quality gpu':
+        Quality.debugSteps((value as num).round(), Quality.ui);
+      case 'quality ui':
+        Quality.debugSteps(Quality.gpu, (value as num).round());
+      case 'strong 120':
+        _strong = value == true;
+        await _channel('strongVote', _strong);
+      default:
+        return SpeedTests.set(key, value);
+    }
+    return true;
+  }
+
+  /// Everything a step set put back.
+  static Future<void> _unapply() async {
+    Probes.hide(const []);
+    if ((Quality.gpu, Quality.ui) != _qualityBefore) Quality.debugSteps(_qualityBefore.$1, _qualityBefore.$2);
+    if (_strong) {
+      _strong = false;
+      await _channel('strongVote', false);
+    }
+  }
+
+  /// A plan's phase: a name (_phaseNamed), or one with numbers:
+  /// {"swipe": {"distance": 0.75, "ms": 320, "times": 6, "slow": false}},
+  /// {"rest": 5}, {"wait": 2}, {"scroll": {"distance": 0.5, "ms": 300, "times": 6}},
+  /// {"tap": [0.5, 0.9]}, {"drag": {"from": [0.5, 0.8], "to": [0.5, 0.2], "ms": 300}},
+  /// {"open": "picker"}, {"back": true}, {"home": true}. Fractions of the
+  /// screen; ms real time. Null if it isn't one.
+  static _Phase? _phaseFrom(Object? d) {
+    if (d is String) return _phaseNamed(d);
+    if (d is! Map || d.length != 1) return null;
+    final MapEntry(:key, :value) = d.entries.first;
+    final m = value is Map ? value : const {};
+    double n(String k, double or) => m[k] is num ? (m[k] as num).toDouble() : or;
+    Offset? at(Object? v) => v is List && v.length == 2 && v.every((x) => x is num)
+        ? Offset((v[0] as num).toDouble(), (v[1] as num).toDouble())
+        : null;
+    switch (key) {
+      case 'swipe':
+        final dist = n('distance', 0.75), ms = n('ms', 320).round(), times = n('times', 6).round();
+        final slow = m['slow'] == true;
+        return _Phase('swipe', times * (ms / 1000 + (slow ? 0.75 : 0.9)) + 0.5, (_) async {
+          for (var i = 0; i < times && !_stop; i++) {
+            await _swipe(Offset(dist * _toss(), 0), ms, slow: slow);
+            await _wait(slow ? 0.6 : 0.9);
+          }
+        });
+      case 'scroll':
+        final dist = n('distance', 0.5), ms = n('ms', 300).round(), times = n('times', 6).round();
+        return _Phase('scroll', times * (ms / 1000 + 0.5), (_) async {
+          for (var i = 0; i < times && !_stop; i++) {
+            await _swipe(Offset(0, i.isEven ? -dist : dist), ms);
+            await _wait(0.5);
+          }
+        });
+      case 'rest' when value is num:
+        return _Phase('rest', value.toDouble(), (_) => _wait(value.toDouble()), motion: false);
+      case 'wait' when value is num:
+        return _Phase('wait', value.toDouble(), (_) => _wait(value.toDouble()), measure: false);
+      case 'tap':
+        final p = at(value);
+        if (p == null) return null;
+        return _Phase('tap', 0.6, (_) async {
+          await _drag(p, p, 60);
+          await _wait(0.5);
+        }, measure: false);
+      case 'drag':
+        final from = at(m['from']), to = at(m['to']);
+        if (from == null || to == null) return null;
+        final ms = n('ms', 300).round();
+        return _Phase('drag', ms / 1000 + 0.6, (_) async {
+          await _drag(from, to, ms);
+          await _wait(0.5);
+        });
+      case 'open' when value is String:
+        return _Phase('open $value', 1.5, (_) async {
+          await _open(value);
+          await _wait(1);
+        }, measure: false);
+      case 'back':
+        return _Phase('back', 1, (nav) async {
+          await nav.maybePop();
+          await _wait(0.8);
+        }, measure: false);
+      case 'home':
+        return _Phase('home', 1, (nav) async {
+          nav.popUntil((r) => r.isFirst);
+          await _wait(0.8);
+        }, measure: false);
+    }
+    return null;
+  }
+
+  /// A plain drag from [from] to [to] (fractions of the screen) over [ms]:
+  /// one move a frame; a tap when they're the same.
+  static Future<void> _drag(Offset from, Offset to, int ms) async {
+    final view = WidgetsBinding.instance.platformDispatcher.implicitView;
+    if (view == null || _stop) return;
+    final size = view.physicalSize / view.devicePixelRatio;
+    Offset px(Offset f) => Offset(size.width * f.dx, size.height * f.dy);
+    final binding = GestureBinding.instance;
+    final pointer = 900 + _pointers++;
+    var stamp = const Duration(seconds: 2000);
+    var at = px(from);
+    binding.handlePointerEvent(PointerDownEvent(pointer: pointer, position: at, timeStamp: stamp));
+    if (from != to) {
+      final steps = math.max(4, (ms / 1000 * _hz).round());
+      for (var k = 1; k <= steps && !_stop; k++) {
+        await SchedulerBinding.instance.endOfFrame;
+        final next = px(Offset.lerp(from, to, k / steps)!);
+        stamp += Duration(microseconds: ms * 1000 ~/ steps);
+        binding.handlePointerEvent(
+          PointerMoveEvent(pointer: pointer, position: next, delta: next - at, timeStamp: stamp),
+        );
+        at = next;
+      }
+    } else {
+      await Future<void>.delayed(Duration(milliseconds: ms));
+      stamp += Duration(milliseconds: ms);
+    }
+    binding.handlePointerEvent(PointerUpEvent(pointer: pointer, position: at, timeStamp: stamp));
+  }
+
   /// A plan's phase by its name (SpeedPlan): null if there's none.
   static _Phase? _phaseNamed(String name) => switch (name) {
     'rest' => _rest,
@@ -741,6 +916,7 @@ class SpeedTestRun {
     List<String> states = const [],
     String? head,
     List<String> details = const [],
+    List<String> probes = const [],
     SpeedPlan? plan,
   }) async {
     final view = ui.PlatformDispatcher.instance.implicitView;
@@ -793,6 +969,7 @@ class SpeedTestRun {
             '${'3D cpu'.padLeft(10)}${'3D gpu'.padLeft(10)}${'drops ui/gpu/?'.padLeft(16)}',
         ...details,
       ],
+      if (probes.isNotEmpty) ...['', 'PROBES (UI-thread paint ms a frame, costliest first)', ...probes],
       if (_notes.isNotEmpty) ...['', 'PROBLEMS', ..._notes],
       '',
       'fps: frames a second while moving (at rest: all frames, the camera\'s rate). '
@@ -1047,18 +1224,29 @@ class SpeedTestBanner extends StatelessWidget {
   );
 }
 
-/// A speed test plan: steps written in the repository
-/// (`tool/speed_plan.json` on the `speed-plan` branch) and loaded by the
-/// phone when the run starts, so a new set of measurements needs no new
-/// build. Each step: a name, the phases to run ("swipe", "rest", "board
-/// scroll"... SpeedTestRun._phaseNamed), switches and numbers by their
-/// report label ("no 3D": true, "3D scale": 0.6), and optionally "classic"
-/// (Fancy graphics off).
+/// A speed test plan: a few minutes of steps aimed at one thing (the
+/// camera swipe, Darkroom 98...), written in the repository so a new set of
+/// measurements needs no new build. Plans are the `.json` files in
+/// `assets/speed_plans/`: the phone lists the folder as it is on the
+/// `speed-plan` branch (GitHub), else as built into the app.
+///
+/// A plan: {"name", "about", "steps": [...]}. A step: {"name", "do": [phases]
+/// (SpeedTestRun._phaseFrom: "swipe", {"rest": 5}, {"tap": [x, y]}...),
+/// "set": {settings by label: "no 3D": true, "3D scale": 0.6, "hide":
+/// ["body.face"], "quality gpu": 3, "strong 120": true}, "classic": true
+/// (Fancy graphics off), "repeat": 3, "settle": 2}. Everything set is put
+/// back after the step.
 class SpeedPlan {
-  SpeedPlan._(this.name, this._steps, this.problems);
+  SpeedPlan._(this.name, this.about, this._steps, this.problems, {this.builtIn = false});
 
   final String name;
+
+  /// What it's for, a line.
+  final String about;
   final List<_Step> _steps;
+
+  /// Loaded from the app itself (no connection, or GitHub didn't answer).
+  final bool builtIn;
 
   /// How many steps it has.
   int get length => _steps.length;
@@ -1066,32 +1254,71 @@ class SpeedPlan {
   /// Lines of the plan that couldn't be used (shown before it runs).
   final List<String> problems;
 
-  static const url = 'https://raw.githubusercontent.com/delectible/darkroom/speed-plan/tool/speed_plan.json';
+  static const folder = 'assets/speed_plans';
+  static const _api = 'https://api.github.com/repos/delectible/darkroom/contents/$folder?ref=speed-plan';
 
   /// About how long it takes, in minutes.
   int get minutes => (SpeedTestRun._secondsOf(_steps) / 60).ceil();
 
-  /// Loads the plan (throws, in plain words, when it can't).
-  static Future<SpeedPlan> load() async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+  /// Every plan, by name: the repository's (the `speed-plan` branch) if it
+  /// answers, else the app's own. Plans that can't be read are left out,
+  /// named in [unreadable].
+  static Future<List<SpeedPlan>> loadAll({List<String>? unreadable}) async {
+    final texts = await _fromGitHub().catchError((Object _) => <String, String>{});
+    final builtIn = texts.isEmpty;
+    if (builtIn) texts.addAll(await _fromApp());
+    final plans = <SpeedPlan>[];
+    for (final MapEntry(key: file, value: text) in texts.entries) {
+      try {
+        plans.add(parse(text, builtIn: builtIn));
+      } catch (e) {
+        unreadable?.add('$file: $e');
+      }
+    }
+    plans.sort((a, b) => a.name.compareTo(b.name));
+    return plans;
+  }
+
+  static Future<Map<String, String>> _fromGitHub() async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
+    Future<String> get(String url) async {
+      final req = await client.getUrl(Uri.parse(url));
+      req.headers.set('Accept', 'application/vnd.github+json');
+      final res = await req.close().timeout(const Duration(seconds: 8));
+      final body = await res.transform(utf8.decoder).join().timeout(const Duration(seconds: 8));
+      if (res.statusCode != 200) throw 'GitHub said ${res.statusCode}';
+      return body;
+    }
+
     try {
-      // (a new address each time: the file is served through a cache)
-      final req = await client.getUrl(Uri.parse('$url?t=${DateTime.now().millisecondsSinceEpoch}'));
-      final res = await req.close().timeout(const Duration(seconds: 10));
-      final body = await res.transform(utf8.decoder).join().timeout(const Duration(seconds: 10));
-      if (res.statusCode != 200) throw 'the plan wasn\'t found (${res.statusCode})';
-      return parse(body);
-    } on SocketException {
-      throw 'no connection';
-    } on TimeoutException {
-      throw 'no answer from GitHub';
+      final list = jsonDecode(await get(_api));
+      if (list is! List) throw 'no folder';
+      final files = [
+        for (final f in list)
+          if (f is Map && '${f['name']}'.endsWith('.json') && f['download_url'] is String)
+            ('${f['name']}', f['download_url'] as String),
+      ];
+      // (a new address each time: the files are served through a cache)
+      final t = DateTime.now().millisecondsSinceEpoch;
+      final bodies = await Future.wait([for (final (_, url) in files) get('$url?t=$t')]);
+      return {for (var i = 0; i < files.length; i++) files[i].$1: bodies[i]};
     } finally {
       client.close(force: true);
     }
   }
 
+  static Future<Map<String, String>> _fromApp() async {
+    try {
+      final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+      final files = manifest.listAssets().where((a) => a.startsWith('$folder/') && a.endsWith('.json'));
+      return {for (final f in files) f.split('/').last: await rootBundle.loadString(f)};
+    } catch (_) {
+      return {};
+    }
+  }
+
   @visibleForTesting
-  static SpeedPlan parse(String text) {
+  static SpeedPlan parse(String text, {bool builtIn = false}) {
     final raw = jsonDecode(text);
     if (raw is! Map || raw['steps'] is! List) throw 'the plan has no steps';
     final problems = <String>[];
@@ -1105,26 +1332,46 @@ class SpeedPlan {
       final doing = st['do'];
       final phases = <_Phase>[];
       for (final d in doing is List ? doing : [doing ?? 'swipe']) {
-        final p = d is String ? SpeedTestRun._phaseNamed(d) : null;
+        final p = SpeedTestRun._phaseFrom(d);
         if (p == null) {
-          problems.add('$name: no phase "$d"');
+          problems.add('$name: no phase ${jsonEncode(d)}');
         } else {
           phases.add(p);
         }
       }
       if (phases.isEmpty) continue;
       final set = st['set'];
-      final values = <String, Object?>{
-        if (set is Map)
-          for (final e in set.entries) '${e.key}': e.value,
-      };
-      for (final MapEntry(:key, :value) in values.entries) {
-        final known = key == '3D scale' ? value is num : SpeedTests.byName(key) != null && value is bool;
-        if (!known) problems.add('$name: no setting "$key" = $value');
+      final values = <String, Object?>{};
+      if (set is Map) {
+        for (final MapEntry(:key, :value) in set.entries) {
+          if (SpeedTestRun._known('$key', value)) {
+            values['$key'] = value;
+          } else {
+            problems.add('$name: no setting "$key" = ${jsonEncode(value)}');
+          }
+        }
       }
-      steps.add(_Step(name, phases, numbers: values, classic: st['classic'] == true, part: _Part.plan));
+      final repeat = st['repeat'] is int ? (st['repeat'] as int).clamp(1, 20) : 1;
+      for (var r = 1; r <= repeat; r++) {
+        steps.add(
+          _Step(
+            repeat == 1 ? name : '$name #$r',
+            phases,
+            numbers: values,
+            classic: st['classic'] == true,
+            settle: st['settle'] is num ? (st['settle'] as num).toDouble() : null,
+            part: _Part.plan,
+          ),
+        );
+      }
     }
     if (steps.isEmpty) throw 'none of the plan\'s steps can run';
-    return SpeedPlan._('${raw['name'] ?? 'unnamed'}', steps, problems);
+    return SpeedPlan._(
+      '${raw['name'] ?? 'unnamed'}',
+      '${raw['about'] ?? ''}',
+      steps,
+      problems,
+      builtIn: builtIn,
+    );
   }
 }

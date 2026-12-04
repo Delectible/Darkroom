@@ -106,4 +106,7 @@ On a plugin update, move the patch over.
 `flutter analyze lib test`, `flutter test` (SDK may be at
 `/tmp/flutter/bin`; set `FLUTTER_ROOT`). `dart format -l 110` on changed
 files only. Screens: `test/*_screens_test.dart`, `SHOTS=dir` for PNGs.
-Phone numbers: ask for Debug > Launch Timing / Performance Report.
+Phone numbers: ask for Debug > Launch Timing / Performance Report, or
+have him run a Speed Test plan (Debug > Run Speed Test > Run Plan): write or
+edit one in `assets/speed_plans/` and push it to the `speed-plan` branch, no
+build needed; `Probe('name')` parts can be hidden and are timed.

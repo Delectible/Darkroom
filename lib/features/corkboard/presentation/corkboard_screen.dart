@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../../../core/diagnostics/probe.dart';
 import '../../party/presentation/party_colors.dart';
 import '../../party/presentation/party_cork_panel.dart';
 import '../../party/presentation/party_home_screen.dart';
@@ -682,246 +683,263 @@ class _CorkboardScreenState extends ConsumerState<CorkboardScreen> with TickerPr
       child: Scaffold(
         backgroundColor: const Color(0xFF4A3220),
         // A wooden frame round the whole board.
-        body: CustomPaint(
-          foregroundPainter: SpeedTests.noWoodFrame.value
-              ? null
-              : const _WoodFrame(thickness: _WoodFrame.width),
-          child: Padding(
-            padding: const EdgeInsets.all(_WoodFrame.width),
-            child: ClipRect(
-              // (judders when shaken: see _shakeOff)
-              child: AnimatedBuilder(
-                animation: _shake,
-                builder: (context, child) {
-                  final t = _shake.value;
-                  final dx = _shake.isAnimating ? math.sin(t * math.pi * 9) * 14 * (1 - t) : 0.0;
-                  return Transform.translate(offset: Offset(dx, 0), child: child);
-                },
-                child: FadeTransition(
-                  opacity: _boardFade,
-                  child: Stack(
-                    children: [
-                      Positioned.fill(child: _CorkWall(scroll: _scroll)),
-                      // The prints are pinned to the cork: no bounce or stretch
-                      // past the ends, or they'd slide off the wall. They scroll
-                      // right up to the frame, under the status bar and the home
-                      // bar, rather than vanishing a strip short of the edges.
-                      Padding(
-                        padding: EdgeInsets.only(left: leftInset, right: rightInset),
-                        child: NotificationListener<ScrollNotification>(
-                          onNotification: _pullToClose,
-                          child: ScrollConfiguration(
-                            behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
-                            child: CustomScrollView(
-                              controller: _scroll,
-                              physics: const ClampingScrollPhysics(),
-                              // Build (and decode) prints well before they scroll into view.
-                              scrollCacheExtent: const ScrollCacheExtent.viewport(1.5),
-                              slivers: [
-                                SliverToBoxAdapter(child: SizedBox(height: topInset)),
-                                SliverToBoxAdapter(
-                                  child: _Header(
-                                    onBack: () => Navigator.of(context).pop(),
-                                    unsaved: unsaved,
-                                    total: developed.length,
-                                    saving: _saving,
-                                    onSaveAll: () => _saveAll(developed),
-                                  ),
-                                ),
-                                // The Studio's door, and Party Roll's beside it.
-                                SliverToBoxAdapter(
-                                  child: _Doors(
-                                    inStudio: inStudio.length,
-                                    onStudio: () => Navigator.of(context).push(StudioScreen.route()),
-                                  ),
-                                ),
-                                // Darkroom Party Roll: the event in hand.
-                                if (!SpeedTests.noStrips.value)
-                                  SliverToBoxAdapter(
-                                    child: _OnScreen(
-                                      child: PartyCorkPanel(
-                                        tray: (m, now) => _Tray(item: m, now: now),
-                                      ),
-                                    ),
-                                  ),
-                                if (_BoardFilters.worthShowing(onBoard, stars))
-                                  SliverToBoxAdapter(
-                                    child: _BoardFilters(
-                                      items: onBoard,
-                                      starred: _starredOnly,
-                                      hasStars: onBoard.any((m) => stars.contains(m.id)),
-                                      onStarred: (v) => setState(() => _starredOnly = v),
-                                      stock: _stockFilter,
-                                      month: _monthFilter,
-                                      origin: _originFilter,
-                                      onStock: (v) => setState(() => _stockFilter = v),
-                                      onMonth: (v) => setState(() => _monthFilter = v),
-                                      onOrigin: (v) => setState(() => _originFilter = v),
-                                    ),
-                                  ),
-                                if (inDarkroom.isNotEmpty && !SpeedTests.noStrips.value)
-                                  SliverToBoxAdapter(
-                                    child: Consumer(
-                                      builder: (context, ref, _) => _OnScreen(
-                                        child: _DarkroomStrip(
-                                          items: inDarkroom,
-                                          now: ref.watch(secondTickerProvider).value ?? DateTime.now(),
+        body: Probe(
+          'board',
+          child: CustomPaint(
+            foregroundPainter: SpeedTests.noWoodFrame.value
+                ? null
+                : const _WoodFrame(thickness: _WoodFrame.width),
+            child: Padding(
+              padding: const EdgeInsets.all(_WoodFrame.width),
+              child: ClipRect(
+                // (judders when shaken: see _shakeOff)
+                child: AnimatedBuilder(
+                  animation: _shake,
+                  builder: (context, child) {
+                    final t = _shake.value;
+                    final dx = _shake.isAnimating ? math.sin(t * math.pi * 9) * 14 * (1 - t) : 0.0;
+                    return Transform.translate(offset: Offset(dx, 0), child: child);
+                  },
+                  child: FadeTransition(
+                    opacity: _boardFade,
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: Probe('board.cork', child: _CorkWall(scroll: _scroll)),
+                        ),
+                        // The prints are pinned to the cork: no bounce or stretch
+                        // past the ends, or they'd slide off the wall. They scroll
+                        // right up to the frame, under the status bar and the home
+                        // bar, rather than vanishing a strip short of the edges.
+                        Padding(
+                          padding: EdgeInsets.only(left: leftInset, right: rightInset),
+                          child: NotificationListener<ScrollNotification>(
+                            onNotification: _pullToClose,
+                            child: ScrollConfiguration(
+                              behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
+                              child: Probe(
+                                'board.prints',
+                                child: CustomScrollView(
+                                  controller: _scroll,
+                                  physics: const ClampingScrollPhysics(),
+                                  // Build (and decode) prints well before they scroll into view.
+                                  scrollCacheExtent: const ScrollCacheExtent.viewport(1.5),
+                                  slivers: [
+                                    SliverToBoxAdapter(child: SizedBox(height: topInset)),
+                                    SliverToBoxAdapter(
+                                      child: Probe(
+                                        'board.header',
+                                        child: _Header(
+                                          onBack: () => Navigator.of(context).pop(),
+                                          unsaved: unsaved,
+                                          total: developed.length,
+                                          saving: _saving,
+                                          onSaveAll: () => _saveAll(developed),
                                         ),
                                       ),
                                     ),
-                                  ),
-                                if (shown.isEmpty)
-                                  const SliverFillRemaining(hasScrollBody: false, child: _EmptyBoard())
-                                else
-                                  SliverFadeTransition(
-                                    opacity: _gridFade,
-                                    sliver: SliverPadding(
-                                      padding: const EdgeInsets.fromLTRB(18, 18, 18, 40),
-                                      sliver: SliverGrid(
-                                        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                                          maxCrossAxisExtent: 220,
-                                          mainAxisSpacing: 26,
-                                          crossAxisSpacing: 22,
-                                          childAspectRatio: 0.78,
-                                        ),
-                                        delegate: SliverChildBuilderDelegate(childCount: shown.length, (
-                                          context,
-                                          i,
-                                        ) {
-                                          if (i >= _built) return const SizedBox.shrink();
-                                          final m = shown[i];
-                                          void open() => ref.read(hideModeProvider)
-                                              ? ref.read(hiddenPhotosProvider.notifier).toggle(m.id)
-                                              : _open(context, shown, m);
-                                          void unpin() => _unpin(m);
-                                          final falling = _falling.contains(m.id);
-                                          final pinned = inStudio.contains(m.id) && !m.isVideo
-                                              ? StudioSpot(
-                                                  pin:
-                                                      _pinColors[math.Random(m.id.hashCode)
-                                                          .nextInt(_pinColors.length)],
-                                                  onTap: () => _bringBack(m),
-                                                )
-                                              : m.isVideo
-                                              ? PinnedReel(
-                                                  item: m,
-                                                  onOpen: open,
-                                                  onPinTap: unpin,
-                                                  showPin: !falling,
-                                                )
-                                              : CameraCatalog.byId(m.cameraId).isInstant
-                                              ? PinnedInstant(
-                                                  item: m,
-                                                  spotKey: _spots.putIfAbsent(m.id, GlobalKey.new),
-                                                  onOpen: open,
-                                                  onPinTap: unpin,
-                                                  showPin: !falling,
-                                                )
-                                              : PinnedPrint(
-                                                  item: m,
-                                                  spotKey: _spots.putIfAbsent(m.id, GlobalKey.new),
-                                                  onOpen: open,
-                                                  onPinTap: unpin,
-                                                  showPin: !falling,
-                                                );
-                                          final marked = ref.watch(markedHiddenProvider(m.id));
-                                          final shownPin = marked
-                                              ? Stack(
-                                                  alignment: Alignment.center,
-                                                  children: [
-                                                    ColorFiltered(
-                                                      colorFilter: const ColorFilter.mode(
-                                                        Color(0xB0000000),
-                                                        BlendMode.srcATop,
-                                                      ),
-                                                      child: pinned,
-                                                    ),
-                                                    const IgnorePointer(
-                                                      child: Icon(
-                                                        Icons.visibility_off,
-                                                        color: Color(0xFFF3E9D8),
-                                                        size: 40,
-                                                      ),
-                                                    ),
-                                                  ],
-                                                )
-                                              : pinned;
-                                          final child = _Falling(
-                                            falling: falling,
-                                            pinColor:
-                                                _pinColors[math.Random(m.id.hashCode)
-                                                    .nextInt(_pinColors.length)],
-                                            pinAt: m.isVideo
-                                                ? const Alignment(-0.5, 0.72)
-                                                : Alignment.topCenter,
-                                            onFallen: () {
-                                              if (!_batch.contains(m.id)) unawaited(_discard(m));
-                                            },
-                                            child: KeyedSubtree(
-                                              key: _keys.putIfAbsent(m.id, GlobalKey.new),
-                                              child: shownPin,
+                                    // The Studio's door, and Party Roll's beside it.
+                                    SliverToBoxAdapter(
+                                      child: _Doors(
+                                        inStudio: inStudio.length,
+                                        onStudio: () => Navigator.of(context).push(StudioScreen.route()),
+                                      ),
+                                    ),
+                                    // Darkroom Party Roll: the event in hand.
+                                    if (!SpeedTests.noStrips.value)
+                                      SliverToBoxAdapter(
+                                        child: _OnScreen(
+                                          child: Probe(
+                                            'board.party',
+                                            child: PartyCorkPanel(
+                                              tray: (m, now) => _Tray(item: m, now: now),
                                             ),
-                                          );
-                                          if (!_animatePin(m, i)) {
-                                            return KeyedSubtree(key: ValueKey(m.id), child: child);
-                                          }
-                                          return _PinIn(
-                                            key: ValueKey(m.id),
-                                            delay: Duration(milliseconds: 40 * math.min(i, 8)),
-                                            child: child,
-                                          );
-                                        }),
+                                          ),
+                                        ),
                                       ),
-                                    ),
-                                  ),
-                                SliverToBoxAdapter(child: SizedBox(height: bottomInset)),
-                              ],
+                                    if (_BoardFilters.worthShowing(onBoard, stars))
+                                      SliverToBoxAdapter(
+                                        child: _BoardFilters(
+                                          items: onBoard,
+                                          starred: _starredOnly,
+                                          hasStars: onBoard.any((m) => stars.contains(m.id)),
+                                          onStarred: (v) => setState(() => _starredOnly = v),
+                                          stock: _stockFilter,
+                                          month: _monthFilter,
+                                          origin: _originFilter,
+                                          onStock: (v) => setState(() => _stockFilter = v),
+                                          onMonth: (v) => setState(() => _monthFilter = v),
+                                          onOrigin: (v) => setState(() => _originFilter = v),
+                                        ),
+                                      ),
+                                    if (inDarkroom.isNotEmpty && !SpeedTests.noStrips.value)
+                                      SliverToBoxAdapter(
+                                        child: Consumer(
+                                          builder: (context, ref, _) => _OnScreen(
+                                            child: Probe(
+                                              'board.darkroom',
+                                              child: _DarkroomStrip(
+                                                items: inDarkroom,
+                                                now: ref.watch(secondTickerProvider).value ?? DateTime.now(),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    if (shown.isEmpty)
+                                      const SliverFillRemaining(hasScrollBody: false, child: _EmptyBoard())
+                                    else
+                                      SliverFadeTransition(
+                                        opacity: _gridFade,
+                                        sliver: SliverPadding(
+                                          padding: const EdgeInsets.fromLTRB(18, 18, 18, 40),
+                                          sliver: SliverGrid(
+                                            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                                              maxCrossAxisExtent: 220,
+                                              mainAxisSpacing: 26,
+                                              crossAxisSpacing: 22,
+                                              childAspectRatio: 0.78,
+                                            ),
+                                            delegate: SliverChildBuilderDelegate(childCount: shown.length, (
+                                              context,
+                                              i,
+                                            ) {
+                                              if (i >= _built) return const SizedBox.shrink();
+                                              final m = shown[i];
+                                              void open() => ref.read(hideModeProvider)
+                                                  ? ref.read(hiddenPhotosProvider.notifier).toggle(m.id)
+                                                  : _open(context, shown, m);
+                                              void unpin() => _unpin(m);
+                                              final falling = _falling.contains(m.id);
+                                              final pinned = inStudio.contains(m.id) && !m.isVideo
+                                                  ? StudioSpot(
+                                                      pin:
+                                                          _pinColors[math.Random(m.id.hashCode)
+                                                              .nextInt(_pinColors.length)],
+                                                      onTap: () => _bringBack(m),
+                                                    )
+                                                  : m.isVideo
+                                                  ? PinnedReel(
+                                                      item: m,
+                                                      onOpen: open,
+                                                      onPinTap: unpin,
+                                                      showPin: !falling,
+                                                    )
+                                                  : CameraCatalog.byId(m.cameraId).isInstant
+                                                  ? PinnedInstant(
+                                                      item: m,
+                                                      spotKey: _spots.putIfAbsent(m.id, GlobalKey.new),
+                                                      onOpen: open,
+                                                      onPinTap: unpin,
+                                                      showPin: !falling,
+                                                    )
+                                                  : PinnedPrint(
+                                                      item: m,
+                                                      spotKey: _spots.putIfAbsent(m.id, GlobalKey.new),
+                                                      onOpen: open,
+                                                      onPinTap: unpin,
+                                                      showPin: !falling,
+                                                    );
+                                              final marked = ref.watch(markedHiddenProvider(m.id));
+                                              final shownPin = marked
+                                                  ? Stack(
+                                                      alignment: Alignment.center,
+                                                      children: [
+                                                        ColorFiltered(
+                                                          colorFilter: const ColorFilter.mode(
+                                                            Color(0xB0000000),
+                                                            BlendMode.srcATop,
+                                                          ),
+                                                          child: pinned,
+                                                        ),
+                                                        const IgnorePointer(
+                                                          child: Icon(
+                                                            Icons.visibility_off,
+                                                            color: Color(0xFFF3E9D8),
+                                                            size: 40,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    )
+                                                  : pinned;
+                                              final child = _Falling(
+                                                falling: falling,
+                                                pinColor:
+                                                    _pinColors[math.Random(m.id.hashCode)
+                                                        .nextInt(_pinColors.length)],
+                                                pinAt: m.isVideo
+                                                    ? const Alignment(-0.5, 0.72)
+                                                    : Alignment.topCenter,
+                                                onFallen: () {
+                                                  if (!_batch.contains(m.id)) unawaited(_discard(m));
+                                                },
+                                                child: KeyedSubtree(
+                                                  key: _keys.putIfAbsent(m.id, GlobalKey.new),
+                                                  child: shownPin,
+                                                ),
+                                              );
+                                              if (!_animatePin(m, i)) {
+                                                return KeyedSubtree(key: ValueKey(m.id), child: child);
+                                              }
+                                              return _PinIn(
+                                                key: ValueKey(m.id),
+                                                delay: Duration(milliseconds: 40 * math.min(i, 8)),
+                                                child: child,
+                                              );
+                                            }),
+                                          ),
+                                        ),
+                                      ),
+                                    SliverToBoxAdapter(child: SizedBox(height: bottomInset)),
+                                  ],
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      // More than a screen down: a tag pinned at the foot
-                      // takes you back up.
-                      Positioned(
-                        left: 14 + leftInset,
-                        bottom: 12 + bottomInset,
-                        child: AnimatedBuilder(
-                          animation: _scroll,
-                          builder: (context, _) {
-                            final far =
-                                _scroll.hasClients &&
-                                _scroll.position.hasViewportDimension &&
-                                _scroll.offset > _scroll.position.viewportDimension;
-                            return IgnorePointer(
-                              ignoring: !far,
-                              child: AnimatedSlide(
-                                offset: far ? Offset.zero : const Offset(0, 1.6),
-                                duration: const Duration(milliseconds: 260),
-                                curve: far ? Curves.easeOutBack : Curves.easeIn,
-                                child: _BackToTop(
-                                  onTap: () => unawaited(
-                                    _scroll.animateTo(
-                                      0,
-                                      duration: Duration(
-                                        milliseconds: (300 + _scroll.offset / 6).clamp(300, 900).round(),
+                        // More than a screen down: a tag pinned at the foot
+                        // takes you back up.
+                        Positioned(
+                          left: 14 + leftInset,
+                          bottom: 12 + bottomInset,
+                          child: AnimatedBuilder(
+                            animation: _scroll,
+                            builder: (context, _) {
+                              final far =
+                                  _scroll.hasClients &&
+                                  _scroll.position.hasViewportDimension &&
+                                  _scroll.offset > _scroll.position.viewportDimension;
+                              return IgnorePointer(
+                                ignoring: !far,
+                                child: AnimatedSlide(
+                                  offset: far ? Offset.zero : const Offset(0, 1.6),
+                                  duration: const Duration(milliseconds: 260),
+                                  curve: far ? Curves.easeOutBack : Curves.easeIn,
+                                  child: _BackToTop(
+                                    onTap: () => unawaited(
+                                      _scroll.animateTo(
+                                        0,
+                                        duration: Duration(
+                                          milliseconds: (300 + _scroll.offset / 6).clamp(300, 900).round(),
+                                        ),
+                                        curve: Curves.easeInOutCubic,
                                       ),
-                                      curve: Curves.easeInOutCubic,
                                     ),
                                   ),
                                 ),
-                              ),
-                            );
-                          },
+                              );
+                            },
+                          ),
                         ),
-                      ),
-                      // A note tucked in the corner of the frame: the shake.
-                      if (developed.isNotEmpty)
-                        Positioned(
-                          right: 10 + rightInset,
-                          bottom: 10 + bottomInset,
-                          child: const IgnorePointer(child: _ShakeNote()),
-                        ),
-                    ],
+                        // A note tucked in the corner of the frame: the shake.
+                        if (developed.isNotEmpty)
+                          Positioned(
+                            right: 10 + rightInset,
+                            bottom: 10 + bottomInset,
+                            child: const IgnorePointer(child: _ShakeNote()),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),

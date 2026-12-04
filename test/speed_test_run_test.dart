@@ -131,10 +131,18 @@ void main() {
     expect(SpeedTestRun.stateLine({'peakHz': double.nan, 'thermal': 99}), contains('heat ?'));
   });
 
-  test('the test plan in tool/ loads with every step and setting known', () {
-    final plan = SpeedPlan.parse(File('tool/speed_plan.json').readAsStringSync());
-    expect(plan.problems, isEmpty);
-    expect(plan.length, greaterThan(0));
+  test('every test plan in assets/speed_plans loads with each step and setting known', () {
+    final files = Directory('assets/speed_plans')
+        .listSync()
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.json'));
+    expect(files, isNotEmpty);
+    for (final f in files) {
+      final plan = SpeedPlan.parse(f.readAsStringSync());
+      expect(plan.problems, isEmpty, reason: f.path);
+      expect(plan.length, greaterThan(0));
+      expect(plan.about, isNotEmpty, reason: f.path);
+    }
   });
 
   test('a plan names what it can\'t use, and runs the rest', () {
@@ -144,6 +152,12 @@ void main() {
     expect(plan.name, 'x');
     expect(plan.length, 2);
     expect(plan.problems, ['a: no phase "fly"', 'a: no setting "warp" = 1']);
+    final more = SpeedPlan.parse(
+      '{"steps":[{"name":"t","do":[{"tap":[0.5,0.9]},{"swipe":{"times":2}},{"rest":3}],'
+      '"set":{"hide":["body.face"],"quality gpu":2,"3D scale":0.6},"repeat":2}]}',
+    );
+    expect(more.problems, isEmpty);
+    expect(more.length, 2);
     expect(() => SpeedPlan.parse('{"steps":[{"name":"c","do":"fly"}]}'), throwsA(isA<String>()));
   });
 }

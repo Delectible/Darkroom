@@ -1,0 +1,23 @@
+{
+  "name": "Darkroom 98",
+  "about": "Darkroom 98 sliding in and out and browsed, with each part of the screen taken away in turn.",
+  "steps": [
+    {"name": "slide in", "do": ["win98 in"]},
+    {"name": "rest", "do": ["still"]},
+    {"name": "redraw", "do": ["redraw"]},
+    {"name": "details", "do": ["browse details"]},
+    {"name": "small icons", "do": ["browse small"]},
+    {"name": "large icons", "do": ["browse large"]},
+    {"name": "no bezel", "do": ["browse large"], "set": {"hide": ["win98.bezel"]}},
+    {"name": "no glass", "do": ["browse large"], "set": {"hide": ["win98.glass"]}},
+    {"name": "no taskbar", "do": ["browse large"], "set": {"hide": ["win98.taskbar"]}},
+    {"name": "no desktop icons", "do": ["browse large"], "set": {"hide": ["win98.desktop"]}},
+    {"name": "no files", "do": ["browse large"], "set": {"hide": ["win98.files"]}},
+    {"name": "no bulge", "do": ["browse large"], "set": {"no bulge": true}},
+    {"name": "no pixels", "do": ["browse large"], "set": {"no pixels": true}},
+    {"name": "no scan lines", "do": ["browse large"], "set": {"no scan lines": true}},
+    {"name": "no thumbnails", "do": ["browse large"], "set": {"no thumbs": true}},
+    {"name": "as usual again", "do": ["browse large"]},
+    {"name": "slide out", "do": ["out"]}
+  ]
+}

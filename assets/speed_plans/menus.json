@@ -1,0 +1,8 @@
+{
+  "name": "Picker and Settings",
+  "about": "The film picker and the settings opening and closing, a few times each.",
+  "steps": [
+    {"name": "picker", "do": ["picker"], "repeat": 3},
+    {"name": "settings", "do": ["settings"], "repeat": 3}
+  ]
+}

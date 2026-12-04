@@ -1,4 +1,7 @@
 import 'dart:math' as math;
+
+import '../../../core/diagnostics/probe.dart';
+
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -37,7 +40,10 @@ Future<void> showSettingsSheet(BuildContext context) {
     context,
     // (the digital menu draws its own, so it moves with a pull down)
     backgroundColor: film ? _Manual.paper : const Color(0x00000000),
-    builder: (_, {required landscape}) => film ? _Manual(landscape: landscape) : _Menu(landscape: landscape),
+    builder: (_, {required landscape}) => Probe(
+      'settings',
+      child: film ? _Manual(landscape: landscape) : _Menu(landscape: landscape),
+    ),
   );
 }
 

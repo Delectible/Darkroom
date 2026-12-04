@@ -1296,17 +1296,18 @@ Future<int?> showWin98MessageBox(
                     ),
                     Padding(
                       padding: const EdgeInsets.only(bottom: 10),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
+                      // (wraps onto a second row when they don't fit across)
+                      child: Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 8,
+                        runSpacing: 6,
                         children: [
-                          for (var i = 0; i < buttons.length; i++) ...[
-                            if (i > 0) const SizedBox(width: 8),
+                          for (var i = 0; i < buttons.length; i++)
                             Win98Button(
                               minWidth: 76,
                               onPressed: () => Navigator.of(context).pop(i),
                               child: Text(buttons[i]),
                             ),
-                          ],
                         ],
                       ),
                     ),

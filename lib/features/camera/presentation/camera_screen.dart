@@ -531,6 +531,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
     unawaited(
       Future<void>.delayed(const Duration(milliseconds: 300), () {
         if (!mounted || _coveredByPage || ModalRoute.of(context)?.isCurrent != true) return;
+        _uncoverScreen();
         ref.read(cameraSessionProvider.notifier).setScreenVisible(true);
         _dropWhenLive();
       }),
@@ -1128,7 +1129,11 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
     }
     // The camera is released while the other screen is up: keep its last
     // frame in the viewfinder (seen as the panel slides in and away) until
-    // it's live again.
+    // it's live again. Under a sliding panel the whole camera screen is one
+    // picture of itself, as under Settings: drawn live, its layers (desk, 3D
+    // body, face) cost the Pixel ~5 ms a frame on top of the panel's own,
+    // and the slides dropped 11-44% of their frames (2.5.14 Speed Test).
+    if (slides) _coverScreen();
     _snapMoving();
     session.setScreenVisible(false);
     if (!mounted) return;
@@ -1184,6 +1189,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
       _releaseEdges();
       return;
     }
+    _uncoverScreen();
     PerfRecorder.mark('camera reopen', hold: const Duration(milliseconds: 1500));
     session.setScreenVisible(true);
     _dropWhenLive();

@@ -9,7 +9,7 @@ class AppInfo {
   /// What changed in this build, in plain words: Google Play's "What's new"
   /// (tool/play/whats_new.py). Replace it every build.
   static const latest =
-      'Smoother Corkboard and Darkroom 98 on Android: paper shading and pixel icons drawn once, not every frame.';
+      'Smoother Corkboard and Darkroom 98 on Android, sliding in and out too.';
 
   /// Help > About: the main ideas of each version, a few words each.
   static const revisions = <(String, List<String>)>[

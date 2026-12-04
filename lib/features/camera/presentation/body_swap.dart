@@ -955,7 +955,7 @@ extension on SwapBody {
       clipBehavior: Clip.none,
       fit: StackFit.expand,
       children: [
-        if (moving)
+        if (moving && !SpeedTests.noDeskShadow.value)
           // Shadow on the desk.
           Transform(
             transform: flat,
@@ -993,19 +993,26 @@ extension on SwapBody {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      LiveBodyView(key: const ValueKey('model'), body: live, fit: fit, pose: m),
+                      // (Debug > Speed Tests: swipes without the models)
+                      if (!(moving && SpeedTests.no3d.value))
+                        LiveBodyView(key: const ValueKey('model'), body: live, fit: fit, pose: m),
                       if (LaunchPicture.fading case final shown? when !moving)
                         LaunchPictureFade(image: shown),
                     ],
                   ),
                 ),
         ),
-        Transform(
+        // (Offstage: Debug > Speed Tests' swipes without the face, which
+        // stays built so the camera carries on)
+        Offstage(
           key: const ValueKey('face'),
-          // (at rest too: the face plane is unchanged, labels lifted onto
-          // key tops get the model's perspective)
-          transform: camera.clone()..multiply(m),
-          child: BodyYaw(yaw: capSide * pose.tilt, child: face),
+          offstage: moving && SpeedTests.noFace.value,
+          child: Transform(
+            // (at rest too: the face plane is unchanged, labels lifted onto
+            // key tops get the model's perspective)
+            transform: camera.clone()..multiply(m),
+            child: BodyYaw(yaw: capSide * pose.tilt, child: face),
+          ),
         ),
         if (moving && live != null && !SpeedTests.noStrap.value)
           Positioned.fill(

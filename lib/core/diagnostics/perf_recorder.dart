@@ -148,6 +148,31 @@ class PerfRecorder {
         (ui: f.build, gpu: f.raster, vsync: f.vsync, moving: f.moving),
   ];
 
+  /// The same frames with when each began after its vsync ([wait], ms) and
+  /// when the GPU thread was done with it ([span], ms from its vsync).
+  static List<({double ui, double gpu, int vsync, bool moving, double wait, double span})> detailOf(
+    String label,
+  ) => [
+    for (final f in _frames)
+      if (f.label == label || f.label.startsWith('$label · '))
+        (ui: f.build, gpu: f.raster, vsync: f.vsync, moving: f.moving, wait: f.wait, span: f.total),
+  ];
+
+  /// The 3D camera's renders: the UI thread's ms encoding each, and the ms
+  /// from handing it over until the GPU had done it (whole_body.dart). The
+  /// speed test takes each step's share by where the lists stood.
+  static final cpu3dMs = <double>[], gpu3dMs = <double>[];
+
+  static void cpu3d(double ms) => _keepLast(cpu3dMs, ms);
+  static void gpu3d(double ms) => _keepLast(gpu3dMs, ms);
+
+  /// (a speed test clears them first and adds a few tens of thousands at
+  /// most; outside one they're kept from growing for good)
+  static void _keepLast(List<double> list, double ms) {
+    list.add(ms);
+    if (list.length > 200000) list.removeRange(0, 100000);
+  }
+
   /// The last second's frames: how many, and the average UI / GPU ms (null
   /// before any). Frame timings arrive in batches, so it lags a little.
   static ({int fps, double ui, double gpu})? lastSecond() {

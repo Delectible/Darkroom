@@ -462,7 +462,12 @@ class LiveBody extends ChangeNotifier {
     void steer() {
       // (Debug > Speed Tests: 3D at 70%, cheaper edge smoothing)
       scene
-        ..renderScale = BodyQuality.base * BodyQuality.detail.value * (SpeedTests.small3d.value ? 0.7 : 1)
+        ..renderScale =
+            BodyQuality.base *
+            BodyQuality.detail.value *
+            (SpeedTests.small3d.value ? 0.7 : 1) *
+            SpeedTests.scale3d.value
+        ..maxGpuFramesInFlight = SpeedTests.pace3d.value ? 1 : 0
         ..antiAliasingMode = SpeedTests.cheapEdges.value || Quality.fxaa.value
             ? fs.AntiAliasingMode.fxaa
             : fs.AntiAliasingMode.auto;
@@ -1210,7 +1215,14 @@ class _FrameRing {
   void clear() {
     _textures.clear();
     _next = 0;
+    last = null;
   }
+
+  /// The last frame drawn from a copy (re-shown at 3D half rate), its size,
+  /// and whether the last paint re-showed it.
+  ui.Image? last;
+  Size? lastSize;
+  bool skipped = false;
 }
 
 class _BodyScenePainter extends CustomPainter {
@@ -1224,10 +1236,21 @@ class _BodyScenePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    PerfRecorder.scene3d++;
     final area = Offset.zero & size;
-    if (!_FrameRing.works) {
+    // (Debug > Speed Tests: every other frame re-shows the last render)
+    final last = ring.last;
+    if (SpeedTests.half3d.value && last != null && !ring.skipped && ring.lastSize == size) {
+      ring.skipped = true;
+      _draw(canvas, last, area);
+      return;
+    }
+    ring.skipped = false;
+    PerfRecorder.scene3d++;
+    final clock = Stopwatch()..start();
+    if (!_FrameRing.works || SpeedTests.noCopy.value) {
       scene.render(camera, canvas, viewport: area, pixelRatio: ratio);
+      ring.last = null;
+      _timeGpu(clock, null);
       return;
     }
     // Rendered onto a canvas that's thrown away: only its texture is kept.
@@ -1244,7 +1267,7 @@ class _BodyScenePainter extends CustomPainter {
       if (copy != null) {
         final commands = gpu.gpuContext.createCommandBuffer()
           ..copyTextureToTexture(gpu.TextureRegion(drawn), gpu.TextureDestinationRegion(copy));
-        commands.submit();
+        _timeGpu(clock, commands);
       }
     } catch (_) {
       _FrameRing.works = false;
@@ -1252,9 +1275,30 @@ class _BodyScenePainter extends CustomPainter {
       copy = null;
     }
     final image = (copy ?? drawn).asImage();
+    ring.last = copy == null ? null : image;
+    ring.lastSize = size;
+    _draw(canvas, image, area);
+  }
+
+  /// The 3D render's cost for the speed test: the UI thread's time encoding
+  /// it ([clock], so far), and how long until the GPU had done it (a command
+  /// buffer queued after it reports back; [commands], or an empty one).
+  static void _timeGpu(Stopwatch clock, gpu.CommandBuffer? commands) {
+    PerfRecorder.cpu3d(clock.elapsedMicroseconds / 1000);
+    final sent = Stopwatch()..start();
+    try {
+      (commands ?? gpu.gpuContext.createCommandBuffer()).submit(
+        completionCallback: (_) => PerfRecorder.gpu3d(sent.elapsedMicroseconds / 1000),
+      );
+    } catch (_) {
+      if (commands != null) rethrow;
+    }
+  }
+
+  void _draw(Canvas canvas, ui.Image image, Rect area) {
     canvas.drawImageRect(
       image,
-      Rect.fromLTWH(0, 0, drawn.width.toDouble(), drawn.height.toDouble()),
+      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
       area,
       Paint()..filterQuality = scene.filterQuality,
     );

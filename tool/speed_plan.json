@@ -1,0 +1,15 @@
+{
+  "name": "camera swipe, round 1",
+  "steps": [
+    {"name": "as usual", "do": ["swipe"]},
+    {"name": "no 3D", "set": {"no 3D": true}},
+    {"name": "pace 3D", "set": {"pace 3D": true}},
+    {"name": "no copy", "set": {"no copy": true}},
+    {"name": "3D half rate", "set": {"3D half rate": true}},
+    {"name": "3D 50%", "set": {"3D scale": 0.5}},
+    {"name": "no face", "set": {"no face": true}},
+    {"name": "no desk shadow", "set": {"no desk shadow": true}},
+    {"name": "no 3D, face, shadow", "set": {"no 3D": true, "no face": true, "no desk shadow": true, "no strap": true}},
+    {"name": "as usual again"}
+  ]
+}

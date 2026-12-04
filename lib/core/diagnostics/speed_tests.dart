@@ -36,6 +36,31 @@ class SpeedTests {
   /// Swipes without the hanging strap (its rope is simulated every frame).
   static final noStrap = ValueNotifier<bool>(false);
 
+  /// Swipes without the 3D models (the face, shadow and strap still move):
+  /// what the 3D costs, at the full refresh rate (drawn bodies run at 60).
+  static final no3d = ValueNotifier<bool>(false);
+
+  /// The 3D library's own pacing (re-show the last 3D frame while the GPU
+  /// is a frame behind) instead of always rendering. Keys may slip on the
+  /// body; tells whether the GPU is the limit.
+  static final pace3d = ValueNotifier<bool>(false);
+
+  /// The 3D frame drawn straight from the library's texture, without our
+  /// copy of it (one GPU copy a frame less).
+  static final noCopy = ValueNotifier<bool>(false);
+
+  /// The 3D model rendered every other frame (the last one re-shown between).
+  static final half3d = ValueNotifier<bool>(false);
+
+  /// Swipes without the face's widgets (labels, LCD, viewfinder) over the model.
+  static final noFace = ValueNotifier<bool>(false);
+
+  /// Swipes without the soft shadow on the desk under each body.
+  static final noDeskShadow = ValueNotifier<bool>(false);
+
+  /// The 3D model's size times this (1 = as usual; 3D 70% multiplies too).
+  static final scale3d = ValueNotifier<double>(1);
+
   // ---- the corkboard (each takes one thing off every print, or the board)
 
   /// The dog-ears drawn live with their blurs, as before 2.5.14.
@@ -128,6 +153,12 @@ class SpeedTests {
     'slow grain': slowGrain,
     'live vf': liveSwipe,
     'no strap': noStrap,
+    'no 3D': no3d,
+    'pace 3D': pace3d,
+    'no copy': noCopy,
+    '3D half rate': half3d,
+    'no face': noFace,
+    'no desk shadow': noDeskShadow,
     ..._drawing,
   };
 
@@ -193,13 +224,31 @@ class SpeedTests {
     for (final f in all) {
       f.value = false;
     }
+    scale3d.value = 1;
+  }
+
+  /// The switch called [name] (its label in the report), or null.
+  static ValueNotifier<bool>? byName(String name) => _named[name];
+
+  /// Sets a switch or a number by its label ("3D scale" takes a number):
+  /// false if there's none of that name or the value is the wrong kind.
+  static bool set(String name, Object? value) {
+    if (name == '3D scale') {
+      if (value is! num || value <= 0.1 || value > 2) return false;
+      scale3d.value = value.toDouble();
+      return true;
+    }
+    final f = _named[name];
+    if (f == null || value is! bool) return false;
+    f.value = value;
+    return true;
   }
 
   /// [flag]'s label in the report.
   static String nameOf(ValueNotifier<bool> flag) => _named.entries.firstWhere((e) => e.value == flag).key;
 
   /// Any switch flipped.
-  static final Listenable changed = Listenable.merge(_named.values.toList());
+  static final Listenable changed = Listenable.merge([..._named.values, scale3d]);
 
   /// For the report's header.
   static String get summary {
@@ -212,6 +261,7 @@ class SpeedTests {
     final on = [
       for (final MapEntry(key: name, value: v) in _named.entries)
         if (v.value) name,
+      if (scale3d.value != 1) '3D scale ${scale3d.value}',
     ];
     return on.isEmpty ? '' : ' [${on.join(', ')}]';
   }

@@ -98,7 +98,8 @@ final _tools = <_Tool>[
     'The one to send: about ${SpeedTestRun.minutes} minutes, hands off. The app swipes between the cameras '
         'and through the corkboard and Darkroom 98 by itself, trying each speed setting in turn, with live '
         'numbers on top. At the end it shows a short result to copy and send. Every result is kept '
-        '(Earlier Results), so closing the window loses nothing.',
+        '(Earlier Results), so closing the window loses nothing. Run Plan runs the steps asked for '
+        'this round instead (loaded from the internet), usually a few minutes.',
     (context, ref) async {
       final kept = await SpeedTestHistory.all();
       if (!context.mounted) return;
@@ -111,17 +112,49 @@ final _tools = <_Tool>[
             'Turn battery saver off first. The panel at the top shows how long is left '
             '(tap it to stop).',
         icon: Win98MessageIcon.question,
-        buttons: ['Start', if (kept.isNotEmpty) 'Earlier Results', 'Cancel'],
+        buttons: ['Start', 'Run Plan', if (kept.isNotEmpty) 'Earlier Results', 'Cancel'],
       );
       if (!context.mounted) return;
-      if (go == 1 && kept.isNotEmpty) return _earlierResults(context, kept);
-      if (go != 0) return;
+      if (go == 2 && kept.isNotEmpty) return _earlierResults(context, kept);
+      if (go != 0 && go != 1) return;
+      // Run Plan: the steps written in the repository for this round
+      // (SpeedPlan), loaded now.
+      SpeedPlan? plan;
+      if (go == 1) {
+        try {
+          plan = await SpeedPlan.load();
+        } catch (e) {
+          if (context.mounted) {
+            await showWin98MessageBox(
+              context,
+              title: 'Speed Test',
+              message: 'The test plan couldn\'t be loaded: $e.',
+              icon: Win98MessageIcon.error,
+              buttons: const ['OK'],
+            );
+          }
+          return;
+        }
+        if (!context.mounted) return;
+        final ok = await showWin98MessageBox(
+          context,
+          title: 'Speed Test Plan',
+          message:
+              '"${plan.name}": ${plan.length} steps, about ${plan.minutes} minutes. Put the phone down '
+              'upright and don\'t touch it.'
+              '${plan.problems.isEmpty ? '' : '\n\nSkipped: ${plan.problems.join('; ')}.'}',
+          icon: Win98MessageIcon.question,
+          buttons: const ['Start', 'Cancel'],
+        );
+        if (ok != 0 || !context.mounted) return;
+      }
       final container = ProviderScope.containerOf(context, listen: false);
       SpeedTestRun.header = () => _testHeader(container.read);
       final navigator = Navigator.of(context);
       unawaited(
         SpeedTestRun.run(
           navigator,
+          plan: plan,
           done: (text) {
             final c = navigator.context;
             if (c.mounted) unawaited(_showResults(c, text));

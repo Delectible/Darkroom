@@ -37,7 +37,15 @@ class _Step {
     this.classic = false,
     this.variant = false,
     this.part = _Part.app,
+    this.scale3d = 1,
+    this.numbers = const {},
   });
+
+  /// The 3D model's size for this step (SpeedTests.scale3d).
+  final double scale3d;
+
+  /// From a plan: switches and numbers set by name (SpeedTests.set).
+  final Map<String, Object?> numbers;
 
   final String name;
   final List<_Phase> phases;
@@ -54,7 +62,7 @@ class _Step {
 /// The results' sections: round the app, the camera swipe with each
 /// switch, the corkboard scrolled with each switch, Darkroom 98 browsed
 /// with each switch.
-enum _Part { app, camera, board, win98 }
+enum _Part { app, camera, board, win98, plan }
 
 /// Debug > Performance > Run Speed Test: the same few minutes on every
 /// phone, hands off. Part one goes through the app as a person would (the
@@ -279,6 +287,13 @@ class SpeedTestRun {
       variant: true,
     ),
     _Step('drawn bodies', [_swipes], classic: true, variant: true),
+    _Step('no 3D', [_swipes], flags: [SpeedTests.no3d], variant: true),
+    _Step('pace 3D', [_swipes], flags: [SpeedTests.pace3d], variant: true),
+    _Step('no copy', [_swipes], flags: [SpeedTests.noCopy], variant: true),
+    _Step('3D half rate', [_swipes], flags: [SpeedTests.half3d], variant: true),
+    _Step('no face', [_swipes], flags: [SpeedTests.noFace], variant: true),
+    _Step('no desk shadow', [_swipes], flags: [SpeedTests.noDeskShadow], variant: true),
+    _Step('3D 50%', [_swipes], scale3d: 0.5, variant: true),
     _Step('strong 120 ask', [_strongVote], variant: true),
     // Part three: the corkboard scrolled with each of its costs taken away.
     _Step('board', [_slideIn('corkboard'), _restAt('rest'), _boardScroll], part: _Part.board),
@@ -388,9 +403,11 @@ class SpeedTestRun {
   /// A drawing switch redraws the whole app from scratch: a little longer.
   static double _settleOf(_Step s) => s.part == _Part.app || s.part == _Part.camera ? _settle : 1.5;
 
-  static double get _plannedSeconds {
+  static double get _plannedSeconds => _secondsOf(_plan);
+
+  static double _secondsOf(List<_Step> steps) {
     var t = 1.5;
-    for (final s in _plan) {
+    for (final s in steps) {
       t += _settleOf(s) + s.phases.fold(0.0, (a, p) => a + p.seconds);
       if (s.classic) t += _fancyTime + 3;
     }
@@ -402,21 +419,31 @@ class SpeedTestRun {
 
   /// Runs the plan from the camera screen ([navigator] is popped to it
   /// first), then calls [done] with the results (also when stopped early).
-  static Future<void> run(NavigatorState navigator, {required void Function(String results) done}) async {
+  ///
+  /// With [plan] (a test plan loaded from the repository, SpeedPlan), its
+  /// steps instead of the usual ones.
+  static Future<void> run(
+    NavigatorState navigator, {
+    required void Function(String results) done,
+    SpeedPlan? plan,
+  }) async {
     if (running) return;
     _stop = false;
     _notes.clear();
-    final plan = _plan;
-    final total = _plannedSeconds;
+    final steps = plan?._steps ?? _plan;
+    final total = _secondsOf(steps);
     final clock = Stopwatch()..start();
     final rows = {for (final p in _Part.values) p: <String>[]};
+    final details = <String>[];
+    PerfRecorder.cpu3dMs.clear();
+    PerfRecorder.gpu3dMs.clear();
     _viewBefore = null;
     SpeedTests.watch();
     var stepNo = 0;
     var stage = 'Getting ready';
     void show() => status.value = SpeedTestStatus(
       step: stepNo,
-      of: plan.length,
+      of: steps.length,
       stage: stage,
       left: math.max(0, total - clock.elapsedMilliseconds / 1000),
       live: PerfRecorder.lastSecond(),
@@ -441,11 +468,15 @@ class SpeedTestRun {
       navigator.popUntil((r) => r.isFirst);
       await _wait(1.5);
       PerfRecorder.clear();
-      for (final s in plan) {
+      for (final s in steps) {
         if (_stop) break;
         stepNo++;
         for (final f in s.flags) {
           f.value = true;
+        }
+        SpeedTests.scale3d.value = s.scale3d;
+        for (final MapEntry(:key, :value) in s.numbers.entries) {
+          if (!SpeedTests.set(key, value)) _notes.add('${s.name}: no setting "$key" = $value');
         }
         if (s.classic) {
           stage = 'Fancy graphics off';
@@ -461,10 +492,12 @@ class SpeedTestRun {
             _Part.camera => 'swipe, ${s.name}',
             _Part.board => 'corkboard, ${s.name}: ${p.name}',
             _Part.win98 => 'Darkroom 98, ${s.name}: ${p.name}',
+            _Part.plan => '${s.name}: ${p.name}',
           };
           show();
           final key = 'step $stepNo ${p.name}';
           final renders = PerfRecorder.scene3d;
+          final cpuFrom = PerfRecorder.cpu3dMs.length, gpuFrom = PerfRecorder.gpu3dMs.length;
           final time = Stopwatch()..start();
           PerfRecorder.test = key;
           final hz = <double>[];
@@ -481,13 +514,25 @@ class SpeedTestRun {
           PerfRecorder.test = null;
           final perSecond = (PerfRecorder.scene3d - renders) / math.max(0.1, time.elapsedMilliseconds / 1000);
           final name = s.variant || s.phases.length == 1 ? s.name : '${s.name} ${p.name}';
-          rows[s.variant ? _Part.camera : s.part]!.add(
+          final part = s.variant ? _Part.camera : s.part;
+          rows[part]!.add(
             _row(name, PerfRecorder.framesOf(key), motion: p.motion, renders3d: perSecond, displayHz: hz),
           );
+          // (the GPU's answers come a little after the step: a moment's grace)
+          await Future<void>.delayed(const Duration(milliseconds: 150));
+          if (part != _Part.board && part != _Part.win98) {
+            details.add(
+              _detail(
+                name,
+                PerfRecorder.detailOf(key),
+                motion: p.motion,
+                cpu: PerfRecorder.cpu3dMs.sublist(math.min(cpuFrom, PerfRecorder.cpu3dMs.length)),
+                gpu: PerfRecorder.gpu3dMs.sublist(math.min(gpuFrom, PerfRecorder.gpu3dMs.length)),
+              ),
+            );
+          }
         }
-        for (final f in s.flags) {
-          f.value = false;
-        }
+        SpeedTests.allOff();
         if (s.classic) {
           stage = 'Fancy graphics back on';
           show();
@@ -523,6 +568,8 @@ class SpeedTestRun {
           seconds: clock.elapsed.inSeconds,
           states: [if (before != null) 'start: $before', if (after != null) 'end: $after'],
           head: head,
+          details: details,
+          plan: plan,
         );
       } catch (e, st) {
         // (whatever happens, the run ends with something to send)
@@ -608,6 +655,74 @@ class SpeedTestRun {
         '${vsync.padLeft(5)}${(displayHz.isEmpty ? '?' : _hzRange(displayHz)).padLeft(7)}';
   }
 
+  /// One line of TIMING for a phase: when frames started and finished
+  /// against their vsync, the 3D render's costs, and what came before each
+  /// skipped refresh.
+  static String _detail(
+    String name,
+    List<({double ui, double gpu, int vsync, bool moving, double wait, double span})> all, {
+    required bool motion,
+    required List<double> cpu,
+    required List<double> gpu,
+  }) {
+    final fs = motion ? all.where((f) => f.moving).toList() : all;
+    final head = name.padRight(_nameWidth);
+    if (fs.length < 3) return '$head-';
+    String ap(Iterable<double> v) {
+      final s = v.toList()..sort();
+      if (s.isEmpty) return '-';
+      final avg = s.reduce((a, b) => a + b) / s.length;
+      final p90 = s[math.min(s.length - 1, (s.length * 0.9).floor())];
+      return '${avg.toStringAsFixed(1)}/${p90.toStringAsFixed(1)}';
+    }
+
+    final period = 1000 / _hz;
+    final late = fs.where((f) => f.span > 2 * period).length;
+    // Each skipped refresh, put down to the frame before it.
+    var byUi = 0, byGpu = 0, other = 0;
+    for (var i = 1; i < fs.length; i++) {
+      final g = (fs[i].vsync - fs[i - 1].vsync) / 1000;
+      if (g <= 0 || g > (motion ? 250 : 1000)) continue;
+      final n = math.max(1, (g / period).round()) - 1;
+      if (n == 0) continue;
+      final before = fs[i - 1];
+      if (before.wait + before.ui > period) {
+        byUi += n;
+      } else if (before.span > 2 * period) {
+        byGpu += n;
+      } else {
+        other += n;
+      }
+    }
+    return '$head${ap(fs.map((f) => f.wait)).padLeft(9)}${ap(fs.map((f) => f.span)).padLeft(10)}'
+        '${'${(100 * late / fs.length).round()}%'.padLeft(5)}${ap(cpu).padLeft(10)}${ap(gpu).padLeft(10)}'
+        '${'$byUi/$byGpu/$other'.padLeft(16)}';
+  }
+
+  /// A plan's phase by its name (SpeedPlan): null if there's none.
+  static _Phase? _phaseNamed(String name) => switch (name) {
+    'rest' => _rest,
+    'swipe' => _swipes,
+    'strong swipe' => _strongVote,
+    'picker' => _openClose('picker'),
+    'settings' => _openClose('settings'),
+    'board in' => _slideIn('corkboard'),
+    'win98 in' => _slideIn('win98'),
+    'out' => _slideOut(),
+    'still' => _restAt('rest'),
+    'board scroll' => _boardScroll,
+    'browse' => _browse(),
+    'browse details' => _browse('details'),
+    'browse small' => _browse('small'),
+    'browse large' => _browse('large'),
+    'redraw' => _Phase('redraw', 4, (_) async {
+      pulse.value = true;
+      await _wait(4);
+      pulse.value = false;
+    }),
+    _ => null,
+  };
+
   /// The display's rates seen during a phase: "120", or "60-120".
   static String _hzRange(List<double> v) {
     final lo = v.reduce(math.min).round(), hi = v.reduce(math.max).round();
@@ -625,6 +740,8 @@ class SpeedTestRun {
     required int seconds,
     List<String> states = const [],
     String? head,
+    List<String> details = const [],
+    SpeedPlan? plan,
   }) async {
     final view = ui.PlatformDispatcher.instance.implicitView;
     var device = Platform.isIOS ? 'iPhone' : '?';
@@ -640,6 +757,7 @@ class SpeedTestRun {
         '${'3D/s'.padLeft(5)}${'max'.padLeft(5)}${'disp'.padLeft(7)}';
     return [
       'DARKROOM SPEED TEST${stopped ? ' (stopped early)' : ''}, ${seconds}s',
+      if (plan != null) 'plan: ${plan.name}',
       '$device, ${Platform.operatingSystem} ${Platform.operatingSystemVersion}',
       'screen ${px?.width.round()}x${px?.height.round()} @${view?.devicePixelRatio.toStringAsFixed(2)}x, '
           '${_hz.round()} Hz, ${Platform.numberOfProcessors} cores',
@@ -664,6 +782,17 @@ class SpeedTestRun {
         '${'DARKROOM 98'.padRight(_nameWidth)}$columns',
         ...rows[_Part.win98]!,
       ],
+      if (rows[_Part.plan]!.isNotEmpty) ...[
+        '',
+        '${'PLAN'.padRight(_nameWidth)}$columns',
+        ...rows[_Part.plan]!,
+      ],
+      if (details.isNotEmpty) ...[
+        '',
+        '${'TIMING'.padRight(_nameWidth)}${'wait'.padLeft(9)}${'span'.padLeft(10)}${'late'.padLeft(5)}'
+            '${'3D cpu'.padLeft(10)}${'3D gpu'.padLeft(10)}${'drops ui/gpu/?'.padLeft(16)}',
+        ...details,
+      ],
       if (_notes.isNotEmpty) ...['', 'PROBLEMS', ..._notes],
       '',
       'fps: frames a second while moving (at rest: all frames, the camera\'s rate). '
@@ -671,7 +800,12 @@ class SpeedTestRun {
           'a% (at rest): frames drawn with an animation running (should be 0). '
           'ms: average/90%. g99: the slowest 1% of GPU frames (ms). 3D/s: 3D camera renders a second. '
           'max: the fastest rate frames came while moving (below the screen = held back). '
-          'disp: the rate Android let apps draw at then (Android only).',
+          'disp: the rate Android let apps draw at then (Android only). '
+          'TIMING (ms, average/90%): wait: vsync to the UI thread starting the frame; span: vsync to '
+          'the GPU thread done with it; late: frames done over two refreshes after their vsync; '
+          '3D cpu: the UI thread encoding one 3D render; 3D gpu: from handing a 3D render over until the GPU '
+          'had done it; drops: what each skipped refresh followed (ui: the frame before ran past the next '
+          'vsync on the UI thread; gpu: it was done over two refreshes late; ?: neither).',
     ].join('\n');
   }
 
@@ -911,4 +1045,86 @@ class SpeedTestBanner extends StatelessWidget {
       );
     },
   );
+}
+
+/// A speed test plan: steps written in the repository
+/// (`tool/speed_plan.json` on the `speed-plan` branch) and loaded by the
+/// phone when the run starts, so a new set of measurements needs no new
+/// build. Each step: a name, the phases to run ("swipe", "rest", "board
+/// scroll"... SpeedTestRun._phaseNamed), switches and numbers by their
+/// report label ("no 3D": true, "3D scale": 0.6), and optionally "classic"
+/// (Fancy graphics off).
+class SpeedPlan {
+  SpeedPlan._(this.name, this._steps, this.problems);
+
+  final String name;
+  final List<_Step> _steps;
+
+  /// How many steps it has.
+  int get length => _steps.length;
+
+  /// Lines of the plan that couldn't be used (shown before it runs).
+  final List<String> problems;
+
+  static const url = 'https://raw.githubusercontent.com/delectible/darkroom/speed-plan/tool/speed_plan.json';
+
+  /// About how long it takes, in minutes.
+  int get minutes => (SpeedTestRun._secondsOf(_steps) / 60).ceil();
+
+  /// Loads the plan (throws, in plain words, when it can't).
+  static Future<SpeedPlan> load() async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+    try {
+      // (a new address each time: the file is served through a cache)
+      final req = await client.getUrl(Uri.parse('$url?t=${DateTime.now().millisecondsSinceEpoch}'));
+      final res = await req.close().timeout(const Duration(seconds: 10));
+      final body = await res.transform(utf8.decoder).join().timeout(const Duration(seconds: 10));
+      if (res.statusCode != 200) throw 'the plan wasn\'t found (${res.statusCode})';
+      return parse(body);
+    } on SocketException {
+      throw 'no connection';
+    } on TimeoutException {
+      throw 'no answer from GitHub';
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  @visibleForTesting
+  static SpeedPlan parse(String text) {
+    final raw = jsonDecode(text);
+    if (raw is! Map || raw['steps'] is! List) throw 'the plan has no steps';
+    final problems = <String>[];
+    final steps = <_Step>[];
+    for (final st in raw['steps'] as List) {
+      if (st is! Map || st['name'] is! String) {
+        problems.add('a step without a name');
+        continue;
+      }
+      final name = st['name'] as String;
+      final doing = st['do'];
+      final phases = <_Phase>[];
+      for (final d in doing is List ? doing : [doing ?? 'swipe']) {
+        final p = d is String ? SpeedTestRun._phaseNamed(d) : null;
+        if (p == null) {
+          problems.add('$name: no phase "$d"');
+        } else {
+          phases.add(p);
+        }
+      }
+      if (phases.isEmpty) continue;
+      final set = st['set'];
+      final values = <String, Object?>{
+        if (set is Map)
+          for (final e in set.entries) '${e.key}': e.value,
+      };
+      for (final MapEntry(:key, :value) in values.entries) {
+        final known = key == '3D scale' ? value is num : SpeedTests.byName(key) != null && value is bool;
+        if (!known) problems.add('$name: no setting "$key" = $value');
+      }
+      steps.add(_Step(name, phases, numbers: values, classic: st['classic'] == true, part: _Part.plan));
+    }
+    if (steps.isEmpty) throw 'none of the plan\'s steps can run';
+    return SpeedPlan._('${raw['name'] ?? 'unnamed'}', steps, problems);
+  }
 }

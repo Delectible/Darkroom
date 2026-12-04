@@ -130,4 +130,20 @@ void main() {
     expect(line, 'battery saver off, heat light, smooth display 60-max Hz, free RAM 6100 MB');
     expect(SpeedTestRun.stateLine({'peakHz': double.nan, 'thermal': 99}), contains('heat ?'));
   });
+
+  test('the test plan in tool/ loads with every step and setting known', () {
+    final plan = SpeedPlan.parse(File('tool/speed_plan.json').readAsStringSync());
+    expect(plan.problems, isEmpty);
+    expect(plan.length, greaterThan(0));
+  });
+
+  test('a plan names what it can\'t use, and runs the rest', () {
+    final plan = SpeedPlan.parse(
+      '{"name":"x","steps":[{"name":"a","do":["swipe","fly"],"set":{"no 3D":true,"warp":1}},{"name":"b"}]}',
+    );
+    expect(plan.name, 'x');
+    expect(plan.length, 2);
+    expect(plan.problems, ['a: no phase "fly"', 'a: no setting "warp" = 1']);
+    expect(() => SpeedPlan.parse('{"steps":[{"name":"c","do":"fly"}]}'), throwsA(isA<String>()));
+  });
 }

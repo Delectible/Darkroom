@@ -82,9 +82,11 @@ class PerfRecorder {
         if (!_on) return;
         final b = SchedulerBinding.instance;
         _sync(b.currentSystemFrameTimeStamp.inMicroseconds);
-        if (b.transientCallbackCount > 0 || _down > 0) {
-          _moving.add(b.currentSystemFrameTimeStamp.inMicroseconds);
-          if (_moving.length > 2000) _moving.remove(_moving.first);
+        // (an animation that goes on has asked for the next frame by now)
+        final animating = b.transientCallbackCount > 0;
+        if (animating || _down > 0) {
+          _moving[b.currentSystemFrameTimeStamp.inMicroseconds] = animating;
+          if (_moving.length > 2000) _moving.remove(_moving.keys.first);
         }
       });
       GestureBinding.instance.pointerRouter.addGlobalRoute((e) {
@@ -103,8 +105,10 @@ class PerfRecorder {
   static AppLifecycleListener? _lifecycle;
   static int _down = 0;
 
-  /// vsync times (µs) of frames drawn while something moved, until matched.
-  static final _moving = <int>{};
+  /// vsync times (µs) of frames drawn while something moved, until matched,
+  /// and whether an animation had asked for the frame after (false: only a
+  /// finger on the screen, which may be holding still).
+  static final _moving = <int, bool>{};
 
   /// Whether the frame of [vsync] was one drawn while something moved
   /// (matched to the nearest ms: the two clocks are the engine's).
@@ -112,16 +116,18 @@ class PerfRecorder {
   @visibleForTesting
   static bool debugAllMoving = false;
 
-  static bool _wasMoving(int vsync) {
-    if (debugAllMoving) return true;
-    if (_moving.remove(vsync)) return true;
-    for (final t in _moving) {
-      if ((t - vsync).abs() < 1000) {
-        _moving.remove(t);
-        return true;
+  static ({bool moving, bool animating}) _wasMoving(int vsync) {
+    if (debugAllMoving) return (moving: true, animating: true);
+    var a = _moving.remove(vsync);
+    if (a == null) {
+      for (final t in _moving.keys) {
+        if ((t - vsync).abs() < 1000) {
+          a = _moving.remove(t);
+          break;
+        }
       }
     }
-    return false;
+    return (moving: a != null, animating: a ?? false);
   }
 
   static void stop() {
@@ -150,12 +156,20 @@ class PerfRecorder {
 
   /// The same frames with when each began after its vsync ([wait], ms) and
   /// when the GPU thread was done with it ([span], ms from its vsync).
-  static List<({double ui, double gpu, int vsync, bool moving, double wait, double span})> detailOf(
-    String label,
-  ) => [
+  /// [animating]: an animation had asked for the frame after it.
+  static List<({double ui, double gpu, int vsync, bool moving, double wait, double span, bool animating})>
+  detailOf(String label) => [
     for (final f in _frames)
       if (f.label == label || f.label.startsWith('$label · '))
-        (ui: f.build, gpu: f.raster, vsync: f.vsync, moving: f.moving, wait: f.wait, span: f.total),
+        (
+          ui: f.build,
+          gpu: f.raster,
+          vsync: f.vsync,
+          moving: f.moving,
+          wait: f.wait,
+          span: f.total,
+          animating: f.animating,
+        ),
   ];
 
   /// The 3D camera's renders: the UI thread's ms encoding each, and the ms
@@ -200,13 +214,23 @@ class PerfRecorder {
     final budget = _budget;
     for (final t in timings) {
       final vsync = t.timestampInMicroseconds(ui.FramePhase.vsyncStart);
-      final moving = _wasMoving(vsync);
+      final (:moving, :animating) = _wasMoving(vsync);
       final build = t.buildDuration.inMicroseconds / 1000, raster = t.rasterDuration.inMicroseconds / 1000;
       final wait = t.vsyncOverhead.inMicroseconds / 1000;
       Quality.frame(build, raster, vsync, moving);
       final gap = _lastVsync == 0 ? 0.0 : (vsync - _lastVsync) / 1000;
       _lastVsync = vsync;
-      final f = _Frame(label, build, raster, t.totalSpan.inMicroseconds / 1000, vsync, moving, wait, gap);
+      final f = _Frame(
+        label,
+        build,
+        raster,
+        t.totalSpan.inMicroseconds / 1000,
+        vsync,
+        moving,
+        wait,
+        gap,
+        animating,
+      );
       _frames.add(f);
       // A hitch: a frame over twice the budget, or a gap in a steady run of
       // frames (the camera's own stream: 2.5x the usual gap, 50 ms+).
@@ -477,7 +501,20 @@ class PerfRecorder {
 }
 
 class _Frame {
-  const _Frame(this.label, this.build, this.raster, this.total, this.vsync, this.moving, this.wait, this.gap);
+  const _Frame(
+    this.label,
+    this.build,
+    this.raster,
+    this.total,
+    this.vsync,
+    this.moving,
+    this.wait,
+    this.gap,
+    this.animating,
+  );
+
+  /// An animation had asked for the next frame (not just a finger down).
+  final bool animating;
 
   final String label;
   final double build;

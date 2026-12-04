@@ -549,7 +549,7 @@ class SpeedTestRun {
           final name = s.variant || measured == 1 ? s.name : '${s.name} ${p.name}';
           final part = s.variant ? _Part.camera : s.part;
           rows[part]!.add(
-            _row(name, PerfRecorder.framesOf(key), motion: p.motion, renders3d: perSecond, displayHz: hz),
+            _row(name, PerfRecorder.detailOf(key), motion: p.motion, renders3d: perSecond, displayHz: hz),
           );
           // (the GPU's answers come a little after the step: a moment's grace)
           await Future<void>.delayed(const Duration(milliseconds: 150));
@@ -631,7 +631,15 @@ class SpeedTestRun {
     String name,
     List<({double ui, double gpu, int vsync, bool moving})> frames, {
     bool motion = true,
-  }) => _row(name, frames, motion: motion, renders3d: 0);
+  }) => _row(
+    name,
+    [
+      for (final f in frames)
+        (ui: f.ui, gpu: f.gpu, vsync: f.vsync, moving: f.moving, wait: 0.0, span: f.gpu, animating: true),
+    ],
+    motion: motion,
+    renders3d: 0,
+  );
 
   static double _toss() => (tossDirection?.call() ?? 1).toDouble();
 
@@ -650,7 +658,7 @@ class SpeedTestRun {
   /// (average/90th percentile) and the 3D camera's renders a second.
   static String _row(
     String name,
-    List<({double ui, double gpu, int vsync, bool moving})> all, {
+    List<({double ui, double gpu, int vsync, bool moving, double wait, double span, bool animating})> all, {
     required bool motion,
     required double renders3d,
     List<double> displayHz = const [],
@@ -664,6 +672,7 @@ class SpeedTestRun {
     for (var i = 1; i < fs.length; i++) {
       final g = fs[i].vsync - fs[i - 1].vsync;
       if (g <= 0 || g > (motion ? 250000 : 1000000)) continue; // (a new burst of motion)
+      if (motion && _idleGap(fs[i - 1], period / 1000)) continue;
       gapSum += g;
       gaps++;
       gapList.add(g);
@@ -704,7 +713,7 @@ class SpeedTestRun {
   /// skipped refresh.
   static String _detail(
     String name,
-    List<({double ui, double gpu, int vsync, bool moving, double wait, double span})> all, {
+    List<({double ui, double gpu, int vsync, bool moving, double wait, double span, bool animating})> all, {
     required bool motion,
     required List<double> cpu,
     required List<double> gpu,
@@ -730,6 +739,7 @@ class SpeedTestRun {
       final n = math.max(1, (g / period).round()) - 1;
       if (n == 0) continue;
       final before = fs[i - 1];
+      if (motion && _idleGap(before, period)) continue;
       if (before.wait + before.ui > period) {
         byUi += n;
       } else if (before.span > 2 * period) {
@@ -742,6 +752,16 @@ class SpeedTestRun {
         '${'${(100 * late / fs.length).round()}%'.padLeft(5)}${ap(cpu).padLeft(10)}${ap(gpu).padLeft(10)}'
         '${'$byUi/$byGpu/$other'.padLeft(16)}';
   }
+
+  /// Whether the refreshes after [f] went without a frame because nothing
+  /// asked for one: only a finger on the screen, holding still (the test's
+  /// finger before the swipe takes, or pausing before it lifts), no
+  /// animation running, and the frame on time on both threads. Not a drop:
+  /// nothing on the screen would have changed. ([period] in ms.)
+  static bool _idleGap(
+    ({double ui, double gpu, int vsync, bool moving, double wait, double span, bool animating}) f,
+    double period,
+  ) => !f.animating && f.wait + f.ui <= period && f.span <= 2 * period;
 
   static (int, int) _qualityBefore = (0, 0);
   static bool _strong = false;
@@ -985,7 +1005,8 @@ class SpeedTestRun {
       if (_notes.isNotEmpty) ...['', 'PROBLEMS', ..._notes],
       '',
       'fps: frames a second while moving (at rest: all frames, the camera\'s rate). '
-          'drop: refreshes with no new frame while moving (the screen is ${_hz.round()} Hz). '
+          'drop: refreshes with no new frame while moving (the screen is ${_hz.round()} Hz; not counted: '
+          'a finger holding still with no animation running, nothing to draw). '
           'a% (at rest): frames drawn with an animation running (should be 0). '
           'ms: average/90%. g99: the slowest 1% of GPU frames (ms). 3D/s: 3D camera renders a second. '
           'max: the fastest rate frames came while moving (below the screen = held back). '

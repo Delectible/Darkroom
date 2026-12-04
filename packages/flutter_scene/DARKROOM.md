@@ -29,6 +29,13 @@ The workers also run at most three at a time (`_workers`): they share the app's
 heap, and nine at once made garbage collections that held the UI thread
 ~280 ms (2.3.23 report); one at a time added 1.4 s to launch (2.3.24).
 
+`lib/src/surface.dart`: `Surface.swapchainDepth`, how many output
+textures each view rotates through (upstream: always 2; marked
+`DARKROOM PATCH`). The app sets 4 so it can draw each render's texture
+straight into its frame with Flutter's raster thread a few frames behind,
+instead of copying every render into textures of its own (2.5.19: the copy
+cost 0.3-1 ms of the UI thread a frame in a camera swipe).
+
 `lib/src/darkroom_trace.dart` (exported): `darkroomTrace`, called by the
 loader at its steps (document read, textures in, each texture upload of 5 ms+,
 materials in, meshes built, realized). Diagnostics only; the app sends them to

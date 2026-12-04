@@ -80,10 +80,11 @@ Shared event cameras, in progress: read **`docs/PARTY_ROLL.md`** first
 
 ## Our copy of flutter_scene
 
-`packages/flutter_scene` is flutter_scene 0.24.3 with four patches (half-size
+`packages/flutter_scene` is flutter_scene 0.24.3 with five patches (half-size
 textures where the GPU can't compress them; meshes built in slices; texture
 bytes handed to workers without copying the whole scene file, three at a
-time; transcoded textures kept on disk by the app, `TextureCache`) and a load
+time; transcoded textures kept on disk by the app, `TextureCache`; a deeper
+output-texture ring, `Surface.swapchainDepth`) and a load
 trace hook (`packages/flutter_scene/DARKROOM.md`). Now and then check pub.dev for a newer version: if it handles
 this itself, go back to the hosted package; else move the patches over.
 

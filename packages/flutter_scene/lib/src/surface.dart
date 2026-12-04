@@ -40,6 +40,14 @@ class Surface {
   //              this information.
   static const int _maxFramesInFlight = 2;
 
+  /// How many swapchain color textures each view rotates through
+  /// (DARKROOM PATCH: was always [_maxFramesInFlight]). Deeper, a texture
+  /// is only drawn over that many renders later: the app draws each
+  /// render's texture straight into its frame, with Flutter's raster
+  /// thread up to a few frames behind, instead of copying it out first.
+  /// Set before the first render.
+  static int swapchainDepth = _maxFramesInFlight;
+
   static const int _liveSweepThreshold = 16;
 
   /// Every constructed surface, weakly. A [Scene] owns its surface for as long
@@ -257,7 +265,7 @@ class _ViewSurface {
       );
     }
     final result = colors[sized.cursor];
-    sized.cursor = (sized.cursor + 1) % Surface._maxFramesInFlight;
+    sized.cursor = (sized.cursor + 1) % Surface.swapchainDepth; // DARKROOM PATCH
     _lastIssued = result;
     return result;
   }

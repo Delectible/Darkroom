@@ -602,14 +602,13 @@ class _StrapPainter extends CustomPainter {
     // (Quality.lightStrap: no shadow, highlights or stitching, the cheap
     // strap for a phone whose processor is the limit)
     final full = !Quality.lightStrap.value;
+    final whole = _poly(line.p);
     if (full) {
-      softStroke(
-        canvas,
-        _poly(line.slice(0, len), Offset(-side * 4.0, 10)),
-        24,
-        9,
-        Colors.black.withValues(alpha: 0.4),
-      );
+      canvas
+        ..save()
+        ..translate(-side * 4.0, 10);
+      softStroke(canvas, whole, 24, 9, Colors.black.withValues(alpha: 0.4));
+      canvas.restore();
     }
     final dark = Color.lerp(color, Colors.black, 0.35)!;
     final light = Color.lerp(color, const Color(0xFFE0B48A), 0.28)!;
@@ -843,22 +842,24 @@ class _StrapPainter extends CustomPainter {
   /// A cubic Bézier as points about 6 dp apart (the first is [a]).
   static List<Offset> _cubic(Offset a, Offset b, Offset c, Offset d) {
     final n = (((b - a).distance + (c - b).distance + (d - c).distance) / 6).ceil().clamp(2, 40);
-    return [
-      for (var k = 0; k <= n; k++)
-        () {
-          final t = k / n, u = 1 - t;
-          return a * (u * u * u) + b * (3 * u * u * t) + c * (3 * u * t * t) + d * (t * t * t);
-        }(),
-    ];
+    final out = List<Offset>.filled(n + 1, a);
+    for (var k = 1; k <= n; k++) {
+      final t = k / n, u = 1 - t;
+      final w0 = u * u * u, w1 = 3 * u * u * t, w2 = 3 * u * t * t, w3 = t * t * t;
+      out[k] = Offset(
+        a.dx * w0 + b.dx * w1 + c.dx * w2 + d.dx * w3,
+        a.dy * w0 + b.dy * w1 + c.dy * w2 + d.dy * w3,
+      );
+    }
+    return out;
   }
 
   /// A quadratic Bézier as points (the first is [a]).
   static List<Offset> _quad(Offset a, Offset c, Offset b) =>
       _cubic(a, a + (c - a) * (2 / 3), b + (c - b) * (2 / 3), b);
 
-  /// [p] as an open path (one call into the engine), moved by [shift].
-  static Path _poly(List<Offset> p, [Offset shift = Offset.zero]) =>
-      Path()..addPolygon(shift == Offset.zero ? p : [for (final o in p) o + shift], false);
+  /// [p] as an open path (one call into the engine).
+  static Path _poly(List<Offset> p) => Path()..addPolygon(p, false);
 
   /// Draws a [w] x [h] piece lying across the strap at [at] along it.
   void _across(Canvas canvas, _Line m, double at, double w, double h, void Function(Rect, Paint) draw) {

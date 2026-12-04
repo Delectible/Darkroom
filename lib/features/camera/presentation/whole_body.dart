@@ -460,6 +460,9 @@ class LiveBody extends ChangeNotifier {
     // full sharpness) for a fifth less GPU work and render memory.
     final px = WidgetsBinding.instance.platformDispatcher.views.firstOrNull?.physicalSize.width ?? 0;
     BodyQuality.init(px: px, low: DeviceMemory.low);
+    // Each render's texture is drawn as it is, not copied out: kept four
+    // renders before the library draws over it (_BodyScene).
+    fs.Surface.swapchainDepth = 4;
     void steer() {
       // (Debug > Speed Tests: 3D at 70%, cheaper edge smoothing)
       scene
@@ -1143,12 +1146,14 @@ class _RenderLivePart extends RenderBox {
 
 /// Draws [scene] seen by [camera], in step with the widgets over it.
 ///
-/// The library renders each frame into one of only two textures and draws
-/// that texture: with Flutter's frames overlapping (the UI thread a frame
-/// or two ahead of the GPU on a busy swipe) a frame could show the body
-/// already drawn for a later one, the keys on it a frame behind. Each
-/// frame's picture is copied into a ring of our own, deep enough that the
-/// GPU is done with it before it is drawn over.
+/// The library renders each frame into one of a ring of textures and draws
+/// that texture. With Flutter's frames overlapping (the UI thread a frame
+/// or two ahead of the GPU on a busy swipe), a ring of two could show the
+/// body already drawn for a later frame, the keys on it a frame behind. The
+/// ring is four deep (`Surface.swapchainDepth`, our patch to the library),
+/// so a frame's texture is still its own when it is drawn. Until 2.5.18
+/// each render was copied into a ring of our own instead: a third of a
+/// millisecond to a millisecond of the UI thread a frame in a swipe.
 class _BodyScene extends StatefulWidget {
   const _BodyScene({required this.scene, required this.camera});
 
@@ -1188,48 +1193,11 @@ class _BodySceneState extends State<_BodyScene> {
   );
 }
 
-/// Our own copies of the frames, used round in turn.
+/// The last render (re-shown at 3D half rate), its size, and whether the
+/// last paint re-showed it.
 class _FrameRing {
-  static const _depth = 3;
+  void clear() => last = null;
 
-  final List<gpu.Texture> _textures = [];
-  int _next = 0;
-
-  /// False once a copy failed (a backend without texture copies): the
-  /// library's own picture is drawn from then on.
-  static bool works = true;
-
-  gpu.Texture? take(gpu.Texture like) {
-    if (_textures.isNotEmpty) {
-      final t = _textures.first;
-      if (t.width != like.width || t.height != like.height || t.format != like.format) clear();
-    }
-    if (_textures.length < _depth) {
-      final t = gpu.gpuContext.createTexture(
-        gpu.StorageMode.devicePrivate,
-        like.width,
-        like.height,
-        format: like.format,
-        enableRenderTargetUsage: true,
-        enableShaderReadUsage: true,
-      );
-      _textures.add(t);
-      _next = _textures.length % _depth;
-      return t;
-    }
-    final t = _textures[_next];
-    _next = (_next + 1) % _depth;
-    return t;
-  }
-
-  void clear() {
-    _textures.clear();
-    _next = 0;
-    last = null;
-  }
-
-  /// The last frame drawn from a copy (re-shown at 3D half rate), its size,
-  /// and whether the last paint re-showed it.
   ui.Image? last;
   Size? lastSize;
   bool skipped = false;
@@ -1257,11 +1225,12 @@ class _BodyScenePainter extends CustomPainter {
     ring.skipped = false;
     PerfRecorder.scene3d++;
     final clock = Stopwatch()..start();
-    if (!_FrameRing.works || SpeedTests.noCopy.value) {
+    if (SpeedTests.noCopy.value) {
+      // (Debug > Speed Tests "no copy": the library draws its own picture)
       scene.render(camera, canvas, viewport: area, pixelRatio: ratio);
       _passes();
       ring.last = null;
-      _timeGpu(clock, null);
+      _timeGpu(clock);
       return;
     }
     // Rendered onto a canvas that's thrown away: only its texture is kept.
@@ -1269,29 +1238,18 @@ class _BodyScenePainter extends CustomPainter {
     scene.render(camera, Canvas(recorder), viewport: area, pixelRatio: ratio);
     recorder.endRecording().dispose();
     _passes();
-    final copying = Stopwatch()..start();
+    _timeGpu(clock);
     // (on phones the library's textures are Flutter GPU's own; the cast is
     // for the analyzer, which sees the library's stand-in type)
     final drawn = scene.surface.lastSwapchainColorTexture() as gpu.Texture?;
     if (drawn == null) return;
-    gpu.Texture? copy;
-    try {
-      copy = ring.take(drawn);
-      if (copy != null) {
-        final commands = gpu.gpuContext.createCommandBuffer()
-          ..copyTextureToTexture(gpu.TextureRegion(drawn), gpu.TextureDestinationRegion(copy));
-        _timeGpu(clock, commands);
-      }
-    } catch (_) {
-      _FrameRing.works = false;
-      ring.clear();
-      copy = null;
-    }
-    final image = (copy ?? drawn).asImage();
-    ring.last = copy == null ? null : image;
-    ring.lastSize = size;
+    final drawing = Stopwatch()..start();
+    final image = drawn.asImage();
+    ring
+      ..last = image
+      ..lastSize = size;
     _draw(canvas, image, area);
-    Probes.record('3d.copy', copying.elapsedMicroseconds);
+    Probes.record('3d.draw', drawing.elapsedMicroseconds);
   }
 
   /// The speed test's PROBES: the library's own timing of each pass of the
@@ -1309,18 +1267,18 @@ class _BodyScenePainter extends CustomPainter {
   }
 
   /// The 3D render's cost for the speed test: the UI thread's time encoding
-  /// it ([clock], so far), and how long until the GPU had done it (a command
-  /// buffer queued after it reports back; [commands], or an empty one).
-  static void _timeGpu(Stopwatch clock, gpu.CommandBuffer? commands) {
+  /// it ([clock], so far), and, while a speed test runs, how long until the
+  /// GPU had done it (an empty command buffer queued after it reports back;
+  /// not sent otherwise, a submit costs the UI thread too).
+  static void _timeGpu(Stopwatch clock) {
     PerfRecorder.cpu3d(clock.elapsedMicroseconds / 1000);
+    if (PerfRecorder.test == null) return;
     final sent = Stopwatch()..start();
     try {
-      (commands ?? gpu.gpuContext.createCommandBuffer()).submit(
+      gpu.gpuContext.createCommandBuffer().submit(
         completionCallback: (_) => PerfRecorder.gpu3d(sent.elapsedMicroseconds / 1000),
       );
-    } catch (_) {
-      if (commands != null) rethrow;
-    }
+    } catch (_) {}
   }
 
   void _draw(Canvas canvas, ui.Image image, Rect area) {

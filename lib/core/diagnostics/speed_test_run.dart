@@ -223,6 +223,16 @@ class SpeedTestRun {
     await _channel('strongVote', false);
   });
 
+  /// Keeps the screen from timing out (and locking) while a run is under
+  /// way: no taps reach Android or iOS during it, only the run's own.
+  static Future<void> _keepAwake(bool on) async {
+    try {
+      await MethodChannel(Platform.isIOS ? 'darkroom/device' : 'darkroom/display')
+          .invokeMethod<void>('keepAwake', on)
+          .timeout(const Duration(seconds: 3));
+    } catch (_) {}
+  }
+
   static Future<Object?> _channel(String method, [Object? args]) async {
     if (!Platform.isAndroid) return null;
     try {
@@ -465,6 +475,7 @@ class SpeedTestRun {
     // (the quality manager holds still: the run steps through its own
     // switches, and its own swipes aren't the person's)
     Quality.paused = true;
+    unawaited(_keepAwake(true));
     String? before, head;
     var wasFancy = true;
     try {
@@ -587,6 +598,7 @@ class SpeedTestRun {
       navigator.popUntil((r) => r.isFirst);
       status.value = null;
       await _channel('strongVote', false);
+      await _keepAwake(false);
       final after = await _state();
       try {
         head ??= header?.call();

@@ -110,6 +110,10 @@ import os
           UIScreen.main.brightness = CGFloat(min(1, v))
         }
         result(nil)
+      case "keepAwake":
+        // the screen kept on (true) or left to lock (false): a speed test
+        UIApplication.shared.isIdleTimerDisabled = (call.arguments as? Bool) == true
+        result(nil)
       case "cameraControl":
         // An iPhone with the Camera Control button (iOS 18+: only those let a
         // capture session take on-device controls).

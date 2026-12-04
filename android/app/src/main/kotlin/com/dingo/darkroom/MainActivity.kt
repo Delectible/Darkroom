@@ -460,6 +460,16 @@ open class MainActivity : FlutterActivity() {
                         voteFrameRate()
                         result.success(null)
                     }
+                    // the screen kept on (true) or left to time out (false):
+                    // while a speed test runs
+                    "keepAwake" -> {
+                        if (call.arguments == true) {
+                            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        } else {
+                            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        }
+                        result.success(null)
+                    }
                     // the phone's maker and model (speed test results)
                     "device" -> result.success("${Build.MANUFACTURER} ${Build.MODEL}")
                     // the back camera's telephoto, if it has one: the zoom at

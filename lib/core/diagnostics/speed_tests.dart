@@ -36,6 +36,9 @@ class SpeedTests {
   /// Swipes without the hanging strap (its rope is simulated every frame).
   static final noStrap = ValueNotifier<bool>(false);
 
+  /// The strap redrawn every other frame (still simulated every frame).
+  static final strapHalf = ValueNotifier<bool>(false);
+
   /// Swipes without the 3D models (the face, shadow and strap still move):
   /// what the 3D costs, at the full refresh rate (drawn bodies run at 60).
   static final no3d = ValueNotifier<bool>(false);
@@ -153,6 +156,7 @@ class SpeedTests {
     'slow grain': slowGrain,
     'live vf': liveSwipe,
     'no strap': noStrap,
+    'strap half rate': strapHalf,
     'no 3D': no3d,
     'pace 3D': pace3d,
     'no copy': noCopy,

@@ -1208,6 +1208,7 @@ class _HangingStrapState extends State<_HangingStrap> with SingleTickerProviderS
   static const _links = 18;
   late final Ticker _ticker = createTicker(_tick);
   final _frame = ValueNotifier<int>(0);
+  int _ticks = 0;
   late List<Offset> _p;
   late List<Offset> _was;
   Duration? _last;
@@ -1307,6 +1308,8 @@ class _HangingStrapState extends State<_HangingStrap> with SingleTickerProviderS
       final inward = (anchor.dx - _p[i].dx) * widget.side;
       if (inward > _maxInward) _p[i] = Offset(anchor.dx - widget.side * _maxInward, _p[i].dy);
     }
+    // (Debug > Speed Tests "strap half rate": redrawn every other frame)
+    if (SpeedTests.strapHalf.value && (_ticks++).isOdd) return;
     _frame.value++;
   }
 

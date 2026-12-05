@@ -13,6 +13,14 @@ matching section of **`docs/NOTES.md`** before changing an area
   before it goes to main (CI runs it again anyway).
 - Big changes: ask first. Open-ended visual changes: show 2–3 screenshot
   options before building.
+- **As few builds as possible.** Each build takes time and CI. Get it right
+  the first time: check the change properly here (tests, screenshots, the
+  data already in hand) rather than shipping a guess and fixing it in the
+  next build. Before asking for a "push", look for everything else worth
+  lumping in: pending fixes, the next experiment's switches and Speed Test
+  plans, so one build answers several questions. Prefer measuring with a
+  plan on the `speed-plan` branch (no build) over a build that only adds
+  measurements. Never suggest a build just to see.
 - Work on the session branch; commit freely. **"push"** (unless he says
   otherwise) = internal testing + TestFlight: fast-forward onto `main`
   (`git fetch origin main && git merge-base --is-ancestor origin/main HEAD

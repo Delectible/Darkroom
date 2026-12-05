@@ -1,10 +1,12 @@
 {
   "name": "Camera swipe by hand",
-  "about": "You swipe, then the test does: does a real finger (Android's touch boost) drop fewer frames? The banner says when it's your turn.",
+  "about": "You swipe, then the test does: does a real finger (Android's touch boost) drop fewer frames, and do the strap or 3D at half rate help real swipes? The banner says when it's your turn.",
   "steps": [
     {"name": "by hand", "do": [{"by hand": {"seconds": 12, "say": "Swipe between the cameras, one at a time"}}]},
     {"name": "test finger, after rest", "do": [{"wait": 4}, {"swipe": {"times": 1}}], "repeat": 3},
     {"name": "by hand, nothing drawn", "do": [{"by hand": {"seconds": 12, "say": "Swipe between the cameras again"}}], "set": {"no 3D": true, "no face": true, "no desk shadow": true, "no strap": true}},
-    {"name": "test finger, nothing drawn", "do": [{"wait": 4}, {"swipe": {"times": 1}}], "repeat": 2, "set": {"no 3D": true, "no face": true, "no desk shadow": true, "no strap": true}}
+    {"name": "test finger, nothing drawn", "do": [{"wait": 4}, {"swipe": {"times": 1}}], "repeat": 2, "set": {"no 3D": true, "no face": true, "no desk shadow": true, "no strap": true}},
+    {"name": "by hand, strap half rate", "do": [{"by hand": {"seconds": 12, "say": "Swipe between the cameras again"}}], "set": {"strap half rate": true}},
+    {"name": "by hand, 3D half rate", "do": [{"by hand": {"seconds": 12, "say": "Swipe between the cameras again"}}], "set": {"3D half rate": true}}
   ]
 }

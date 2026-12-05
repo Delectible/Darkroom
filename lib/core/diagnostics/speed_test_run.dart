@@ -223,6 +223,9 @@ class SpeedTestRun {
     await _channel('strongVote', false);
   });
 
+  /// A by-hand step's instruction (the banner shows it, big).
+  static final _hand = ValueNotifier<String?>(null);
+
   /// Keeps the screen from timing out (and locking) while a run is under
   /// way: no taps reach Android or iOS during it, only the run's own.
   static Future<void> _keepAwake(bool on) async {
@@ -468,7 +471,10 @@ class SpeedTestRun {
       stage: stage,
       left: math.max(0, total - clock.elapsedMilliseconds / 1000),
       live: PerfRecorder.lastSecond(),
+      hand: _hand.value,
     );
+    void onHand() => show();
+    _hand.addListener(onHand);
     // The panel first: nothing below may keep the run from showing it.
     show();
     final tick = Timer.periodic(const Duration(seconds: 1), (_) => show());
@@ -599,6 +605,9 @@ class SpeedTestRun {
       status.value = null;
       await _channel('strongVote', false);
       await _keepAwake(false);
+      _hand
+        ..removeListener(onHand)
+        ..value = null;
       final after = await _state();
       try {
         head ??= header?.call();
@@ -842,6 +851,24 @@ class SpeedTestRun {
         return _Phase('rest', value.toDouble(), (_) => _wait(value.toDouble()), motion: false);
       case 'wait' when value is num:
         return _Phase('wait', value.toDouble(), (_) => _wait(value.toDouble()), measure: false);
+      // Your turn: a few seconds of the real thing by hand (a real finger
+      // gets what the test's can't: Android's boost of the processor and
+      // the screen's rate on a touch). 3 s to get ready first.
+      case 'by hand':
+        final secs = value is num ? value.toDouble() : n('seconds', 10);
+        final say = m['say'] is String ? m['say'] as String : 'Swipe between the cameras';
+        return _Phase('by hand', secs + 3, (_) async {
+          for (var k = 3; k > 0 && !_stop; k--) {
+            _hand.value = 'GET READY ($k): $say';
+            await _wait(1);
+          }
+          final clock = Stopwatch()..start();
+          while (!_stop && clock.elapsedMilliseconds < secs * 1000) {
+            _hand.value = 'YOUR TURN (${(secs - clock.elapsedMilliseconds / 1000).ceil()} s): $say';
+            await _wait(0.25);
+          }
+          _hand.value = null;
+        });
       case 'tap':
         final p = at(value);
         if (p == null) return null;
@@ -1127,10 +1154,14 @@ class SpeedTestStatus {
     required this.stage,
     required this.left,
     this.live,
+    this.hand,
   });
 
   final int step, of;
   final String stage;
+
+  /// A by-hand step's instruction, or null (hands off).
+  final String? hand;
 
   /// Seconds left, about.
   final double left;
@@ -1247,7 +1278,17 @@ class SpeedTestBanner extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 3),
-                Text('Hands off the phone. Tap here to stop.', style: ink.copyWith(fontSize: 10)),
+                if (s.hand case final hand?)
+                  Text(
+                    hand,
+                    style: ink.copyWith(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: const Color(0xFFFFD54A),
+                    ),
+                  )
+                else
+                  Text('Hands off the phone. Tap here to stop.', style: ink.copyWith(fontSize: 10)),
               ],
             ),
           ),

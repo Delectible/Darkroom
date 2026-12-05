@@ -1259,6 +1259,8 @@ class _BodyScenePainter extends CustomPainter {
     final f = scene.renderStats.latest;
     if (f == null) return;
     Probes.record('3d.render', f.cpuMicros);
+    // (a count, not ms: draw calls a frame, both bodies)
+    Probes.record('3d draws (count)', f.counters.draws * 1000);
     for (final v in f.views) {
       for (final p in v.passes) {
         Probes.record('3d.${p.name}', p.cpuMicros);

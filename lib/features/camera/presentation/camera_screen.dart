@@ -123,6 +123,56 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
     } catch (_) {}
   }
 
+  /// The stills a page or sheet opens over (the viewfinder's, and with
+  /// [cover] the whole screen's, see _coverScreen), taken before it starts
+  /// to move and ready once the GPU has drawn them. Taken on the slide's
+  /// first frame (toImageSync), the GPU drew them in that frame: the
+  /// Corkboard's first frame took ~38 ms on the Pixel, the picker's and
+  /// Settings' 25-30 ms (2.5.20 Every animation plan). Falls back to that
+  /// after 250 ms.
+  Future<void> _stillsFirst({required bool cover, required String why}) async {
+    final mode = ref.read(appModeProvider);
+    Future<ui.Image?> grab(GlobalKey key, double ratio) async {
+      final b = key.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+      if (b == null || !b.hasSize || b.debugNeedsPaint) return null;
+      try {
+        return await b.toImage(pixelRatio: ratio).timeout(const Duration(milliseconds: 250));
+      } catch (_) {
+        return null;
+      }
+    }
+
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    final vf = CameraViewport.freeze.value == null
+        ? grab(CameraViewport.snapKey, _stillRatio(context))
+        : null;
+    final screen = cover && _cover == null ? grab(_screenKey, ratio) : null;
+    final (still, picture) = (await vf, await screen);
+    if (!mounted) {
+      still?.dispose();
+      picture?.dispose();
+      return;
+    }
+    if (still != null && CameraViewport.freeze.value == null) {
+      final old = _lastFrame[mode];
+      _lastFrame[mode] = still;
+      CameraViewport.freeze.value = still;
+      old?.dispose();
+    } else {
+      still?.dispose();
+      _snapMoving();
+    }
+    if (!cover) return picture?.dispose();
+    if (picture != null && _cover == null) {
+      CameraLog.add('screen still up ($why)');
+      _coverShut = _shutRect();
+      setState(() => _cover = picture);
+    } else {
+      picture?.dispose();
+      _coverScreen(why);
+    }
+  }
+
   /// Stills of the camera (the viewfinder while it moves, a body as it
   /// passes): at the screen's own resolution, like everything around them
   /// (they were 60%, and read soft beside the live controls); the slowest
@@ -1155,8 +1205,8 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
     // picture of itself, as under Settings: drawn live, its layers (desk, 3D
     // body, face) cost the Pixel ~5 ms a frame on top of the panel's own,
     // and the slides dropped 11-44% of their frames (2.5.14 Speed Test).
-    if (slides) _coverScreen('slide');
-    _snapMoving();
+    await _stillsFirst(cover: slides, why: 'slide');
+    if (!mounted) return;
     session.setScreenVisible(false);
     if (!mounted) return;
     _releaseEdges();
@@ -1269,13 +1319,13 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
     _releaseEdges();
     final session = ref.read(cameraSessionProvider.notifier);
     final pause = !ref.read(captureControllerProvider).isRecording;
-    if (pause) {
-      _coverScreen('settings');
-      _snapMoving();
-      session.setScreenVisible(false);
-    }
     final run = ++_settingsRun;
     _settingsOpen = true;
+    if (pause) {
+      await _stillsFirst(cover: true, why: 'settings');
+      if (!mounted || run != _settingsRun) return;
+      session.setScreenVisible(false);
+    }
     try {
       await showSettingsSheet(context);
     } finally {
@@ -1313,12 +1363,18 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
       final boundary = _screenKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
       if (boundary == null || !boundary.hasSize) return;
       final image = boundary.toImageSync(pixelRatio: MediaQuery.devicePixelRatioOf(context));
-      final vf = CameraViewport.shutKey.currentContext?.findRenderObject() as RenderBox?;
-      _coverShut = vf == null || !vf.hasSize
-          ? null
-          : MatrixUtils.transformRect(vf.getTransformTo(boundary), Offset.zero & vf.size);
+      _coverShut = _shutRect();
       setState(() => _cover = image);
     } catch (_) {}
+  }
+
+  /// Where the viewfinder is on the screen's still.
+  Rect? _shutRect() {
+    final boundary = _screenKey.currentContext?.findRenderObject() as RenderBox?;
+    final vf = CameraViewport.shutKey.currentContext?.findRenderObject() as RenderBox?;
+    return boundary == null || vf == null || !vf.hasSize
+        ? null
+        : MatrixUtils.transformRect(vf.getTransformTo(boundary), Offset.zero & vf.size);
   }
 
   void _uncoverScreen() {
@@ -1340,7 +1396,8 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
     _selectorOpen = true;
     PerfRecorder.mark('picker open');
     final session = ref.read(cameraSessionProvider.notifier);
-    _snapMoving();
+    await _stillsFirst(cover: false, why: 'picker');
+    if (!mounted) return;
     session.setScreenVisible(false);
     _releaseEdges();
     await showStockSelector(context, ref.read(appModeProvider));

@@ -93,8 +93,9 @@ void main() {
       expect(int.parse(cells[0]), inInclusiveRange(94, 98)); // 39 gaps in ~0.41 s
       expect(cells[1], '20%'); // 10 missed of 49 refreshes
     }
-    expect(cells[2], '5.0/5.0');
-    expect(row.length, lessThan(72));
+    expect(cells[2], '0%'); // none missed at 60 Hz
+    expect(cells[3], '5.0/5.0');
+    expect(row.length, lessThan(77));
     // at rest: the share of frames with an animation running
     final rest = SpeedTestRun.rowForTest('camera rest', frames, motion: false);
     expect(rest.substring(17).trim().split(RegExp(r' +'))[1], 'a91%'); // 40 of 44

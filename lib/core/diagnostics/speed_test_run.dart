@@ -676,7 +676,7 @@ class SpeedTestRun {
     final head = name.padRight(_nameWidth);
     if (fs.length < 3) return '$head(too few frames: ${all.length}, moving ${fs.length})';
     final period = 1e6 / _hz;
-    var gapSum = 0, gaps = 0, slots = 0, dropped = 0;
+    var gapSum = 0, gaps = 0, slots = 0, dropped = 0, slots60 = 0, dropped60 = 0;
     final gapList = <int>[];
     for (var i = 1; i < fs.length; i++) {
       final g = fs[i].vsync - fs[i - 1].vsync;
@@ -688,6 +688,11 @@ class SpeedTestRun {
       final n = math.max(1, (g / period).round());
       slots += n;
       dropped += n - 1;
+      // (the same counted against 60 Hz: refreshes missed even at the rate
+      // Android holds the screen to while the camera runs)
+      final n60 = math.max(1, (g / (1e6 / 60)).round());
+      slots60 += n60;
+      dropped60 += n60 - 1;
     }
     final fps = gaps == 0 ? 0 : (1e6 * gaps / gapSum).round();
     String ap(Iterable<double> v) {
@@ -703,6 +708,7 @@ class SpeedTestRun {
     final drop = motion
         ? (slots > 0 ? '${(100 * dropped / slots).round()}%' : '-')
         : 'a${(100 * all.where((f) => f.moving).length / all.length).round()}%';
+    final drop60 = motion && slots60 > 0 ? '${(100 * dropped60 / slots60).round()}%' : '-';
     // The fastest frames came: the rate frames can arrive at (60 here on a
     // 120 Hz screen = something holds the app to 60; 120 with drops = the
     // app misses frames).
@@ -711,7 +717,7 @@ class SpeedTestRun {
     final vsync = !motion || quick == null ? '-' : '${(1e6 / quick).round()}';
     final gpus = fs.map((f) => f.gpu).toList()..sort();
     final g99 = gpus[math.min(gpus.length - 1, (gpus.length * 0.99).floor())];
-    return '$head${fps.toString().padLeft(4)}${drop.padLeft(5)}${ap(fs.map((f) => f.ui)).padLeft(10)}'
+    return '$head${fps.toString().padLeft(4)}${drop.padLeft(5)}${drop60.padLeft(5)}${ap(fs.map((f) => f.ui)).padLeft(10)}'
         '${ap(fs.map((f) => f.gpu)).padLeft(10)}${g99.toStringAsFixed(1).padLeft(6)}'
         '${renders3d.round().toString().padLeft(5)}'
         '${vsync.padLeft(5)}${(displayHz.isEmpty ? '?' : _hzRange(displayHz)).padLeft(7)}';
@@ -988,7 +994,7 @@ class SpeedTestRun {
     final px = view?.physicalSize;
     final extra = head;
     final columns =
-        '${'fps'.padLeft(4)}${'drop'.padLeft(5)}${'ui ms'.padLeft(10)}${'gpu ms'.padLeft(10)}${'g99'.padLeft(6)}'
+        '${'fps'.padLeft(4)}${'drop'.padLeft(5)}${'d60'.padLeft(5)}${'ui ms'.padLeft(10)}${'gpu ms'.padLeft(10)}${'g99'.padLeft(6)}'
         '${'3D/s'.padLeft(5)}${'max'.padLeft(5)}${'disp'.padLeft(7)}';
     return [
       'DARKROOM SPEED TEST${stopped ? ' (stopped early)' : ''}, ${seconds}s',
@@ -1034,6 +1040,8 @@ class SpeedTestRun {
       'fps: frames a second while moving (at rest: all frames, the camera\'s rate). '
           'drop: refreshes with no new frame while moving (the screen is ${_hz.round()} Hz; not counted: '
           'a finger holding still with no animation running, nothing to draw). '
+          'd60: the same counted against 60 Hz (0% = smooth at 60; the rest of drop is the screen held at 60 '
+          'or frames missed at the full rate: see disp and max). '
           'a% (at rest): frames drawn with an animation running (should be 0). '
           'ms: average/90%. g99: the slowest 1% of GPU frames (ms). 3D/s: 3D camera renders a second. '
           'max: the fastest rate frames came while moving (below the screen = held back). '

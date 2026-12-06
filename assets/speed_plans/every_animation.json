@@ -1,0 +1,22 @@
+{
+  "name": "Every animation",
+  "about": "Each animation once, the test's finger and yours: camera rest, swipe, flip, shutter, dials, picker, settings, Corkboard and Darkroom 98. Which ones drop frames, and on which thread. Start on the film camera; finish each turn back on the camera.",
+  "steps": [
+    {"name": "camera rest", "do": [{"rest": 4}]},
+    {"name": "swipe, by hand", "do": [{"by hand": {"seconds": 10, "say": "Swipe between the cameras, one at a time"}}]},
+    {"name": "flip, by hand", "do": [{"by hand": {"seconds": 14, "say": "Tap FLIP, let it open, tap it again (3 or 4 times)"}}]},
+    {"name": "shutter, by hand", "do": [{"by hand": {"seconds": 10, "say": "On the digital camera, take 3 photos"}}]},
+    {"name": "dials, by hand", "do": [{"by hand": {"seconds": 10, "say": "Turn the zoom and the other dials"}}]},
+    {"name": "picker", "do": ["picker"]},
+    {"name": "picker, by hand", "do": [{"by hand": {"seconds": 12, "say": "Swipe up, pick another camera, swipe down; then back again"}}]},
+    {"name": "settings", "do": ["settings"]},
+    {"name": "board in", "do": ["board in"]},
+    {"name": "board scroll", "do": ["board scroll"]},
+    {"name": "board out", "do": ["out"]},
+    {"name": "board, by hand", "do": [{"by hand": {"seconds": 16, "say": "Film camera: swipe right for the Corkboard, open a print, close it, close the board"}}]},
+    {"name": "win98 in", "do": ["win98 in"]},
+    {"name": "win98 browse", "do": ["browse large"]},
+    {"name": "win98 out", "do": ["out"]},
+    {"name": "win98, by hand", "do": [{"by hand": {"seconds": 16, "say": "Digital camera: swipe left for Darkroom 98, open a photo, close it, swipe back"}}]}
+  ]
+}

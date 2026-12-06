@@ -1261,7 +1261,8 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
       _releaseEdges();
       return;
     }
-    _uncoverScreen();
+    await _uncoverSoftly();
+    if (!mounted) return;
     PerfRecorder.mark('camera reopen', hold: const Duration(milliseconds: 1500));
     session.setScreenVisible(true);
     _dropWhenLive();
@@ -1338,7 +1339,8 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
     await Future<void>.delayed(const Duration(milliseconds: 300));
     // (reopened meanwhile: that one carries on, cover and all)
     if (!mounted || run != _settingsRun) return;
-    _uncoverScreen();
+    await _uncoverSoftly();
+    if (!mounted || run != _settingsRun) return;
     session.setScreenVisible(true);
     _dropWhenLive();
   }
@@ -1377,11 +1379,37 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
         : MatrixUtils.transformRect(vf.getTransformTo(boundary), Offset.zero & vf.size);
   }
 
+  /// Whether the live screen is drawn under the still, a frame before it
+  /// goes (_uncoverSoftly).
+  bool _liveUnder = false;
+
+  /// Drops the still the gentle way: the live screen is drawn under it
+  /// first, while nothing moves (its first frame back, the 3D bodies
+  /// encoded afresh, took 13-17 ms of the UI thread and 17-21 ms of the GPU
+  /// as the Corkboard's slide out ended: 2.5.20 Speed Test), and the still
+  /// goes once that frame is done, which costs next to nothing.
+  Future<void> _uncoverSoftly() async {
+    if (_cover == null || !mounted) return;
+    setState(() => _liveUnder = true);
+    await WidgetsBinding.instance.endOfFrame;
+    // (one more, so the GPU has drawn it too)
+    if (mounted && _cover != null) {
+      WidgetsBinding.instance.scheduleFrame();
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    if (!mounted) return;
+    _liveUnder = false;
+    _uncoverScreen();
+  }
+
   void _uncoverScreen() {
     final image = _cover;
     if (image == null || !mounted) return;
     CameraLog.add('screen still dropped');
-    setState(() => _cover = null);
+    setState(() {
+      _cover = null;
+      _liveUnder = false;
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) => image.dispose());
   }
 
@@ -1661,7 +1689,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
                 TickerMode(
                   enabled: _cover == null,
                   child: Offstage(
-                    offstage: _cover != null,
+                    offstage: _cover != null && !_liveUnder,
                     child: RepaintBoundary(
                       key: _screenKey,
                       child: GestureDetector(

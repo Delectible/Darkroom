@@ -1,0 +1,16 @@
+{
+  "name": "Corkboard first scroll",
+  "about": "Why the Corkboard's first scroll after opening drops frames (21%) and later ones don't (2-3%), and whether anything keeps drawing once it's open and still.",
+  "steps": [
+    {"name": "slide in", "do": ["board in"]},
+    {"name": "first scroll", "do": ["board scroll"]},
+    {"name": "second scroll", "do": ["board scroll"]},
+    {"name": "rest at once", "do": [{"rest": 3}]},
+    {"name": "rest after 6 s", "do": [{"wait": 6}, {"rest": 4}]},
+    {"name": "by hand", "do": [{"by hand": {"seconds": 10, "say": "Scroll the board up and down"}}]},
+    {"name": "slide out", "do": ["out"]},
+    {"name": "again: slide in", "do": [{"wait": 2}, "board in"]},
+    {"name": "again: first scroll", "do": ["board scroll"]},
+    {"name": "again: slide out", "do": ["out"]}
+  ]
+}

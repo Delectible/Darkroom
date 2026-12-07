@@ -10,17 +10,17 @@ const FILM_W = 35, FILM_Y = (Y0 + Y1) / 2 - FILM_W / 2;
 
 const VARIANTS = {
   ektar: {
-    iso: '100', word: 'VIVID', kind: 'COLOR NEGATIVE FILM', process: 'PROCESS C-41', din: '21°',
+    iso: '100', word: 'SUNNY', kind: 'COLOR NEGATIVE FILM', process: 'PROCESS C-41', din: '21°',
     base: '#c3161f', band: '#f2711c', stripe: '#ffd23f', ink: '#ffffff', ink2: '#ffe9d6', numBg: '#111111', numInk: '#ffffff',
     cap: 0x1a1a1a, capMetal: 0.35, capRough: 0.38, film: 0x1e110b, filmSheen: 0x5a3826, seed: 11,
   },
   portra: {
-    iso: '400', word: 'PORTRAIT', kind: 'COLOR NEGATIVE FILM', process: 'PROCESS C-41', din: '27°',
+    iso: '400', word: 'SOFT', kind: 'COLOR NEGATIVE FILM', process: 'PROCESS C-41', din: '27°',
     base: '#f1e9da', band: '#d99a3e', stripe: '#b8583a', ink: '#3b2a20', ink2: '#6b5040', numBg: '#b8583a', numInk: '#fff7ea',
     cap: 0xc9c9c9, capMetal: 1.0, capRough: 0.28, film: 0x20120c, filmSheen: 0x5e3a28, seed: 23,
   },
   hp5: {
-    iso: '400', word: 'CLASSIC', kind: 'BLACK & WHITE FILM', process: 'B&W NEGATIVE', din: '27°',
+    iso: '400', word: 'NOIR', kind: 'BLACK & WHITE FILM', process: 'B&W NEGATIVE', din: '27°',
     base: '#151515', band: '#e9e9e6', stripe: '#9a9a9a', ink: '#f2f2f0', ink2: '#bdbdbd', numBg: '#f2f2f0', numInk: '#121212',
     cap: 0x1b1b1b, capMetal: 0.35, capRough: 0.42, film: 0x1d1b22, filmSheen: 0x55525f, seed: 37,
   },
@@ -28,17 +28,17 @@ const VARIANTS = {
   // the yellow drugstore box, the black-and-red tungsten cine stock, the
   // green slide film.
   gold: {
-    iso: '200', word: 'GOLDEN', kind: 'COLOR NEGATIVE FILM', process: 'PROCESS C-41', din: '24°',
+    iso: '200', word: 'SUMMER', kind: 'COLOR NEGATIVE FILM', process: 'PROCESS C-41', din: '24°',
     base: '#f4b315', band: '#c8161d', stripe: '#1a1a1a', ink: '#3a1d06', ink2: '#5a3410', numBg: '#c8161d', numInk: '#fff4d6',
     cap: 0x1a1a1a, capMetal: 0.35, capRough: 0.38, film: 0x1e110b, filmSheen: 0x5a3826, seed: 41,
   },
   night: {
-    iso: '800T', word: 'NIGHT', kind: 'TUNGSTEN CINE FILM', process: 'PROCESS C-41', din: '30°',
+    iso: '800T', word: 'NEON', kind: 'TUNGSTEN CINE FILM', process: 'PROCESS C-41', din: '30°',
     base: '#121212', band: '#d0202a', stripe: '#f2f2f2', ink: '#f4f4f4', ink2: '#c9c9c9', numBg: '#d0202a', numInk: '#ffffff',
     cap: 0xb8b8b8, capMetal: 1.0, capRough: 0.3, film: 0x281410, filmSheen: 0x6a3020, seed: 53,
   },
   chrome: {
-    iso: '50', word: 'CHROME', kind: 'COLOR REVERSAL FILM', process: 'PROCESS E-6', din: '18°',
+    iso: '50', word: 'POSTCARD', kind: 'COLOR REVERSAL FILM', process: 'PROCESS E-6', din: '18°',
     base: '#0f6b3c', band: '#f1f1ec', stripe: '#7a2a8c', ink: '#ffffff', ink2: '#d6eedd', numBg: '#f1f1ec', numInk: '#0f6b3c',
     cap: 0x1a1a1a, capMetal: 0.35, capRough: 0.38, film: 0x1a1612, filmSheen: 0x4a4038, seed: 67,
   },

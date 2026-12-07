@@ -56,8 +56,40 @@ class DarkroomWidget : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             alarms.cancel(intent)
-            val at = LiveUpdate.nextTick(json, System.currentTimeMillis()) ?: return
-            alarms.set(AlarmManager.RTC, at + 300, intent)
+            val at = LiveUpdate.nextTick(json, System.currentTimeMillis(), tickAllowance(context)) ?: return
+            // Not a wake-up alarm: with the screen off it waits, and goes off
+            // the moment the screen comes on (the bar is right when looked at).
+            // Exact when "Alarms & reminders" is allowed; otherwise Android may
+            // run it up to 3/4 of the wait late (not under 10 s).
+            try {
+                if (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()) {
+                    alarms.setExact(AlarmManager.RTC, at + 300, intent)
+                } else {
+                    alarms.set(AlarmManager.RTC, at + 300, intent)
+                }
+            } catch (e: SecurityException) {
+                alarms.set(AlarmManager.RTC, at + 300, intent)
+            }
+        }
+
+        /// The shortest gap between bar steps Android will honour (ms). Alarms
+        /// are rationed by how recently the app was used: no limit while it's
+        /// "active" (used in about the last hour), then 10 an hour, 2, 1.
+        /// Asking more often only makes every step late.
+        private fun tickAllowance(context: Context): Long {
+            if (Build.VERSION.SDK_INT < 28) return 5_000L
+            val usage = context.getSystemService(android.app.usage.UsageStatsManager::class.java) ?: return 5_000L
+            val bucket = try {
+                usage.appStandbyBucket
+            } catch (e: Exception) {
+                return 5_000L
+            }
+            return when {
+                bucket <= android.app.usage.UsageStatsManager.STANDBY_BUCKET_ACTIVE -> 5_000L
+                bucket <= android.app.usage.UsageStatsManager.STANDBY_BUCKET_WORKING_SET -> 6 * 60_000L
+                bucket <= android.app.usage.UsageStatsManager.STANDBY_BUCKET_FREQUENT -> 30 * 60_000L
+                else -> 60 * 60_000L
+            }
         }
 
         /// The app sent new data (MainActivity): saved, then every widget redrawn.

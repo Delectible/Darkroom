@@ -28,6 +28,11 @@ class DarkroomEngine {
   final SettingsRepository settings;
   final DevelopWakeScheduler scheduler;
 
+  /// The app is on screen (DarkroomController keeps it up to date; always
+  /// false in the background worker). In front the app announces prints
+  /// itself, so no card is scheduled ahead.
+  static bool inFront = false;
+
   /// Announces prints that finished developing since the last check.
   ///
   /// In the foreground the caller shows an in-app banner instead of a system
@@ -70,6 +75,24 @@ class DarkroomEngine {
     // Android: one WorkManager one-off per "next print ready" (self-chaining).
     final next = global.notificationsEnabled ? await film.nextUnnotifiedReadyAt(after: now) : null;
     await scheduler.wakeAt(next);
+    // With exact alarms the next card is also scheduled ahead: WorkManager
+    // waits for the phone to wake from doze, the alarm doesn't.
+    if (next != null && !inFront && global.darkroomEnabled && await notifications.canExactAlarms()) {
+      final pending = await film.pendingDevelopment(now);
+      final batch = NotificationService.batches([
+        for (final m in pending) (readyAt: m.readyAt, isVideo: m.isVideo),
+      ], max: 1);
+      if (batch.isNotEmpty) {
+        final unseen = await film.unseenDevelopedCounts(now);
+        await notifications.scheduleNextDeveloped(
+          at: batch.first.at,
+          photos: unseen.photos + batch.first.photos,
+          videos: unseen.videos + batch.first.videos,
+        );
+        return;
+      }
+    }
+    await notifications.scheduleNextDeveloped();
   }
 
   /// The user looked at the Corkboard: clear the badge + notification.

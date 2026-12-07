@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatf
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/app_info.dart';
+import '../../../core/notifications/exact_alarms.dart';
 import '../../../core/audio/sfx.dart';
 import '../../../core/device/camera_control.dart';
 import '../../../core/device/device_memory.dart';
@@ -305,6 +306,15 @@ class _ManualState extends ConsumerState<_Manual> with _CameraPick<_Manual> {
                     note: 'Prints developing and the Party Roll you are at, as a live notification.',
                     value: ref.watch(liveUpdateProvider),
                     onChanged: (v) => unawaited(ref.read(liveUpdateProvider.notifier).set(v)),
+                  ),
+                if (ExactAlarmsNotifier.offered)
+                  _ManualTick(
+                    label: 'Exact developing times',
+                    note:
+                        "Android's 'Alarms & reminders': the countdown stays exact and the nudge comes on "
+                        'the minute while the phone sleeps. Opens a settings page.',
+                    value: ref.watch(exactAlarmsProvider) ?? false,
+                    onChanged: (_) => unawaited(ref.read(exactAlarmsProvider.notifier).openPage()),
                   ),
                 _ManualTick(
                   label: 'Save developed prints to Photos automatically',

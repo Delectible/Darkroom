@@ -536,7 +536,9 @@ open class MainActivity : FlutterActivity() {
                         val am = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
                         val info = android.app.ActivityManager.MemoryInfo()
                         am.getMemoryInfo(info)
-                        result.success(mapOf("total" to info.totalMem, "lowRam" to am.isLowRamDevice))
+                        result.success(
+                            mapOf("total" to info.totalMem, "lowRam" to am.isLowRamDevice, "sdk" to Build.VERSION.SDK_INT)
+                        )
                     }
                     else -> result.notImplemented()
                 }
@@ -607,6 +609,22 @@ open class MainActivity : FlutterActivity() {
                             // away, false, once Android has stopped asking).
                             permissionResult = result
                             requestPermissions(arrayOf(perm), PERMISSION_REQUEST)
+                        }
+                    }
+                    // "Alarms & reminders" (Android 12+), either way round.
+                    "openExactAlarms" -> {
+                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                            result.success(false)
+                        } else {
+                            try {
+                                startActivity(
+                                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.fromParts("package", packageName, null))
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                                result.success(true)
+                            } catch (e: Exception) {
+                                result.success(false)
+                            }
                         }
                     }
                     "openSettings" -> {

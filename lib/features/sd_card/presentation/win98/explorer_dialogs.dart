@@ -11,6 +11,7 @@ import '../../../../core/device/widgets.dart';
 import '../../../../core/audio/sfx.dart';
 
 import '../../../../core/app_info.dart';
+import '../../../../core/notifications/exact_alarms.dart';
 import '../../../../core/brand/app_look.dart';
 import '../../../../core/db/media_repository.dart';
 import '../../../../core/diagnostics/crash_log.dart';
@@ -385,6 +386,14 @@ class _OptionsBodyState extends ConsumerState<_OptionsBody> {
                             value: ref.watch(liveUpdateProvider),
                             label: 'Show progress on the lock screen',
                             onChanged: (v) => unawaited(ref.read(liveUpdateProvider.notifier).set(v)),
+                          ),
+                        ),
+                      if (ExactAlarmsNotifier.offered)
+                        Consumer(
+                          builder: (context, ref, _) => Win98Checkbox(
+                            value: ref.watch(exactAlarmsProvider) ?? false,
+                            label: 'Exact developing times (Alarms & reminders)',
+                            onChanged: (_) => unawaited(ref.read(exactAlarmsProvider.notifier).openPage()),
                           ),
                         ),
                       Win98Checkbox(

@@ -41,9 +41,11 @@ object LiveUpdate {
     }
 
     /// When the bar should next move on (null: nothing showing): often enough
-    /// that it steps about 2% at a time (every 5 s to every minute), and at
-    /// the countdown's end (the next print, or the notification goes).
-    fun nextTick(json: String?, now: Long): Long? {
+    /// that it steps about 2% at a time (every 5 s to every minute, never
+    /// sooner than [minStep]: Android's alarm allowance, DarkroomWidget
+    /// .tickLive), and at the countdown's end (the next print, or the
+    /// notification goes).
+    fun nextTick(json: String?, now: Long, minStep: Long = 5_000L): Long? {
         if (!active(json, now)) return null
         return try {
             val o = JSONObject(json!!)
@@ -56,7 +58,7 @@ object LiveUpdate {
                 val next = ready.withIndex().filter { it.value > now }.minByOrNull { it.value } ?: return null
                 (started.getOrNull(next.index) ?: (next.value - 5 * 60_000)) to next.value
             }
-            val step = ((to - from) / 50).coerceIn(5_000L, 60_000L)
+            val step = maxOf(((to - from) / 50).coerceIn(5_000L, 60_000L), minStep)
             minOf(now + step, to)
         } catch (e: Exception) {
             null

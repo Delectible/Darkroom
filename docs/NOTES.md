@@ -118,7 +118,16 @@ How it works = "First run"; art = "Art"; backlog at the end.
   `ready_at`. Android re-arms notifications with WorkManager; iOS schedules
   them ahead (`scheduleIosBatches`) and holds a ~30 s background task while
   shots are still processing (`BackgroundTime`, channel `darkroom/background`
-  in AppDelegate.swift). No battery-optimisation prompts on either.
+  in AppDelegate.swift). Android freezes a backgrounded app within seconds,
+  so leaving with shots processing starts WorkManager `darkroom.finish`
+  (`keepDeveloping`), which keeps the process awake while the app's
+  `DevelopHeartbeat` file beats (develops film stills itself if the app was
+  killed). With "Alarms & reminders" (SCHEDULE_EXACT_ALARM, optional:
+  onboarding + Settings, `exactAlarmsProvider`) the next developed card is
+  also an exact alarm (`scheduleNextDeveloped`, id 4101) and the Live Update
+  ticks are exact (`DarkroomWidget.tickLive`, rationed by standby bucket).
+  flutter_local_notifications' scheduled receivers must stay in the
+  manifest. No battery-optimisation prompts on either.
 - `android/` and `ios/` only contain the files we customised. CI runs
   `flutter create --org com.dingo --project-name darkroom --platforms android .`
   to fill in the rest (it never overwrites existing files, but it does

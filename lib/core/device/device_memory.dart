@@ -35,6 +35,9 @@ class DeviceMemory {
   static final _ready = Completer<void>();
   static bool _started = false;
 
+  /// Android's API level, once read (null on iPhone and in tests).
+  static int? androidSdk;
+
   /// The "low" cutoff, GB (4 GB phones report about 3.6-3.8).
   static const lowGb = 4.2;
 
@@ -43,6 +46,7 @@ class DeviceMemory {
     _started = true;
     try {
       final m = await _channel.invokeMapMethod<String, Object?>('memory');
+      androidSdk = (m?['sdk'] as num?)?.toInt();
       final total = (m?['total'] as num?)?.toDouble();
       if (total == null || total <= 0) return;
       gb = total / (1024 * 1024 * 1024);

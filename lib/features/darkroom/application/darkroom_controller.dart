@@ -4,11 +4,13 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/audio/sfx.dart';
+import '../../../core/background/background_worker.dart';
 import '../../../core/db/media_repository.dart';
 import '../../../core/device/haptics.dart';
 import '../../../core/providers.dart';
 import '../../../core/review/review_prompt.dart';
 import '../../camera/application/lab_note.dart';
+import 'darkroom_engine.dart';
 
 @immutable
 class DarkroomBanner {
@@ -52,7 +54,15 @@ class DarkroomController extends Notifier<DarkroomBanner?> {
   @override
   DarkroomBanner? build() {
     ref.listen(filmItemsProvider, (_, _) => _arm());
+    DarkroomEngine.inFront = _inFront(ref.read(appLifecycleProvider));
     ref.listen<AppLifecycleState>(appLifecycleProvider, (prev, next) {
+      DarkroomEngine.inFront = _inFront(next);
+      if (next == AppLifecycleState.paused) {
+        // Android: shots still developing keep going in the background, and
+        // the next card is scheduled ahead (exact alarms).
+        if (ref.read(captureProcessorProvider).pending.value > 0) unawaited(keepDeveloping());
+        unawaited(ref.read(darkroomEngineProvider).reschedule());
+      }
       if (next == AppLifecycleState.resumed) {
         // The WorkManager isolate may have finished/announced prints while we
         // were away; its writes don't reach this isolate's change feed.
@@ -68,6 +78,9 @@ class DarkroomController extends Notifier<DarkroomBanner?> {
     Future.microtask(check);
     return null;
   }
+
+  static bool _inFront(AppLifecycleState s) =>
+      s == AppLifecycleState.resumed || s == AppLifecycleState.inactive;
 
   void _arm() {
     _timer?.cancel();

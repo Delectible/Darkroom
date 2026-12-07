@@ -9,7 +9,8 @@ class AppInfo {
   /// What changed in this build, in plain words: Google Play's "What's new"
   /// (tool/play/whats_new.py). Replace it every build.
   static const latest =
-      "The developing notification's bar keeps time, and the notification goes when its countdown ends.";
+      'Prints keep developing after you leave the app, so they come out on time. Optional "Alarms & reminders" '
+      "keeps the countdown exact. The developing notification's bar keeps time and goes when the countdown ends.";
 
   /// Help > About: the main ideas of each version, a few words each.
   static const revisions = <(String, List<String>)>[

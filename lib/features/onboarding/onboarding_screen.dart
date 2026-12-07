@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:camera/camera.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +8,7 @@ import 'package:gal/gal.dart';
 
 import '../../core/device/device_memory.dart';
 import '../../core/device/haptics.dart';
+import '../../core/notifications/exact_alarms.dart';
 import '../../core/providers.dart';
 import '../camera/application/camera_session_controller.dart';
 import '../camera/application/camera_ui_state.dart';
@@ -29,7 +31,7 @@ class OnboardingScreen extends ConsumerStatefulWidget {
   ConsumerState<OnboardingScreen> createState() => _OnboardingScreenState();
 }
 
-enum _Ask { camera, microphone, photos, notifications }
+enum _Ask { camera, microphone, photos, notifications, alarms }
 
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   static const _bg = Color(0xFF0E0E12);
@@ -43,12 +45,24 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   bool _asking = false;
   final Map<_Ask, bool> _granted = {};
 
+  /// Android 14+ starts with "Alarms & reminders" off: then it gets a row.
+  bool _askAlarms = false;
+
   static const _count = 7;
   static const _gesturesPage = 4;
 
   @override
   void initState() {
     super.initState();
+    if (Platform.isAndroid) {
+      unawaited(
+        DeviceMemory.ready.then((_) async {
+          if (!ExactAlarmsNotifier.offered) return;
+          final allowed = await ref.read(notificationServiceProvider).canExactAlarms();
+          if (mounted && !allowed) setState(() => _askAlarms = true);
+        }),
+      );
+    }
     // First run: the app opened on this screen without waiting for the 3D
     // cameras. They load now, once it's up and has slid in, ready for when
     // the tour ends.
@@ -143,6 +157,17 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     try {
       photos = await Gal.hasPermission(toAlbum: true) || await Gal.requestPermission(toAlbum: true);
     } catch (_) {}
+    // Last, as it leaves the app for a settings page (and only matters with
+    // notifications on).
+    bool? alarms;
+    if (_askAlarms) {
+      alarms = false;
+      if (notify) {
+        try {
+          alarms = await ref.read(exactAlarmsProvider.notifier).request();
+        } catch (_) {}
+      }
+    }
     if (!mounted) return;
     setState(() {
       _asking = false;
@@ -151,6 +176,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         ..[_Ask.microphone] = mic
         ..[_Ask.notifications] = notify
         ..[_Ask.photos] = photos;
+      if (alarms != null) _granted[_Ask.alarms] = alarms;
     });
   }
 
@@ -328,6 +354,16 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                           why: 'A quiet nudge when prints are ready. No buzzing, no spam.',
                           granted: _granted[_Ask.notifications],
                         ),
+                        if (_askAlarms)
+                          _PermissionRow(
+                            icon: Icons.alarm,
+                            name: 'Alarms & reminders',
+                            optional: true,
+                            why:
+                                'Keeps the developing countdown exact and the nudge on the minute, even '
+                                'while your phone sleeps. Opens a settings page: flip the switch, then come back.',
+                            granted: _granted[_Ask.alarms],
+                          ),
                         if (asked && _granted.values.any((g) => !g))
                           const Padding(
                             padding: EdgeInsets.only(top: 8),

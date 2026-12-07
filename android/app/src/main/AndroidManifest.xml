@@ -17,6 +17,12 @@
     <!-- Android 16 Live Updates (LiveUpdate.kt): developing / Party Roll on the lock screen. -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- "Alarms & reminders" (asked on the onboarding's permissions page,
+         optional): the developing bar and the "finished developing" card on
+         time, even while the phone dozes (DarkroomWidget.tickLive,
+         NotificationService.scheduleNextDeveloped). Never USE_EXACT_ALARM
+         (Play restricts it to alarm and calendar apps). -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <!-- WorkManager re-arms darkroom wake-ups after a reboot (its own manifest
          also merges this in; declared here for clarity). -->
@@ -312,6 +318,22 @@
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
             </intent-filter>
         </activity>
+
+        <!-- flutter_local_notifications posts scheduled notifications (the
+             next "finished developing" card, Party Roll reminders) through
+             these; without them a scheduled one never shows. -->
+        <receiver
+            android:exported="false"
+            android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
+        <receiver
+            android:exported="false"
+            android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+            </intent-filter>
+        </receiver>
 
         <!-- The Quick Settings tile (DarkroomTile.kt). -->
         <service

@@ -21,7 +21,7 @@ import org.json.JSONObject
 //
 // Nothing going on: no notification. Drawn from what the app shares with the
 // widgets (DarkroomWidget's saved JSON), whenever they're redrawn (the app's
-// changes, and DarkroomWidget's alarm while one is up).
+// changes, and DarkroomWidget.tickLive while one is up: every 5-60 s).
 object LiveUpdate {
     private const val CHANNEL = "live"
     private const val ID = 7301
@@ -37,6 +37,29 @@ object LiveUpdate {
                 (o.optJSONArray("ready")?.let { a -> (0 until a.length()).any { a.getLong(it) > now } } ?: false)
         } catch (e: Exception) {
             false
+        }
+    }
+
+    /// When the bar should next move on (null: nothing showing): often enough
+    /// that it steps about 2% at a time (every 5 s to every minute), and at
+    /// the countdown's end (the next print, or the notification goes).
+    fun nextTick(json: String?, now: Long): Long? {
+        if (!active(json, now)) return null
+        return try {
+            val o = JSONObject(json!!)
+            val party = o.optJSONObject("party")?.takeIf { now < it.optLong("ends") }
+            val (from, to) = if (party != null) {
+                party.optLong("starts") to party.optLong("ends")
+            } else {
+                val ready = o.optJSONArray("ready")?.let { a -> (0 until a.length()).map { a.getLong(it) } } ?: emptyList()
+                val started = o.optJSONArray("started")?.let { a -> (0 until a.length()).map { a.getLong(it) } } ?: emptyList()
+                val next = ready.withIndex().filter { it.value > now }.minByOrNull { it.value } ?: return null
+                (started.getOrNull(next.index) ?: (next.value - 5 * 60_000)) to next.value
+            }
+            val step = ((to - from) / 50).coerceIn(5_000L, 60_000L)
+            minOf(now + step, to)
+        } catch (e: Exception) {
+            null
         }
     }
 
@@ -134,6 +157,8 @@ object LiveUpdate {
                 // the minute redraws that move the bar)
                 b.setWhen(ends).setShowWhen(true).setUsesChronometer(true)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) b.setChronometerCountDown(true)
+                // (gone when the party ends, never counting past it)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) b.setTimeoutAfter((ends - now).coerceAtLeast(1))
             }
             promote(b, if (open) "$shots · ${left(ends - now)}" else "soon", partyGone(now, starts, ends), Color.rgb(242, 193, 78))
             return b.build()
@@ -156,6 +181,10 @@ object LiveUpdate {
             .setColor(Color.rgb(255, 90, 79))
             .setContentIntent(link(context, "corkboard", 23))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) b.setChronometerCountDown(true)
+        // Gone the moment the countdown ends, even if the app hasn't finished
+        // the print yet (no counting into overtime); with more to come, the
+        // bar's tick at that moment posts it again for the next one.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) b.setTimeoutAfter((next.value - now).coerceAtLeast(1))
         val frac = if (next.value > from) (now - from).toDouble() / (next.value - from) else 0.0
         promote(b, "$n · ${left(next.value - now)}", frac, Color.rgb(255, 90, 79))
         return b.build()

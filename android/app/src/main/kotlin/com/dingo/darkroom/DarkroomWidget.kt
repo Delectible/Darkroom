@@ -38,6 +38,28 @@ class DarkroomWidget : AppWidgetProvider() {
         private const val PREFS = "darkroom_widget"
         private const val REFRESH = "com.dingo.darkroom.WIDGET_REFRESH"
 
+        /// The Live Update's bar moving on (the notification only, no widget redrawn).
+        private const val LIVE_TICK = "com.dingo.darkroom.LIVE_TICK"
+
+        /// Redraws the Live Update and books its next tick (LiveUpdate.nextTick).
+        /// Not a wake-up alarm: with the screen off nothing runs; it catches
+        /// up when the phone wakes. Booked a few seconds ahead at most, so
+        /// Android's leeway on an inexact alarm (up to ~3/4 of the wait) stays
+        /// small: the old once-a-minute redraw could come ~45 s late.
+        fun tickLive(context: Context) {
+            val json = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("json", null)
+            LiveUpdate.update(context, json)
+            val alarms = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val intent = PendingIntent.getBroadcast(
+                context, 1,
+                Intent(context, DarkroomWidget::class.java).setAction(LIVE_TICK),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            alarms.cancel(intent)
+            val at = LiveUpdate.nextTick(json, System.currentTimeMillis()) ?: return
+            alarms.set(AlarmManager.RTC, at + 300, intent)
+        }
+
         /// The app sent new data (MainActivity): saved, then every widget redrawn.
         fun save(context: Context, json: String, images: Map<String, ByteArray>) {
             val dir = File(context.filesDir, "widget").apply { mkdirs() }
@@ -66,7 +88,7 @@ class DarkroomWidget : AppWidgetProvider() {
             for (id in ids) draw(context, manager, id)
             PhotoWidget.updateAll(context)
             // the Live Update (lock screen, status bar chip) from the same data
-            LiveUpdate.update(context, context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("json", null))
+            tickLive(context)
             schedule(context)
         }
 
@@ -692,10 +714,7 @@ class DarkroomWidget : AppWidgetProvider() {
             val data = load(context)
             // (and when a Party Roll opens or ends: its numbers show, then go)
             val times = data.ready + (data.party?.ready ?: emptyList()) + listOfNotNull(data.party?.starts, data.party?.ends)
-            var next = times.filter { it > now }.minOrNull() ?: (now + 30 * 60 * 1000L)
-            // (a Live Update up: its bar and chip move on each minute)
-            val json = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("json", null)
-            if (LiveUpdate.active(json, now)) next = minOf(next, now + 60_000L)
+            val next = times.filter { it > now }.minOrNull() ?: (now + 30 * 60 * 1000L)
             val alarms = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
             val intent = PendingIntent.getBroadcast(
                 context, 0,
@@ -725,6 +744,9 @@ class DarkroomWidget : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        if (intent.action == REFRESH) updateAll(context)
+        when (intent.action) {
+            REFRESH -> updateAll(context)
+            LIVE_TICK -> tickLive(context)
+        }
     }
 }

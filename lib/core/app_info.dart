@@ -10,8 +10,9 @@ class AppInfo {
   /// (tool/play/whats_new.py). Replace it every build.
   static const latest =
       'Prints keep developing after you leave the app, so they come out on time. New Colour filter lens on every '
-      'camera: five coloured filters on a wheel. Clearer film names and descriptions, gentler grain, and Neon 800T '
-      'copes with night streets. Optional "Alarms & reminders" keeps developing times exact.';
+      'camera: five coloured glass filters on a wheel that tint the light like real glass. Clearer film names and '
+      'descriptions, gentler grain, and Neon 800T copes with night streets. Optional "Alarms & reminders" keeps '
+      'developing times exact.';
 
   /// Help > About: the main ideas of each version, a few words each.
   static const revisions = <(String, List<String>)>[

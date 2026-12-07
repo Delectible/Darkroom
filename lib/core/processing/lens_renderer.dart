@@ -15,8 +15,8 @@ class LensRenderer {
   final LensKind lens;
 
   void render(Uint8List data, int w, int h) {
-    // (the colour filter bends nothing: its glass grades the finished
-    // picture, FilterGlass)
+    // (the colour filter bends nothing: its glass is FilterGlass.apply,
+    // right after)
     if (lens.plain || lens == LensKind.colorFilter) return;
     final src = Uint8List.fromList(data);
     final small = _Small.of(src, w, h);

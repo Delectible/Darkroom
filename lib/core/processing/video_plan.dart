@@ -267,7 +267,8 @@ class VideoPlanner {
       if (lens != null) inputs.addAll(lens.inputArgs);
       graph = VideoFilters.filmGraph(
         slow: job.slow,
-        lens: lens == null ? null : (from, to) => lens.chain(from, to, lensInput),
+        lens: lens == null || lens.front ? null : (from, to) => lens.chain(from, to, lensInput),
+        glass: lens == null || !lens.front ? null : (from, to) => lens.chain(from, to, lensInput),
         film: film,
         grain: job.grain,
         cubePath: cube,
@@ -335,7 +336,8 @@ class VideoPlanner {
       if (lens != null) inputs.addAll(lens.inputArgs);
       graph = VideoFilters.graph(
         slow: job.slow,
-        lens: lens == null ? null : (from, to) => lens.chain(from, to, lensInput),
+        lens: lens == null || lens.front ? null : (from, to) => lens.chain(from, to, lensInput),
+        glass: lens == null || !lens.front ? null : (from, to) => lens.chain(from, to, lensInput),
         look: look,
         crop: crop,
         outW: outW,

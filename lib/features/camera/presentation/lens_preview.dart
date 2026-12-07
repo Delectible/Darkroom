@@ -11,6 +11,8 @@ import '../application/lens_controller.dart';
 /// The lens on the camera, over the live viewfinder (shaders/lens.frag as an
 /// ImageFilter.shader). The standard lens: nothing, the picture as it is.
 /// Where shader filters aren't supported (Skia) only the photo shows it.
+/// The Colour filter lens is in front of the film: GlassPreview, under the
+/// look.
 class LensPreview extends ConsumerWidget {
   const LensPreview({super.key, required this.crop, required this.child});
 
@@ -22,8 +24,28 @@ class LensPreview extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final lens = ref.watch(filmLensProvider);
     return LensFilter(
-      lens: lens,
-      glass: lens == LensKind.colorFilter ? ref.watch(filterGlassProvider) : null,
+      lens: lens == LensKind.colorFilter ? LensKind.standard : lens,
+      crop: crop,
+      child: child,
+    );
+  }
+}
+
+/// The Colour filter lens's glass on the camera's picture, under the film's
+/// look (it's in front of the film, as in the photo and video).
+class GlassPreview extends ConsumerWidget {
+  const GlassPreview({super.key, required this.crop, required this.child});
+
+  /// The frame that's seen (the photo) in the picture.
+  final UnitRect crop;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final on = ref.watch(filmLensProvider) == LensKind.colorFilter;
+    return LensFilter(
+      lens: on ? LensKind.colorFilter : LensKind.standard,
+      glass: on ? ref.watch(filterGlassProvider) : null,
       crop: crop,
       child: child,
     );
@@ -87,7 +109,7 @@ class _LensFilterState extends State<LensFilter> {
       ..setFloat(4, widget.crop.top)
       ..setFloat(5, widget.crop.width)
       ..setFloat(6, widget.crop.height);
-    // 7-26 the colour filter's glass
+    // 7-34 the colour filter's glass
     final u = (glass ?? FilterGlass.values.first).uniforms;
     for (var i = 0; i < u.length; i++) {
       shader.setFloat(7 + i, u[i]);

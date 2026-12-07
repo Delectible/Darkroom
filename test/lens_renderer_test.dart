@@ -26,7 +26,7 @@ void main() {
       final clock = Stopwatch()..start();
       LensRenderer(lens).render(data, w, h);
       expect(data.length, src.length);
-      // (the colour filter bends nothing: its glass grades after the look)
+      // (the colour filter bends nothing: its glass is FilterGlass.apply)
       if (!lens.plain && lens != LensKind.colorFilter) expect(data, isNot(equals(src)), reason: lens.name);
       expect(clock.elapsed, lessThan(const Duration(seconds: 10)), reason: '${lens.name} too slow');
       if (shots != null) {
@@ -41,11 +41,12 @@ void main() {
       expect(c.lenses, contains(LensKind.colorFilter), reason: c.id);
     }
     final base = img.decodeJpg(File('assets/samples/sunset.jpg').readAsBytesSync())!;
-    final src = img.copyResize(base, width: 300).convert(numChannels: 3).toUint8List();
+    final small = img.copyResize(base, width: 300).convert(numChannels: 3);
+    final src = small.toUint8List();
     final means = <List<double>>[];
     for (final g in FilterGlass.values) {
       final data = Uint8List.fromList(src);
-      g.apply(data);
+      g.apply(data, small.width, small.height);
       expect(data, isNot(equals(src)), reason: g.name);
       final m = [0.0, 0.0, 0.0];
       for (var i = 0; i < data.length; i += 3) {
@@ -54,15 +55,44 @@ void main() {
         }
       }
       means.add(m);
-      // the photo's grade and the video's LUT agree
-      final cube = g.cube(5).trim().split('\n').skip(2).toList();
-      final (r, gg, b) = g.grade(0.5, 0.25, 0.75);
-      // (red fastest: r 0.5, g 0.25, b 0.75 on a 5-step cube)
-      final mid = cube[3 * 25 + 1 * 5 + 2].split(' ').map(double.parse).toList();
-      expect(mid[0], closeTo(r.clamp(0, 1), 1e-4));
-      expect(mid[1], closeTo(gg.clamp(0, 1), 1e-4));
-      expect(mid[2], closeTo(b.clamp(0, 1), 1e-4));
+      // the photo's glass and the video's LUTs agree (the middle and the edge)
+      for (final atEdge in [false, true]) {
+        final cube = g.cube(atEdge: atEdge, n: 5).trim().split('\n').skip(2).toList();
+        final (r, gg, b) = g.grade(0.5, 0.25, 0.75, atEdge: atEdge);
+        // (red fastest: r 0.5, g 0.25, b 0.75 on a 5-step cube)
+        final mid = cube[3 * 25 + 1 * 5 + 2].split(' ').map(double.parse).toList();
+        expect(mid[0], closeTo(r, 1e-4));
+        expect(mid[1], closeTo(gg, 1e-4));
+        expect(mid[2], closeTo(b, 1e-4));
+      }
+      // the shadows stay clean, the light tones take the glass
+      final (dr, dg, db) = g.grade(0.12, 0.1, 0.14);
+      expect(
+        [dr - 0.12, dg - 0.1, db - 0.14].map((d) => d.abs()).reduce(math.max),
+        lessThan(0.002),
+        reason: g.name,
+      );
+      final (lr, lg, lb) = g.grade(0.85, 0.85, 0.85);
+      expect(
+        [lr - 0.85, lg - 0.85, lb - 0.85].map((d) => d.abs()).reduce(math.max),
+        greaterThan(0.04),
+        reason: g.name,
+      );
+      // and greys keep about their brightness (the meter reads through it;
+      // the densest glass darkens them a little)
+      double lin(double c) => c <= 0.04045 ? c / 12.92 : math.pow((c + 0.055) / 1.055, 2.4).toDouble();
+      expect(0.2126 * lin(lr) + 0.7152 * lin(lg) + 0.0722 * lin(lb), closeTo(lin(0.85), 0.1), reason: g.name);
+      // the colour turns towards the corners
+      final (er, eg, eb) = g.grade(0.85, 0.85, 0.85, atEdge: true);
+      expect(
+        [er - lr, eg - lg, eb - lb].map((d) => d.abs()).reduce(math.max),
+        greaterThan(0.02),
+        reason: g.name,
+      );
+      expect(g.uniforms.length, 28, reason: g.name);
     }
+    expect(FilterGlass.edgeMix(0), 0);
+    expect(FilterGlass.edgeMix(1), 1);
     // no two glasses alike (mean colour at least a few levels apart)
     for (var i = 0; i < means.length; i++) {
       for (var j = i + 1; j < means.length; j++) {
@@ -123,15 +153,27 @@ void main() {
     expect(RegExp(r'^uniform vec2 uSize;', multiLine: true).hasMatch(src), isTrue);
     expect(RegExp(r'^uniform float uLens;', multiLine: true).hasMatch(src), isTrue);
     expect(RegExp(r'^uniform vec4 uCrop;', multiLine: true).hasMatch(src), isTrue);
-    // the colour filter's glass: 20 floats after the frame (7-26), in order
+    // the colour filter's glass: 28 floats after the frame (7-34), in order
     final glass = RegExp(
-      r'^uniform vec4 (uMixR|uMixG|uMixB|uShadows|uLights);',
+      r'^uniform vec4 (uGlassA|uGlassB|uGlassC|uEdgeA|uEdgeB|uEdgeC|uTint);',
       multiLine: true,
     ).allMatches(src).map((m) => m.group(1)).toList();
-    expect(glass, ['uMixR', 'uMixG', 'uMixB', 'uShadows', 'uLights']);
-    expect(src.indexOf('uniform vec4 uCrop;'), lessThan(src.indexOf('uniform vec4 uMixR;')));
+    expect(glass, ['uGlassA', 'uGlassB', 'uGlassC', 'uEdgeA', 'uEdgeB', 'uEdgeC', 'uTint']);
+    expect(src.indexOf('uniform vec4 uCrop;'), lessThan(src.indexOf('uniform vec4 uGlassA;')));
     for (final g in FilterGlass.values) {
-      expect(g.uniforms.length, 20, reason: g.name);
+      expect(g.uniforms.length, 28, reason: g.name);
+    }
+    // and its numbers are the photo's
+    for (final (name, v) in [
+      ('GLASS_LIGHT_FROM', FilterGlass.lightFrom),
+      ('GLASS_LIGHT_TO', FilterGlass.lightTo),
+      ('GLASS_KEEP', FilterGlass.keep),
+      ('GLASS_EDGE_FROM', FilterGlass.edgeFrom),
+      ('GLASS_GLOW', FilterGlass.glow),
+      ('GLASS_GLOW_FROM', FilterGlass.glowFrom),
+      ('GLASS_GLOW_SIZE', FilterGlass.glowSize),
+    ]) {
+      expect(src, contains('#define $name $v\n'), reason: name);
     }
     // the fish-eye's numbers are the photo's
     for (final (name, v) in [

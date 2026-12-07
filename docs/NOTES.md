@@ -994,21 +994,39 @@ UI
 - Colour filter lens (2.5.22, `LensKind.colorFilter`, after tele so no
   uLens moves; on every camera's list): five glasses (`FilterGlass`, per
   camera in `filterGlassProvider`, kept with the lens as `remember.glass`).
-  Not optics: a grade on the finished picture (saturation, a 3x3 mix,
-  shadow / light-tone tints, contrast, lift), the same numbers everywhere:
-  viewfinder `lens.frag` branch 11 (uniforms 7-26 = `FilterGlass.uniforms`;
-  Skia: `colorMatrix`, tints averaged), photo `PhotoJob.glass` after the
-  look and `_finish`, before FX (also in the darkroom preview), video
-  `VideoLens` lut3d from `FilterGlass.cube()` (a test checks cube = grade).
+  Coloured glass in front of the film (the owner: not a flat tint; colours
+  shifting through the frame, mostly in the light tones; real filters as
+  the model). `FilterGlass`: each glass a transmission curve 400-700 nm;
+  RGB split Smits-style into white + cyan/magenta/yellow + red/green/blue
+  smooth spectra, and each film layer (Gaussian sensitivities) takes what
+  the glass passes of each: 12 log transmissions, worked out once
+  (`middle`; `edge` = the curve moved `shift` nm along the spectrum and
+  x1.3 denser, like a coated filter at an angle). Per pixel: density by
+  lightness (`lightFrom`..`lightTo`: shadows untouched), greys keep about
+  their brightness (`keep`, the meter through the glass), the middle's and
+  the edge's glass mixed by radius (`edgeMix`), then a glow of what's above
+  `glowFrom` in the glass's colour (`tint`), screen. Same everywhere:
+  viewfinder `lens.frag` branch 11 (uniforms 7-34 = `FilterGlass.uniforms`,
+  `GLASS_*` defines = the Dart constants; a 17-tap glow) drawn by
+  `GlassPreview` UNDER the look shader (LensPreview passes it); photo
+  `FilterGlass.apply` in `_exposures` right after the lens, before the film
+  (33³ tables mixed by radius, a blur on a ~200 px map; ~1.4 s for 12 MP);
+  video `VideoLens` with `front` (two lut3d + a radial mask PNG via
+  alphamerge/overlay (maskedmerge can't stop on a looped input), lutrgb +
+  gblur + colorchannelmixer glow, screen), put by `VideoFilters._head`
+  between the crop and the look. Tests: cube = grade, shadows clean, edge
+  differs, viewfinder shader = photo (`glass_viewfinder_test`, < 3 levels),
+  video = photo checked at < 1 level when made. Skia fallback: `colorMatrix`.
   `LensRenderer` does nothing for it. Film: the filter wheel down the left
   edge (`FilmDials._wheel`: drag up/down, one filter per 54 px, drawn with
   detents (`_detents`), a click and the change as each passes halfway,
   settles with a spring into the filter a flick carries it to). Digital:
   the OSD colour menu (`_FilterReel`: a pixel-font reel, jumps a filter per
   30 px swipe or tap above / below, opens to show the list, folds after
-  1.4 s). Tuned to the owner's brief: noticeable, a little
-  unreal, each its own (Honey gold, Sunset orange / purple shadows, Rose
-  pink, Lilac cool violet, Lagoon teal).
+  1.4 s). Tuned with the owner on sample sheets (option G of several:
+  real glass on the highlights + glow; then starker, plus the centre-out
+  turn): Honey amber, Sunset orange with pink-lavender skies, Rose pink,
+  Lilac lavender to magenta corners, Lagoon aqua to teal.
 - Specials (`CameraSpecial`): one per camera, the film viewfinder's
   top-right chip / the digital OSD's key (`CameraSpecials.press/chip`).
   ME has its own controller (the first exposure is held with its lens and

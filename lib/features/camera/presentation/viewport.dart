@@ -272,11 +272,16 @@ class CameraViewport extends ConsumerWidget {
                                                 turns: turns,
                                                 spin: spin,
                                                 spinScale: spinScale,
-                                                child: Consumer(
-                                                  builder: (context, ref, _) {
-                                                    ref.watch(sampleFeedProvider);
-                                                    return _RotationCorrectedPreview(controller: controller);
-                                                  },
+                                                child: GlassPreview(
+                                                  crop: mask,
+                                                  child: Consumer(
+                                                    builder: (context, ref, _) {
+                                                      ref.watch(sampleFeedProvider);
+                                                      return _RotationCorrectedPreview(
+                                                        controller: controller,
+                                                      );
+                                                    },
+                                                  ),
                                                 ),
                                               ),
                                             ),

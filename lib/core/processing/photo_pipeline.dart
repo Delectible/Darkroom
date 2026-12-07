@@ -68,8 +68,8 @@ class PhotoJob {
   /// The digital cameras' colour mode, after their look.
   final ColorFx colorFx;
 
-  /// The Colour filter lens's glass (only with that lens): a grade on the
-  /// finished picture, after the film's or the camera's look.
+  /// The Colour filter lens's glass (only with that lens): in front of the
+  /// film, like the lens (FilterGlass.apply).
   final FilterGlass? glass;
 
   /// Exposure compensation at the shutter (stops): the phone exposed the
@@ -244,7 +244,6 @@ class PhotoPipeline {
 
     // (the fish-eye's black stays unexposed: no grain on it)
     _finish(job, data, w, h);
-    job.glass?.apply(data);
     Specials.colorFx(data, job.colorFx);
 
     if (job.timestamp && spec.timestampStyle != TimestampStyle.none) {
@@ -363,6 +362,7 @@ class PhotoPipeline {
   /// added on: what reaches the film.
   static void _exposures(PhotoJob job, Uint8List data, int w, int h) {
     LensRenderer(job.lens).render(data, w, h);
+    job.glass?.apply(data, w, h);
     final fp = job.firstPath;
     if (fp == null || !File(fp).existsSync()) return;
     var (first, _) = _load(job, fp, math.max(w, h));
@@ -390,7 +390,6 @@ class PhotoPipeline {
     final data = image.toUint8List();
     _exposures(job, data, w, h);
     _finish(job, data, w, h);
-    job.glass?.apply(data);
     final out = img.Image.fromBytes(width: w, height: h, bytes: data.buffer, numChannels: 3);
     _writeAtomic(PhotoJob.previewPathOf(job.rawPath), img.encodeJpg(out, quality: 85));
   }

@@ -185,9 +185,11 @@ class VideoFilters {
     List<String> extraOverlays = const [],
     List<String> tapeOverlays = const [],
     String Function(String from, String to)? lens,
+    String Function(String from, String to)? glass,
     bool slow = false,
   }) {
     final chain = _geometry(crop, rotateTurns, outW, outH, profile, slow: slow);
+    final framed = chain.length;
 
     switch (look.kind) {
       case ShaderKind.ccd || ShaderKind.film:
@@ -236,7 +238,7 @@ class VideoFilters {
           ..add('noise=c0s=${(look.grainAmount * 255).round()}:c0f=t+u');
     }
 
-    final g = StringBuffer('[0:v]${chain.join(',')}[base]');
+    final g = StringBuffer(_head(chain, framed, glass, '[base]'));
     var last = 'base';
     // The lens (VideoLens), on the picture, under the scanlines and OSD.
     if (lens != null) {
@@ -287,6 +289,7 @@ class VideoFilters {
     List<(double, double)> cueTimes = const [],
     bool stripPortrait = false,
     String Function(String from, String to)? lens,
+    String Function(String from, String to)? glass,
     bool slow = false,
   }) {
     // [canvasW] x [canvasH]: the strip, holes on the left. A portrait frame
@@ -320,8 +323,9 @@ class VideoFilters {
     final softness = form == null
         ? math.max(0.6, outH / 720 * 1.1)
         : math.max(0.6, form.clouds[1] * plateScale);
+    final framing = _geometry(crop, rotateTurns, outW, outH, profile, slow: slow);
     final base = [
-      ..._geometry(crop, rotateTurns, outW, outH, profile, slow: slow),
+      ...framing,
       // Super 8 is soft: a small lens on a 5.8 mm frame.
       'gblur=sigma=${_f(softness)}',
       'format=gbrp',
@@ -332,7 +336,7 @@ class VideoFilters {
       "hue=b='${_f(1.1 * film.flicker)}*(random(3)-0.5)+${_f(0.35 * film.flicker)}*sin(6.1*t)*sin(1.7*t)'",
       'format=gbrp',
       'split=2[img][hi]',
-    ].join(',');
+    ];
     // Full-gate composite: the frame, slivers of its neighbours across the
     // frame lines, then the strip (edges, sprocket hole) on top.
     final x0 = (CineStrip.picX * cw).round(), y0 = (CineStrip.picY * chh).round();
@@ -357,7 +361,7 @@ class VideoFilters {
         : ['[dusty]null[gated]'];
 
     return [
-      '[0:v]$base',
+      _head(base, framing.length, glass, ''),
       // Halation: highlights -> red-orange glow -> screen.
       "[hi]lutrgb=r='clip((val-205)*${hr / 255 * 4.2},0,255)':g='clip((val-205)*${hg / 255 * 4.2},0,255)'"
           ":b='clip((val-205)*${hb / 255 * 4.2},0,255)',gblur=sigma=$halSigma[glow]",
@@ -391,6 +395,16 @@ class VideoFilters {
           "crop=$ow:$oh:'$pad+${_f(weaveX)}*(random(1)-0.5)':'$pad+${_f(weaveY)}*(random(2)-0.5)',"
           'format=yuv420p[vout]',
     ].join(';');
+  }
+
+  /// The camera's picture through [chain] (its first [framed] filters the
+  /// crop and turn) to [out]: the Colour filter's [glass] between the two,
+  /// in front of the look.
+  static String _head(List<String> chain, int framed, String Function(String, String)? glass, String out) {
+    if (glass == null) return '[0:v]${chain.join(',')}$out';
+    final frame = chain.take(framed).join(','), rest = chain.skip(framed).join(',');
+    return '[0:v]${frame.isEmpty ? 'null' : frame}[framed];${glass('framed', 'glassed')};'
+        '[glassed]${rest.isEmpty ? 'null' : rest}$out';
   }
 
   /// Filter names used by a filtergraph string (for the LGPL test).

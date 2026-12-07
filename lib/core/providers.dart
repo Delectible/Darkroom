@@ -6,12 +6,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../features/darkroom/application/darkroom_engine.dart';
 import '../features/party/application/party_uploader.dart';
+import '../features/cameras/domain/camera_catalog.dart';
 import 'background/background_time.dart';
 import 'background/background_worker.dart';
 import 'db/app_database.dart';
 import 'db/media_repository.dart';
 import 'db/party_shots.dart';
 import 'diagnostics/develop_stats.dart';
+import 'monetization/allowance.dart';
 import 'notifications/notification_service.dart';
 import 'paths/app_paths.dart';
 import 'processing/capture_processor.dart';
@@ -90,6 +92,7 @@ final captureProcessorProvider = Provider<CaptureProcessor>((ref) {
     onPartyShotReady: () => PartyUploader.kick(),
     onFilmQueueChanged: () => ref.read(darkroomEngineProvider).reschedule(),
     onDeveloped: (s) => unawaited(ref.read(developStatsProvider).add(s)),
+    onEmptyFrame: (id) => ref.read(allowanceProvider.notifier).giveBackPhoto(CameraCatalog.byId(id)),
   );
   final backgroundTime = BackgroundTime(processor.pending);
   ref.onDispose(() {

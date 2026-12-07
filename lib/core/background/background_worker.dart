@@ -10,6 +10,7 @@ import '../db/app_database.dart';
 import '../db/media_repository.dart';
 import '../notifications/notification_service.dart';
 import '../paths/app_paths.dart';
+import '../processing/empty_frame.dart';
 import '../processing/isolate_jobs.dart';
 import '../processing/photo_pipeline.dart';
 import '../settings/settings_repository.dart';
@@ -130,7 +131,7 @@ class BackgroundDarkroom {
         }
         await File(raw).delete();
       } catch (e) {
-        if (item.attempts >= 2) {
+        if (item.attempts >= 2 || EmptyFrame.matches(e)) {
           await film.markFailed(item.id, e.toString());
           if (File(raw).existsSync()) await File(raw).delete();
         }

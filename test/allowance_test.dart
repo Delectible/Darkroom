@@ -97,4 +97,13 @@ void main() {
     expect(spent.at(DateTime(2026, 10, 14, 9)).left(portra), 23);
     expect(spent.at(DateTime(2026, 10, 14, 9)).day, spent.day);
   });
+
+  test('an empty frame gives its shot back, on the same roll only', () {
+    final shot = fresh.load(portra).usePhoto(portra).usePhoto(portra);
+    expect(shot.giveBackPhoto(portra).filmUsed, 1);
+    expect(fresh.load(portra).giveBackPhoto(portra).filmUsed, 0, reason: 'never below zero');
+    expect(shot.giveBackPhoto(ektar).filmUsed, 2, reason: 'another stock: not this roll');
+    final card = fresh.usePhoto(floppy);
+    expect(card.giveBackPhoto(floppy).batteryUsed, 0);
+  });
 }

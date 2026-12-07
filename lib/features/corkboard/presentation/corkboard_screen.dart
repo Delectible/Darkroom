@@ -38,6 +38,7 @@ import '../../cameras/domain/camera_catalog.dart';
 import '../../cameras/domain/camera_spec.dart';
 import '../../viewer/presentation/media_actions.dart';
 import 'instant_print.dart';
+import '../../../core/processing/empty_frame.dart';
 import '../../../core/processing/instant_frame.dart';
 import 'print_frames.dart';
 import '../application/sample_prints.dart';
@@ -2372,7 +2373,10 @@ class _Tray extends ConsumerWidget {
   /// Shows why a print was ruined (the processing error is kept on the row).
   Future<void> _explainRuined(BuildContext context, WidgetRef ref) async {
     final excuses = item.isVideo ? _reelExcuses : _printExcuses;
-    final excuse = excuses[item.id.hashCode.abs() % excuses.length];
+    // (the camera sent nothing: say so plainly, no darkroom joke)
+    final excuse = EmptyFrame.matches(item.error ?? '')
+        ? "The camera sent an empty frame, so there was nothing to develop. Try that shot again."
+        : excuses[item.id.hashCode.abs() % excuses.length];
     final discard = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(

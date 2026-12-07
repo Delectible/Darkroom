@@ -8,6 +8,7 @@ import '../../features/cameras/domain/camera_catalog.dart';
 import '../../features/cameras/domain/camera_spec.dart';
 import '../utils/pixel_font.dart';
 import 'crop_math.dart';
+import 'empty_frame.dart';
 import 'film/film_profile.dart';
 import 'film/film_process.dart';
 import 'film/film_renderer.dart';
@@ -301,6 +302,7 @@ class PhotoPipeline {
     if (decoded == null) {
       throw const FormatException('Capture could not be decoded');
     }
+    if (EmptyFrame.isEmpty(decoded)) throw const EmptyFrame();
     final orientation = decoded.exif.imageIfd.orientation ?? 1;
     // (the scene's own brightness: the phone's exposure, less the
     // compensation it was told to add)

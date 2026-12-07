@@ -17,6 +17,7 @@ import '../db/party_shots.dart';
 import '../paths/app_paths.dart';
 import '../settings/settings_repository.dart';
 import 'crop_math.dart';
+import 'empty_frame.dart';
 import 'film/film_profile.dart';
 import 'isolate_jobs.dart';
 import 'photo_pipeline.dart';
@@ -97,6 +98,7 @@ class CaptureProcessor {
     required this.onFilmQueueChanged,
     this.onDeveloped,
     this.onPartyShotReady,
+    this.onEmptyFrame,
   });
 
   final AppPaths paths;
@@ -114,6 +116,10 @@ class CaptureProcessor {
 
   /// Each film shot this run developed, for the Debug stats.
   final void Function(DevelopSample sample)? onDeveloped;
+
+  /// A shot the camera handed over empty ([EmptyFrame]): it fails at once
+  /// and this gives its frame back (the free roll / battery).
+  final void Function(String cameraId)? onEmptyFrame;
 
   /// Waiting jobs with when their shot is due out of the darkroom.
   final _queue = <(DateTime, Future<void> Function())>[];
@@ -453,7 +459,10 @@ class CaptureProcessor {
   }) async {
     debugPrint('Processing $id failed: $e');
     final item = await repo.byId(id);
-    if (item == null || item.attempts >= 3 || !File(raw).existsSync()) {
+    // (an empty frame stays empty: no point trying again)
+    final empty = EmptyFrame.matches(e);
+    if (empty && item != null && !identical(repo, party)) onEmptyFrame?.call(item.cameraId);
+    if (item == null || empty || item.attempts >= 3 || !File(raw).existsSync()) {
       await repo.markFailed(id, e.toString());
       await _deleteQuietly(raw);
       return;

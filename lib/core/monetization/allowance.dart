@@ -135,6 +135,14 @@ class Allowance {
       ? copy(batteryUsed: batteryUsed + 1)
       : _load(spec).copy(filmUsed: _load(spec).filmUsed + 1)._finishCarried();
 
+  /// A still on [spec] that never made it (the camera sent an empty frame):
+  /// its frame or battery unit comes back, if it is still the same roll.
+  Allowance giveBackPhoto(CameraSpec spec) => spec.mode == AppMode.digital
+      ? copy(batteryUsed: (batteryUsed - 1).clamp(0, batteryUsed))
+      : stock == spec.id && filmUsed > 0
+      ? copy(filmUsed: filmUsed - 1)
+      : this;
+
   /// After a clip of [seconds] on [spec].
   Allowance useVideo(CameraSpec spec, int seconds) {
     if (spec.mode == AppMode.digital) {
@@ -226,6 +234,10 @@ class AllowanceNotifier extends Notifier<Allowance> {
 
   void usePhoto(CameraSpec spec) {
     if (!_pro && !_party(spec)) _save(today.usePhoto(spec));
+  }
+
+  void giveBackPhoto(CameraSpec spec) {
+    if (!_pro && !_party(spec)) _save(today.giveBackPhoto(spec));
   }
 
   void useVideo(CameraSpec spec, Duration length) {

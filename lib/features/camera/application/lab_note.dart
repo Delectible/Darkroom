@@ -24,8 +24,11 @@ class LabNote {
     final under = film.process.underFor(sceneEv);
     if (under < threshold) return null;
     final stops = under >= 3.5 ? 'about 4 stops' : 'about ${under.round()} stops';
-    return 'Note from the Lab: too dark for ${spec.name} ($stops under). '
-        'Try a faster film or the flash.';
+    // The fastest film has nothing faster to suggest.
+    final tip = film.process.iso >= 800
+        ? 'Try the flash or a brighter spot.'
+        : 'Try a faster film or the flash.';
+    return 'Note from the Lab: too dark for ${spec.name} ($stops under). $tip';
   }
 
   /// Reads the phone's exposure from the capture at [path].

@@ -75,25 +75,30 @@ void main() {
       rgb: const [57, 120, 164],
       target: 1353,
     );
-    // The scans measured ~0.034; scaled back at the owner's call (1.9.5).
-    expect(normal, inInclusiveRange(0.016, 0.024));
+    // The scans measured ~0.034; scaled back at the owner's call (1.9.5),
+    // and again in 2.5.22 (no stock grainier than Night 800T's ~28).
+    expect(normal, inInclusiveRange(0.0105, 0.016));
   });
 
   test('HP5 grain matches the scans: heaviest in the highlights', () {
     double at(int v) => _skyGrain(GrainStrength.normal, stock: 'hp5plus400', rgb: [v, v, v], target: 1622);
     final mid = at(95), bright = at(215);
     printOnFailure("hp5 mid $mid bright $bright");
-    expect(mid, inInclusiveRange(0.019, 0.031)); // scans: ~0.025 at mid-grey
-    expect(bright, inInclusiveRange(0.042, 0.066)); // scans: ~0.047-0.061 in a bright sky
-    expect(bright, greaterThan(mid * 1.7));
+    // Scans: ~0.025 at mid-grey, ~0.047-0.061 in a bright sky; about half
+    // since 2.5.22 (the owner: never that grainy), still heaviest in the
+    // highlights.
+    expect(mid, inInclusiveRange(0.011, 0.017));
+    expect(bright, inInclusiveRange(0.018, 0.028));
+    expect(bright, greaterThan(mid * 1.4));
   });
 
   test('Gold 200 and Night 800T match their scans at Normal (bright wall, 1612 px)', () {
     final gold = _skyGrain(GrainStrength.normal, stock: 'gold200', rgb: const [215, 215, 215]);
     final night = _skyGrain(GrainStrength.normal, stock: 'cinestill800t', rgb: const [215, 215, 215]);
-    // The scans: Gold ~0.020, 800T ~0.025 on bright flat areas.
-    expect(gold, inInclusiveRange(0.014, 0.024));
-    expect(night, inInclusiveRange(0.021, 0.032));
+    // The scans: Gold ~0.020, 800T ~0.025 on bright flat areas; lighter
+    // since 2.5.22 (Night 800T the grainiest stock, the rest below it).
+    expect(gold, inInclusiveRange(0.0105, 0.016));
+    expect(night, inInclusiveRange(0.017, 0.026));
     expect(night, greaterThan(gold));
   });
 }

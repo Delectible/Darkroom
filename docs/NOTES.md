@@ -351,6 +351,12 @@ for video. Plus a tileable grain texture, halation and exposure drift.
   165 crystals (fine, ~0.0078), Velvia 4600 / 330 (finest), Gold 2800 / 36 (scans ~0.020 bright),
   Night 800T 2400 / 12 (scans ~0.025 bright), Single-Use 2200 / 10, HP5 mono 2600 / 11 with
   `speed: 3` (grain heaviest in the highlights), Epic 70 video plates 3200 / 24.
+  Since 2.5.22 crystals come in two sizes (`clumps`: big fast ones with
+  bigger clouds and clumpSize² the dye, so shadows clump and light tones
+  stay fine; `clumpTint` a faint two-tone colour per stock) and `tone` sets
+  the strength in the darks / mid-grey / light tones; Night 800T is the
+  grainiest (~28 on `_grain_survey`'s scale) and crystals/tone per stock
+  were refit to it (CHANGELOG 262).
   Film speed (1.9.5): `sceneEvOf` reads the scene's EV from the phone's
   EXIF; `FilmProcess.iso` + `darkLimit` (the camera's widest aperture at
   its slowest shutter) give `underFor` stops under (no flash); formed grain

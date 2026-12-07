@@ -188,7 +188,14 @@ class FilmProfile {
       defects: 0.6,
       // Little latitude below box speed: shadows block up and go cold.
       process: FilmProcess(
-        formation: GrainFormation(frameHeight: 4200, crystals: 165),
+        formation: GrainFormation(
+          frameHeight: 4200,
+          crystals: 115,
+          clumps: 0.15,
+          clumpSize: 1.6,
+          clumpTint: [0.1, -0.1, 0.05],
+          tone: [1, 0.89, 0.84],
+        ),
         iso: 100,
         meter: 0.5,
         scanFix: 0.7,
@@ -225,7 +232,7 @@ class FilmProfile {
       shadowTint: [-0.032, 0.015, -0.004],
       shadowMud: 0.25,
       highlightTint: [0.012, 0.0, -0.022],
-      grainAmount: 0.030,
+      grainAmount: 0.022,
       grainChroma: 0.4,
       grainResolution: 2250,
       halation: 0.20,
@@ -252,7 +259,14 @@ class FilmProfile {
         halationSpread: 0.5,
         // 1.9.5: scaled back (was 6 crystals: too grainy even in good
         // light); same grain size and colour, ~0.63x the strength.
-        formation: GrainFormation(crystals: 15),
+        formation: GrainFormation(
+          shared: 0.95,
+          crystals: 12.5,
+          clumps: 0.25,
+          clumpSize: 1.8,
+          clumpTint: [0.25, -0.2, 0.05],
+          tone: [1, 0.74, 0.62],
+        ),
       ),
     ),
     // Tuned against the owner's HP5 scans: strictly neutral, deep blacks, strong
@@ -283,6 +297,9 @@ class FilmProfile {
           crystals: 11,
           shared: 1.0,
           speed: 3.0,
+          clumps: 0.2,
+          clumpSize: 1.7,
+          tone: [1, 0.62, 0.39],
         ),
         iso: 400,
         meter: 0.55,
@@ -322,7 +339,7 @@ class FilmProfile {
       highlightCap: 0.895,
       shadowTint: [-0.035, 0.002, 0.05],
       highlightTint: [0.012, 0.004, -0.05],
-      grainAmount: 0.018,
+      grainAmount: 0.016,
       grainChroma: 0.25,
       grainResolution: 1875,
       halation: 0.06,
@@ -352,7 +369,16 @@ class FilmProfile {
         chemistry: 1.5,
         // Instant dyes are soft and smooth: formed at a low resolution
         // (fast enough for the 40 s develop), many small clouds.
-        formation: GrainFormation(frameHeight: 1800, clouds: [1.5, 1.4, 1.8], crystals: 60, shared: 0.95),
+        formation: GrainFormation(
+          frameHeight: 1800,
+          clouds: [1.5, 1.4, 1.8],
+          crystals: 35,
+          shared: 0.95,
+          clumps: 0.3,
+          clumpSize: 2.2,
+          clumpTint: [0.15, 0.0, -0.15],
+          tone: [1, 0.88, 0.63],
+        ),
       ),
       instant: true,
     ),
@@ -379,14 +405,22 @@ class FilmProfile {
       shadowTint: [-0.016, 0.013, -0.004],
       shadowMud: 0.5,
       highlightTint: [0.012, 0.01, -0.012],
-      grainAmount: 0.034,
+      grainAmount: 0.030,
       grainChroma: 0.4,
       grainResolution: 2125,
       halation: 0.12,
       vignette: 0.2,
       defects: 1.0,
       process: FilmProcess(
-        formation: GrainFormation(frameHeight: 2800, crystals: 36, shared: 0.95),
+        formation: GrainFormation(
+          frameHeight: 2800,
+          crystals: 20,
+          shared: 0.95,
+          clumps: 0.25,
+          clumpSize: 1.8,
+          clumpTint: [0.2, 0.05, -0.25],
+          tone: [1, 0.69, 0.57],
+        ),
         iso: 200,
         meter: 0.5,
         crystal: 0.5,
@@ -420,7 +454,7 @@ class FilmProfile {
       shadowTint: [-0.024, 0.014, 0.01],
       shadowMud: 0.45,
       highlightTint: [0.02, 0.008, -0.02],
-      grainAmount: 0.040,
+      grainAmount: 0.036,
       grainChroma: 0.45,
       grainResolution: 1812.5,
       halation: 0.95,
@@ -429,8 +463,19 @@ class FilmProfile {
       defects: 1.0,
       // No anti-halation backing: a wide red skirt and a glow on every lamp.
       process: FilmProcess(
-        formation: GrainFormation(frameHeight: 2400, crystals: 12, shared: 0.94),
+        formation: GrainFormation(
+          frameHeight: 2400,
+          crystals: 6,
+          shared: 0.96,
+          clumps: 0.3,
+          clumpSize: 2.0,
+          clumpTint: [0.3, -0.12, -0.18],
+          tone: [1, 0.76, 0.61],
+        ),
         iso: 800,
+        // Shot on a fast lens (f/2 at 1/30 s): night streets expose fully,
+        // only near-darkness comes out thin.
+        darkLimit: 6.9,
         meter: 0.5,
         crystal: 0.6,
         shadowCoarse: 1.0,
@@ -473,7 +518,14 @@ class FilmProfile {
       // Slide film: what you shoot is what you get (no scan rescue), dense
       // black when under, washed out when over; E-6 labs are tightly run.
       process: FilmProcess(
-        formation: GrainFormation(frameHeight: 4600, crystals: 330),
+        formation: GrainFormation(
+          frameHeight: 4600,
+          crystals: 235,
+          clumps: 0.15,
+          clumpSize: 1.6,
+          clumpTint: [0.05, -0.05, 0.05],
+          tone: [1, 0.89, 0.85],
+        ),
         iso: 50,
         meter: 0.5,
         scanFix: 0.15,
@@ -509,7 +561,7 @@ class FilmProfile {
       shadowTint: [-0.02, 0.024, 0.0],
       shadowMud: 0.6,
       highlightTint: [0.008, 0.006, -0.012],
-      grainAmount: 0.034,
+      grainAmount: 0.040,
       grainChroma: 0.45,
       grainResolution: 1875,
       halation: 0.15,
@@ -523,7 +575,15 @@ class FilmProfile {
       // Fixed shutter and aperture: it exposes by the scene, not the phone.
       // The minilab rescues most of it, with green mud in the shadows.
       process: FilmProcess(
-        formation: GrainFormation(frameHeight: 2200, crystals: 40, shared: 0.95),
+        formation: GrainFormation(
+          frameHeight: 2200,
+          crystals: 10,
+          shared: 0.95,
+          clumps: 0.3,
+          clumpSize: 1.9,
+          clumpTint: [-0.15, 0.25, -0.1],
+          tone: [1, 0.66, 0.58],
+        ),
         iso: 400,
         // Fixed f/8 at 1/100 s: needs daylight (or the flash).
         darkLimit: 12.6,
@@ -568,7 +628,16 @@ class FilmProfile {
       vignette: 0.12,
       exposureDrift: 0,
       // 65 mm frames: very fine grain plates.
-      process: FilmProcess(formation: GrainFormation(frameHeight: 3200, crystals: 24)),
+      process: FilmProcess(
+        formation: GrainFormation(
+          frameHeight: 3200,
+          crystals: 110,
+          clumps: 0.15,
+          clumpSize: 1.6,
+          clumpTint: [0.1, -0.05, -0.05],
+          tone: [1, 0.95, 0.8],
+        ),
+      ),
     ),
     // Tuned against the owner's Super 8 scans: faded home-movie colour, lifted
     // blacks, soft highlights that rarely reach white, very muted colour

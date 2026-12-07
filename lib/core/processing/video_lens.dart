@@ -6,11 +6,13 @@ import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 
 import '../../features/cameras/domain/camera_spec.dart';
+import 'filter_glass.dart';
 import 'lens_renderer.dart';
 
 /// A movie camera's lens in the FFmpeg graph: the same lenses the viewfinder
 /// shows (shaders/lens.frag), on the [w]x[h] picture before the strip / OSD.
-/// LGPL filters only (remap, overlay, split, gblur, blend, lut, vignette).
+/// LGPL filters only (remap, overlay, split, gblur, blend, lut, lut3d,
+/// vignette).
 class VideoLens {
   VideoLens._(this.inputArgs, this._chain);
 
@@ -23,8 +25,10 @@ class VideoLens {
   String chain(String from, String to, int firstInput) => _chain(from, to, firstInput);
 
   /// What [lens] needs at [w]x[h] (files written to [dir]); null: nothing.
-  static VideoLens? prepare(LensKind lens, int w, int h, String dir) => switch (lens) {
+  /// The Colour filter lens: its [glass].
+  static VideoLens? prepare(LensKind lens, int w, int h, String dir, {FilterGlass? glass}) => switch (lens) {
     LensKind.fisheye => _fisheye(w, h, dir),
+    LensKind.colorFilter when glass != null => _glass(glass, dir),
     LensKind.mist => VideoLens._(
       const [],
       (from, to, _) =>
@@ -108,6 +112,16 @@ class VideoLens {
           '[$from]scale=${w * 2}:${h * 2}:flags=bilinear[fishup];'
           '[fishup][$n:v][${n + 1}:v]remap[fishr];'
           '[fishr][${n + 2}:v]overlay=0:0:shortest=1:format=auto[$to]',
+    );
+  }
+
+  /// The coloured glass: the same grade as the photo's, as a LUT.
+  static VideoLens _glass(FilterGlass glass, String dir) {
+    final cube = p.join(dir, 'glass.cube');
+    File(cube).writeAsStringSync(glass.cube());
+    return VideoLens._(
+      const [],
+      (from, to, _) => "[$from]format=gbrp,lut3d=file='$cube':interp=tetrahedral[$to]",
     );
   }
 

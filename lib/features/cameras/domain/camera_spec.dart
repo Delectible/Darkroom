@@ -135,8 +135,14 @@ enum LensKind {
   anamorphic('Anamorphic', 'ANAM'),
 
   /// A tele converter: the phone's telephoto camera, nothing drawn over it
-  /// (only where the phone has one). Last, so no other lens's index moves.
-  tele('Tele', 'TELE');
+  /// (only where the phone has one). After the others, so no other lens's
+  /// index moves.
+  tele('Tele', 'TELE'),
+
+  /// A coloured glass filter screwed on the front: the filter wheel picks
+  /// which (`FilterGlass`). On every camera; a grade on the finished
+  /// picture, no optics.
+  colorFilter('Colour filter', 'CLR');
 
   const LensKind(this.label, this.mark);
   final String label, mark;

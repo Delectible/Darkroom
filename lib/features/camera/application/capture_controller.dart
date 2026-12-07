@@ -122,6 +122,7 @@ class CaptureController extends Notifier<CaptureState> {
       grain: local.grain,
       exposureComp: spec.exposure == null ? 0 : ref.read(exposureCompProvider),
       lens: ref.read(filmLensProvider),
+      glass: ref.read(filmLensProvider) == LensKind.colorFilter ? ref.read(filterGlassProvider) : null,
       leak: spec.special == CameraSpecial.lightLeak && special > 0,
       colorFx: ref.read(activeColorFxProvider),
       slow: spec.special == CameraSpecial.slow && special > 0,

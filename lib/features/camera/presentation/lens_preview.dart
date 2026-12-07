@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/processing/crop_math.dart';
+import '../../../core/processing/filter_glass.dart';
 import '../../cameras/domain/camera_spec.dart';
 import '../application/lens_controller.dart';
 
@@ -18,18 +19,27 @@ class LensPreview extends ConsumerWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) =>
-      LensFilter(lens: ref.watch(filmLensProvider), crop: crop, child: child);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lens = ref.watch(filmLensProvider);
+    return LensFilter(
+      lens: lens,
+      glass: lens == LensKind.colorFilter ? ref.watch(filterGlassProvider) : null,
+      crop: crop,
+      child: child,
+    );
+  }
 }
 
 /// [child] through [lens] (shaders/lens.frag), the lens sitting on [crop]:
 /// the viewfinder, and an instant print developing on the photo as taken.
+/// The Colour filter lens: through its [glass].
 class LensFilter extends StatefulWidget {
-  const LensFilter({super.key, required this.lens, this.crop = full, required this.child});
+  const LensFilter({super.key, required this.lens, this.glass, this.crop = full, required this.child});
 
   static const full = UnitRect(0, 0, 1, 1);
 
   final LensKind lens;
+  final FilterGlass? glass;
   final UnitRect crop;
   final Widget child;
 
@@ -62,6 +72,11 @@ class _LensFilterState extends State<LensFilter> {
     final shader = _shader;
     // (a still child either way: switching lens doesn't rebuild the picture)
     final child = KeyedSubtree(key: const ValueKey('picture'), child: widget.child);
+    final glass = lens == LensKind.colorFilter ? (widget.glass ?? FilterGlass.values.first) : null;
+    if (shader == null && glass != null) {
+      // (no shader filters, Skia: the glass as a colour matrix, near enough)
+      return ImageFiltered(imageFilter: ui.ColorFilter.matrix(glass.colorMatrix), child: child);
+    }
     if (shader == null || lens.plain) {
       return ImageFiltered(enabled: false, imageFilter: _none, child: child);
     }
@@ -72,6 +87,11 @@ class _LensFilterState extends State<LensFilter> {
       ..setFloat(4, widget.crop.top)
       ..setFloat(5, widget.crop.width)
       ..setFloat(6, widget.crop.height);
+    // 7-26 the colour filter's glass
+    final u = (glass ?? FilterGlass.values.first).uniforms;
+    for (var i = 0; i < u.length; i++) {
+      shader.setFloat(7 + i, u[i]);
+    }
     return ImageFiltered(imageFilter: ui.ImageFilter.shader(shader), child: child);
   }
 

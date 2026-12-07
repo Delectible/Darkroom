@@ -159,7 +159,7 @@ struct Shared {
     s.ready = [240, 900, 1500].map { now.addingTimeInterval($0) }
     s.board = 12
     s.cameras = [
-      Camera(id: "portra400", name: "Portrait 400", image: nil),
+      Camera(id: "portra400", name: "Soft 400", image: nil),
       Camera(id: "ccd2003", name: "CCD Compact", image: nil),
       Camera(id: "super8", name: "Super 8", image: nil),
     ]

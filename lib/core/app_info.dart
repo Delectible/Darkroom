@@ -9,9 +9,9 @@ class AppInfo {
   /// What changed in this build, in plain words: Google Play's "What's new"
   /// (tool/play/whats_new.py). Replace it every build.
   static const latest =
-      'Prints keep developing after you leave the app, so they come out on time. Optional "Alarms & reminders" '
-      "keeps the countdown exact. The developing notification's bar keeps time and goes when the countdown ends. "
-      'Gentler, more natural film grain; Night 800T copes with night streets.';
+      'Prints keep developing after you leave the app, so they come out on time. New Colour filter lens on every '
+      'camera: five coloured filters on a wheel. Clearer film names and descriptions, gentler grain, and Neon 800T '
+      'copes with night streets. Optional "Alarms & reminders" keeps developing times exact.';
 
   /// Help > About: the main ideas of each version, a few words each.
   static const revisions = <(String, List<String>)>[

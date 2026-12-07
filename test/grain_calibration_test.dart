@@ -76,7 +76,7 @@ void main() {
       target: 1353,
     );
     // The scans measured ~0.034; scaled back at the owner's call (1.9.5),
-    // and again in 2.5.22 (no stock grainier than Night 800T's ~28).
+    // and again in 2.5.22 (no stock grainier than Neon 800T's ~28).
     expect(normal, inInclusiveRange(0.0105, 0.016));
   });
 
@@ -92,13 +92,16 @@ void main() {
     expect(bright, greaterThan(mid * 1.4));
   });
 
-  test('Gold 200 and Night 800T match their scans at Normal (bright wall, 1612 px)', () {
-    final gold = _skyGrain(GrainStrength.normal, stock: 'gold200', rgb: const [215, 215, 215]);
-    final night = _skyGrain(GrainStrength.normal, stock: 'cinestill800t', rgb: const [215, 215, 215]);
-    // The scans: Gold ~0.020, 800T ~0.025 on bright flat areas; lighter
-    // since 2.5.22 (Night 800T the grainiest stock, the rest below it).
-    expect(gold, inInclusiveRange(0.0105, 0.016));
-    expect(night, inInclusiveRange(0.017, 0.026));
-    expect(night, greaterThan(gold));
-  });
+  test(
+    'Summer 200 (gold200) and Neon 800T (cinestill800t) match their scans at Normal (bright wall, 1612 px)',
+    () {
+      final gold = _skyGrain(GrainStrength.normal, stock: 'gold200', rgb: const [215, 215, 215]);
+      final night = _skyGrain(GrainStrength.normal, stock: 'cinestill800t', rgb: const [215, 215, 215]);
+      // The scans: Gold ~0.020, 800T ~0.025 on bright flat areas; lighter
+      // since 2.5.22 (Neon 800T the grainiest stock, the rest below it).
+      expect(gold, inInclusiveRange(0.0105, 0.016));
+      expect(night, inInclusiveRange(0.017, 0.026));
+      expect(night, greaterThan(gold));
+    },
+  );
 }

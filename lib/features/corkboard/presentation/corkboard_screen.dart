@@ -38,6 +38,7 @@ import '../../cameras/domain/camera_catalog.dart';
 import '../../cameras/domain/camera_spec.dart';
 import '../../viewer/presentation/media_actions.dart';
 import 'instant_print.dart';
+import '../../../core/processing/filter_glass.dart';
 import '../../../core/processing/instant_frame.dart';
 import 'print_frames.dart';
 import '../application/sample_prints.dart';
@@ -3894,19 +3895,23 @@ Widget _instantPicture(MediaItem item, int cacheWidth) {
   );
   // (the photo as taken has no lens yet: the print's lens goes over it,
   // as the viewfinder showed it, until the finished print swaps in)
-  final lens = raw ? _lensOf(item) : LensKind.standard;
-  return lens == LensKind.standard ? image : LensFilter(lens: lens, child: image);
+  final (lens, glass) = raw ? _lensOf(item) : (LensKind.standard, null);
+  return lens == LensKind.standard ? image : LensFilter(lens: lens, glass: glass, child: image);
 }
 
-/// The lens a print was taken with (from its queued job).
-LensKind _lensOf(MediaItem item) {
+/// The lens a print was taken with, and its colour filter's glass (from its
+/// queued job).
+(LensKind, FilterGlass?) _lensOf(MediaItem item) {
   final job = item.job;
-  if (job == null || !job.contains('"lens"')) return LensKind.standard;
+  if (job == null || !job.contains('"lens"')) return (LensKind.standard, null);
   try {
-    final name = (jsonDecode(job) as Map<String, Object?>)['lens'];
-    return LensKind.values.asNameMap()[name] ?? LensKind.standard;
+    final j = jsonDecode(job) as Map<String, Object?>;
+    return (
+      LensKind.values.asNameMap()[j['lens']] ?? LensKind.standard,
+      FilterGlass.values.asNameMap()[j['glass']],
+    );
   } catch (_) {
-    return LensKind.standard;
+    return (LensKind.standard, null);
   }
 }
 

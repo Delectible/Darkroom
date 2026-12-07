@@ -13,6 +13,7 @@ import 'crop_math.dart';
 import 'film/film_lut.dart';
 import 'film/film_profile.dart';
 import 'film/grain_plates.dart';
+import 'filter_glass.dart';
 import 'look_spec.dart';
 import 'specials.dart';
 import 'video_filters.dart';
@@ -37,11 +38,15 @@ class VideoJob {
     this.batteryBars = 3,
     this.slow = false,
     this.lens = LensKind.standard,
+    this.glass,
   });
 
   /// The lens on the movie camera (VideoLens), on the picture before the
   /// strip / OSD.
   final LensKind lens;
+
+  /// The Colour filter lens's glass (only with that lens).
+  final FilterGlass? glass;
 
   /// Slow motion (the movie cameras' special): plays at half speed, the
   /// frames between blended, the sound stretched to match.
@@ -94,6 +99,7 @@ class VideoJob {
     'batteryBars': batteryBars,
     'slow': slow,
     'lens': lens.name,
+    'glass': glass?.name,
   };
 
   factory VideoJob.fromJson(Map<String, Object?> j) => VideoJob(
@@ -114,6 +120,7 @@ class VideoJob {
     batteryBars: j['batteryBars'] as int? ?? 3,
     slow: j['slow'] as bool? ?? false,
     lens: LensKind.values.asNameMap()[j['lens']] ?? LensKind.standard,
+    glass: FilterGlass.values.asNameMap()[j['glass']],
   );
 }
 
@@ -190,9 +197,8 @@ class VideoPlanner {
     if (film != null) {
       // Super 8: LUT (sRGB input), dust/hair loop and projector gate.
       final cube = p.join(job.workDir, 'stock.cube');
-      File(
-        cube,
-      ).writeAsStringSync(FilmLut.build(film, input: LutInput.srgb, size: 33).toCube(title: spec.name));
+      File(cube)
+          .writeAsStringSync(FilmLut.build(film, input: LutInput.srgb, size: 33).toCube(title: spec.name));
       if (film.gate > 0) {
         _renderDustFrames(job.workDir, outW, outH, seed: job.id.hashCode);
       } else {
@@ -209,9 +215,8 @@ class VideoPlanner {
             : CineStrip.canvasSize(outW, outH);
         (planW, planH) = stripPortrait ? (stripH, stripW) : (stripW, stripH);
       }
-      File(
-        p.join(job.workDir, 'gate.png'),
-      ).writeAsBytesSync(film.gate > 0 ? _stripPng(stripW, stripH) : _gatePng(outW, outH, 0));
+      File(p.join(job.workDir, 'gate.png'))
+          .writeAsBytesSync(film.gate > 0 ? _stripPng(stripW, stripH) : _gatePng(outW, outH, 0));
       inputs
         ..addAll([
           '-stream_loop',
@@ -257,7 +262,7 @@ class VideoPlanner {
         cueInput = form == null ? 3 : 4;
         inputs.addAll(['-loop', '1', '-framerate', profile.fps, '-i', p.join(job.workDir, 'cue.png')]);
       }
-      final lens = VideoLens.prepare(job.lens, outW, outH, job.workDir);
+      final lens = VideoLens.prepare(job.lens, outW, outH, job.workDir, glass: job.glass);
       final lensInput = _inputCount(inputs);
       if (lens != null) inputs.addAll(lens.inputArgs);
       graph = VideoFilters.filmGraph(
@@ -325,7 +330,7 @@ class VideoPlanner {
           extras.add(o.overlay(idx++));
         }
       }
-      final lens = VideoLens.prepare(job.lens, outW, outH, job.workDir);
+      final lens = VideoLens.prepare(job.lens, outW, outH, job.workDir, glass: job.glass);
       final lensInput = _inputCount(inputs);
       if (lens != null) inputs.addAll(lens.inputArgs);
       graph = VideoFilters.graph(
@@ -394,9 +399,8 @@ class VideoPlanner {
           antialias: true,
         );
       }
-      File(
-        p.join(dir, 'dust_${f.toString().padLeft(3, '0')}.png'),
-      ).writeAsBytesSync(img.encodePng(im, level: 1));
+      File(p.join(dir, 'dust_${f.toString().padLeft(3, '0')}.png'))
+          .writeAsBytesSync(img.encodePng(im, level: 1));
     }
   }
 
@@ -499,9 +503,8 @@ class VideoPlanner {
           }
         }
       }
-      File(
-        p.join(dir, 'dust_${f.toString().padLeft(3, '0')}.png'),
-      ).writeAsBytesSync(img.encodePng(im, level: 1));
+      File(p.join(dir, 'dust_${f.toString().padLeft(3, '0')}.png'))
+          .writeAsBytesSync(img.encodePng(im, level: 1));
     }
   }
 

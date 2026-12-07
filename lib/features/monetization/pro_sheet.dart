@@ -374,7 +374,7 @@ class _ProSheetState extends ConsumerState<_ProSheet> {
             ),
             const SizedBox(height: 12),
             line(
-              '5 more films: Golden 200, Night 800T, Chrome 50, a single-use camera and Epic 70 movie film',
+              '5 more films: Summer 200, Neon 800T, Postcard 50, the Snapshot 27 disposable and Epic 70 movie film',
             ),
             line('4 more digital cameras: a 2005 webcam, a starter DSLR, a toy pixel cam and MiniDV'),
             line('Unlimited film: a new roll whenever you want one'),

@@ -123,9 +123,9 @@ void main() {
     // one button per kind of filter: Film opens the list
     await tester.tap(find.text('Film'));
     await settle();
-    await tester.tap(find.textContaining('Golden 200 ('));
+    await tester.tap(find.textContaining('Summer 200 ('));
     await settle();
-    expect(find.text('Golden 200'), findsOneWidget, reason: 'the button shows the film picked');
+    expect(find.text('Summer 200'), findsOneWidget, reason: 'the button shows the film picked');
     expect(tester.takeException(), isNull);
     expect(find.byType(PinnedPrint), findsNWidgets(6));
     await shot('corkboard_filters_golden');

@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/device/haptics.dart';
 import '../../../core/device/physical_orientation.dart';
 import '../../../core/device/upright.dart';
+import '../../../core/processing/filter_glass.dart';
 import '../../cameras/domain/camera_spec.dart';
 import '../application/exposure_controller.dart';
 import '../application/lens_controller.dart';
@@ -27,7 +28,11 @@ import 'viewport.dart' show CameraNote;
 ///   at the ends of this camera's lens;
 /// * an exposure scale up the right edge, dragged up (brighter) or down,
 ///   stepping as the camera does (thirds, halves, the instant's darken /
-///   lighten wheel).
+///   lighten wheel);
+/// * with the Colour filter lens on, a filter wheel down the left edge: the
+///   rim of a wheel of coloured glass, turned by dragging up or down. It
+///   clicks into each filter (a little sticky there, quicker between),
+///   settles into the nearest one when let go and names the one in front.
 ///
 /// Faint at rest, so the picture stays the picture; they come up smoothly
 /// when touched and settle back a moment after. Drawn, not built from
@@ -60,7 +65,12 @@ class _FilmDialsState extends ConsumerState<FilmDials> with TickerProviderStateM
     duration: const Duration(milliseconds: 160),
     reverseDuration: const Duration(milliseconds: 650),
   );
-  Timer? _zoomRest, _evRest;
+  late final _glassLit = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 160),
+    reverseDuration: const Duration(milliseconds: 650),
+  );
+  Timer? _zoomRest, _evRest, _glassRest;
 
   /// The ring's position (log of the focal length, mm): may run a little
   /// past the lens's ends while held or bouncing back.
@@ -87,9 +97,12 @@ class _FilmDialsState extends ConsumerState<FilmDials> with TickerProviderStateM
   void dispose() {
     _zoomRest?.cancel();
     _evRest?.cancel();
+    _glassRest?.cancel();
     _coast.dispose();
+    _wheelTick.dispose();
     _zoomLit.dispose();
     _evLit.dispose();
+    _glassLit.dispose();
     _paint.dispose();
     super.dispose();
   }
@@ -243,6 +256,94 @@ class _FilmDialsState extends ConsumerState<FilmDials> with TickerProviderStateM
 
   void _evEnd(DragEndDetails _) => _evOn(false);
 
+  // ---- the filter wheel (the Colour filter lens) ----------------------------
+
+  /// The wheel's position in filters (0 the first): between two while it
+  /// turns, a little past an end while held or springing back.
+  double _wheel = 0;
+  bool _wheelHeld = false;
+  late final Ticker _wheelTick = createTicker(_onWheelTick);
+  Simulation? _wheelSim;
+  double _wheelTarget = 0;
+  Duration _wheelStart = Duration.zero;
+
+  static int get _lastGlass => FilterGlass.values.length - 1;
+
+  /// Finger travel per filter (the rim moves with the finger).
+  static double _wheelStep(double w) => 54 * (w / 360).clamp(0.85, 1.4);
+
+  void _glassOn(bool on) => _light(_glassLit, () => _glassRest, (t) => _glassRest = t, on);
+
+  void _wheelDown(DragStartDetails _) {
+    _wheelTick.stop();
+    _wheelSim = null;
+    _wheelHeld = true;
+    _glassOn(true);
+  }
+
+  void _wheelDrag(DragUpdateDetails d, double step) {
+    if (!_wheelHeld) return;
+    // dragging down brings the filter above into the notch
+    var delta = -d.delta.dy / step;
+    final p = _wheel;
+    // past an end: stiff, and never far
+    if ((p <= 0 && delta < 0) || (p >= _lastGlass && delta > 0)) {
+      final over = p < 0 ? -p : p - _lastGlass;
+      delta *= math.max(0, 0.35 - over * 0.8);
+    }
+    _turnWheel(p + delta);
+  }
+
+  void _wheelUp(DragEndDetails d, double step) {
+    if (!_wheelHeld) return;
+    _wheelHeld = false;
+    final v = -(d.primaryVelocity ?? 0) / step;
+    // into the filter a flick would carry it to (or the nearest)
+    _wheelTarget = (_wheel + v * 0.16).roundToDouble().clamp(0, _lastGlass.toDouble());
+    _wheelSim = SpringSimulation(_detent, _wheel, _wheelTarget, v);
+    _wheelStart = Duration.zero;
+    _wheelTick
+      ..stop()
+      ..start();
+  }
+
+  /// The settle into a filter: quick, no wobble to speak of.
+  static const _detent = SpringDescription(mass: 1, stiffness: 320, damping: 31);
+
+  void _onWheelTick(Duration t) {
+    final s = _wheelSim;
+    if (s == null) return;
+    if (_wheelStart == Duration.zero) _wheelStart = t;
+    final secs = (t - _wheelStart).inMicroseconds / 1e6;
+    if (s.isDone(secs)) {
+      _wheelTick.stop();
+      _wheelSim = null;
+      _turnWheel(_wheelTarget);
+      _glassOn(false);
+    } else {
+      _turnWheel(s.x(secs));
+    }
+  }
+
+  /// The wheel to [p]: a click, and the filter changes, as each one comes
+  /// into the notch (past halfway).
+  void _turnWheel(double p) {
+    final before = _nearest(_wheel);
+    _wheel = p;
+    final now = _nearest(p);
+    if (now != before) {
+      unawaited(Haptics.selectionClick());
+      ref.read(filterGlassProvider.notifier).set(FilterGlass.values[now]);
+    }
+    _paint.value++;
+  }
+
+  static int _nearest(double p) => p.round().clamp(0, _lastGlass);
+
+  /// Where the wheel is drawn: a little sticky at each filter and quicker
+  /// between (the detents), the same at every filter itself.
+  static double _detents(double p) => p - 0.5 * math.sin(2 * math.pi * p) / (2 * math.pi);
+
   // ---- the special ----------------------------------------------------------
 
   void _special() => CameraSpecials.press(ref, widget.spec);
@@ -264,6 +365,17 @@ class _FilmDialsState extends ConsumerState<FilmDials> with TickerProviderStateM
       _q = q;
     }
     final lens = ref.watch(filmLensProvider);
+    final wheel = lens == LensKind.colorFilter;
+    final glass = wheel ? ref.watch(filterGlassProvider) : null;
+    // the wheel follows the glass when it changes by itself (another camera)
+    if (glass != null && !_wheelHeld && _wheelSim == null) _wheel = glass.index.toDouble();
+    // the filter lens goes on: the wheel shows itself a moment
+    ref.listen(filmLensProvider, (was, now) {
+      if (now == LensKind.colorFilter && was != now) {
+        _glassOn(true);
+        _glassOn(false);
+      }
+    });
     ref.listen(multiExposureProvider, (was, now) {
       if (now.holding && !(was?.holding ?? false)) CameraNote.show('First exposure in. Now the second');
     });
@@ -286,7 +398,13 @@ class _FilmDialsState extends ConsumerState<FilmDials> with TickerProviderStateM
                   curve: Curves.easeInOutCubic,
                   builder: (context, turn, _) => CustomPaint(
                     painter: _DialsPainter(
-                      repaint: Listenable.merge([_paint, _zoomLit, _evLit, ViewfinderShutter.shut]),
+                      repaint: Listenable.merge([
+                        _paint,
+                        _zoomLit,
+                        _evLit,
+                        _glassLit,
+                        ViewfinderShutter.shut,
+                      ]),
                       ring: () => _ring,
                       zoom: z,
                       special: widget.spec.special,
@@ -301,6 +419,10 @@ class _FilmDialsState extends ConsumerState<FilmDials> with TickerProviderStateM
                       evLit: _evLit,
                       scaleTop: scaleTop,
                       scaleBottom: scaleBottom,
+                      glass: glass,
+                      wheel: () => _detents(_wheel),
+                      wheelStep: _wheelStep(w),
+                      glassLit: _glassLit,
                     ),
                   ),
                 ),
@@ -318,6 +440,21 @@ class _FilmDialsState extends ConsumerState<FilmDials> with TickerProviderStateM
                   onHorizontalDragUpdate: (d) => _zoomUpdate(d, w),
                   onHorizontalDragEnd: (d) => _zoomEnd(d, w),
                   onHorizontalDragCancel: () => _zoomEnd(DragEndDetails(), w),
+                ),
+              ),
+            // the filter wheel (left edge)
+            if (wheel)
+              Positioned(
+                left: 0,
+                top: scaleTop - 24,
+                bottom: band,
+                width: math.max(64.0, w * 0.24),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onVerticalDragStart: _wheelDown,
+                  onVerticalDragUpdate: (d) => _wheelDrag(d, _wheelStep(w)),
+                  onVerticalDragEnd: (d) => _wheelUp(d, _wheelStep(w)),
+                  onVerticalDragCancel: () => _wheelUp(DragEndDetails(), _wheelStep(w)),
                 ),
               ),
             // the lens ring (top left) and its tray of caps
@@ -430,6 +567,10 @@ class _DialsPainter extends CustomPainter {
     required this.special,
     required this.chip,
     required this.lens,
+    required this.glass,
+    required this.wheel,
+    required this.wheelStep,
+    required this.glassLit,
     this.turn = 0,
   }) : super(repaint: repaint);
 
@@ -450,6 +591,13 @@ class _DialsPainter extends CustomPainter {
 
   /// The lens on (null: the camera takes no other).
   final LensKind? lens;
+
+  /// The filter wheel: the glass in front (null: no wheel, another lens),
+  /// the wheel's position (in filters) and travel per filter.
+  final FilterGlass? glass;
+  final double Function() wheel;
+  final double wheelStep;
+  final Animation<double> glassLit;
 
   static const _ink = Color(0xFFF5EEE2);
   static const _amber = Color(0xFFE6A83F);
@@ -487,6 +635,7 @@ class _DialsPainter extends CustomPainter {
     double alpha, {
     double angle = 0,
     bool bold = false,
+    double scale = 1,
   }) {
     if (alpha <= 0.01) return;
     final tp = _text(s, size, bold: bold);
@@ -494,6 +643,7 @@ class _DialsPainter extends CustomPainter {
       ..save()
       ..translate(c.dx, c.dy)
       ..rotate(angle + turn);
+    if (scale != 1) canvas.scale(scale);
     final o = Offset(-tp.width / 2, -tp.height / 2);
     if (alpha < 0.99) {
       canvas.saveLayer((o & tp.size).inflate(3), Paint()..color = _ink.withValues(alpha: alpha));
@@ -626,6 +776,9 @@ class _DialsPainter extends CustomPainter {
       _label(canvas, '$mm mm', on(0, out), 13 * unit, zl * shown, bold: true);
     }
 
+    // ---- the filter wheel (left edge) ----
+    if (glass != null) _wheel(canvas, w, h, shown);
+
     // ---- the lens ring (top left) ----
     if (lens case final l?) {
       final unit = (w / 360).clamp(0.85, 1.4);
@@ -733,6 +886,102 @@ class _DialsPainter extends CustomPainter {
     }
   }
 
+  /// The filter wheel: the rim of a wheel of coloured glass standing out of
+  /// the left edge, ridged between the filters, the one in the notch named
+  /// (legible at rest too), the others named while it's in use.
+  void _wheel(Canvas canvas, double w, double h, double shown) {
+    final gl = Curves.easeOut.transform(glassLit.value);
+    final unit = (w / 360).clamp(0.85, 1.4);
+    final p = wheel();
+    final n = FilterGlass.values.length;
+    final cy = (scaleTop + scaleBottom) / 2;
+    if (gl > 0.01) {
+      // a soft shade under it while it's in use
+      final band = Rect.fromLTWH(0, 0, w * 0.4, h);
+      canvas.drawRect(
+        band,
+        Paint()
+          ..shader = LinearGradient(
+            colors: [
+              _shade.withValues(alpha: 0.45 * gl * shown),
+              _shade.withValues(alpha: 0),
+            ],
+          ).createShader(band),
+      );
+    }
+    final radius = math.max(220.0, (scaleBottom - scaleTop) * 1.6);
+    final centre = Offset(26 * unit - radius, cy);
+    final stepAng = wheelStep / radius;
+    Offset on(double ang, double out) => centre + Offset(math.cos(ang), math.sin(ang)) * (radius + out);
+    // how far each filter's place is from the notch, faded out towards the
+    // wheel's ends of view
+    double fade(double d) => (2.7 - d).clamp(0.0, 1.0);
+
+    final a = (0.36 + 0.6 * gl) * shown;
+    canvas.saveLayer(Rect.fromLTWH(0, 0, w * 0.5, h), Paint()..color = _ink.withValues(alpha: a));
+    // the rim and its ridges (a filter's place: a longer one)
+    for (var k = -2; k <= (n - 1) * 4 + 2; k++) {
+      final at = k / 4 - p;
+      final ang = at * stepAng;
+      final major = k % 4 == 0 && k >= 0 && k <= (n - 1) * 4;
+      final ta = fade(at.abs()) * (k < 0 || k > (n - 1) * 4 ? 0.35 : 1);
+      _stroke(canvas, on(ang, 0), on(ang, (major ? 6.5 : 3.5) * unit), ta, (major ? 1.4 : 1.0) * unit);
+    }
+    // the notch the wheel turns under
+    final t0 = on(0, 16 * unit);
+    final notch = Path()
+      ..moveTo(t0.dx - 7 * unit, t0.dy)
+      ..lineTo(t0.dx + 1.5 * unit, t0.dy - 5 * unit)
+      ..lineTo(t0.dx + 1.5 * unit, t0.dy + 5 * unit)
+      ..close();
+    canvas
+      ..drawPath(notch, Paint()..color = _amber)
+      ..restore();
+
+    for (var i = 0; i < n; i++) {
+      final g = FilterGlass.values[i];
+      final d = (i - p).abs();
+      final f = fade(d);
+      if (f <= 0) continue;
+      final ang = (i - p) * stepAng;
+      // its glass, set in the wheel
+      final front = (1 - d).clamp(0.0, 1.0);
+      final ga = f * shown * (front * (0.85 + 0.15 * gl) + (1 - front) * (0.3 + 0.6 * gl));
+      final gc = on(ang, -10 * unit), gr = 6.5 * unit;
+      canvas
+        ..drawCircle(gc, gr + 1.2 * unit, Paint()..color = _shade.withValues(alpha: 0.55 * ga))
+        ..drawCircle(
+          gc,
+          gr,
+          Paint()
+            ..shader = RadialGradient(
+              center: const Alignment(-0.35, -0.4),
+              colors: [
+                Color.lerp(Color(g.swatch), const Color(0xFFFFFFFF), 0.45)!.withValues(alpha: ga),
+                Color(g.swatch).withValues(alpha: ga),
+                Color.lerp(Color(g.swatch), _shade, 0.35)!.withValues(alpha: ga),
+              ],
+              stops: const [0, 0.55, 1],
+            ).createShader(Rect.fromCircle(center: gc, radius: gr)),
+        );
+      // its name: the one in front big and legible, the rest while in use
+      final ta = f * shown * (front * (0.9 + 0.1 * gl) + (1 - front) * gl * (0.8 - 0.15 * d).clamp(0.3, 0.8));
+      final scale = 0.7 + 0.3 * front;
+      final tp = _text(g.label, 15 * unit, bold: true);
+      final reach = (math.cos(turn).abs() * tp.width + math.sin(turn).abs() * tp.height) / 2 * scale;
+      _label(
+        canvas,
+        g.label,
+        on(ang, 22 * unit + reach),
+        15 * unit,
+        ta,
+        angle: ang,
+        bold: true,
+        scale: scale,
+      );
+    }
+  }
+
   /// +1⅓, −⅔, ±0
   static String _stops(double v) {
     if (v.abs() < 1e-6) return '±0';
@@ -754,6 +1003,8 @@ class _DialsPainter extends CustomPainter {
       old.chip != chip ||
       old.turn != turn ||
       old.lens != lens ||
+      old.glass != glass ||
+      old.wheelStep != wheelStep ||
       old.special != special ||
       old.ev != ev ||
       old.exposure != exposure ||
@@ -962,6 +1213,33 @@ class _CapPainter extends CustomPainter {
             ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.2),
         );
         canvas.drawCircle(c.translate(-r * 0.32, -r * 0.18), 1.6, Paint()..color = const Color(0xCCFFFFFF));
+      case LensKind.colorFilter:
+        // a screw-in filter: a thin silver ring round coloured glass, the
+        // five filters' colours swept round it
+        _ring(canvas, c, r - 0.5, _silver, 2.4);
+        _ring(canvas, c, r - 3, const Color(0xFF55585E), 1);
+        final glass = Rect.fromCircle(center: c, radius: r - 3.6);
+        final colours = [for (final g in FilterGlass.values) Color(g.swatch).withValues(alpha: 0.92)];
+        canvas
+          ..drawCircle(
+            c,
+            r - 3.6,
+            Paint()..shader = SweepGradient(colors: [...colours, colours.first]).createShader(glass),
+          )
+          ..drawCircle(
+            c,
+            r - 3.6,
+            Paint()
+              ..shader = const RadialGradient(
+                center: Alignment(-0.3, -0.35),
+                colors: [Color(0x99FFFFFF), Color(0x00FFFFFF), Color(0x55000000)],
+                stops: [0, 0.5, 1],
+              ).createShader(glass),
+          );
+        canvas.drawOval(
+          Rect.fromCenter(center: c.translate(-r * 0.3, -r * 0.36), width: r * 0.46, height: r * 0.26),
+          Paint()..color = const Color(0x99FFFFFF),
+        );
     }
     // chosen: a bright rim round it
     if (on) {

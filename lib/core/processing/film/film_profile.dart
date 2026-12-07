@@ -383,13 +383,13 @@ class FilmProfile {
       instant: true,
     ),
     // --- Pro stocks (1.9): first passes, to tune on the phone ------------
-    // Golden 200: the warm consumer film from every drugstore shelf. Golden
-    // cast, yellows and skin pushed, saturated reds, slightly cool lifted
-    // shadows, medium grain.
+    // Summer 200 (gold200): the warm consumer film from every drugstore
+    // shelf. Golden cast and light, yellows and skin pushed, olive-gold
+    // greens, saturated reds, slightly cool lifted shadows, medium grain.
     'gold200': FilmProfile(
       id: 'gold200',
       exposureEv: 0.1,
-      balance: [1.04, 1.0, 0.935],
+      balance: [1.05, 1.0, 0.92],
       contrast: [1.18, 1.14, 1.08],
       white: 1.02,
       saturation: 1.16,
@@ -397,14 +397,14 @@ class FilmProfile {
         HueTweak(27, 24, shift: 3, chroma: 1.1),
         HueTweak(60, 30, shift: 4, chroma: 1.12, light: 0.02),
         HueTweak(100, 30, shift: -6, chroma: 1.15, light: 0.02),
-        HueTweak(142, 40, shift: -6, chroma: 0.95),
-        HueTweak(235, 40, shift: -4, chroma: 0.9),
+        HueTweak(142, 40, shift: -14, chroma: 0.85),
+        HueTweak(235, 40, shift: -8, chroma: 0.85),
       ],
       shadowLift: 0.01,
       highlightCap: 0.98,
       shadowTint: [-0.016, 0.013, -0.004],
       shadowMud: 0.5,
-      highlightTint: [0.012, 0.01, -0.012],
+      highlightTint: [0.024, 0.016, -0.026],
       grainAmount: 0.030,
       grainChroma: 0.4,
       grainResolution: 2125,
@@ -433,9 +433,10 @@ class FilmProfile {
         overWarmth: 0.015,
       ),
     ),
-    // Night 800T: cinema stock balanced for tungsten light, with the
-    // anti-halation layer removed: cool daylight, warm lamps, glowing red
-    // halos round every light, teal shadows, visible grain.
+    // Neon 800T (cinestill800t): cinema stock balanced for tungsten light,
+    // with the anti-halation layer removed: cool daylight with teal-leaning
+    // greens, warm lamps and highlights, glowing red halos round every
+    // light, teal shadows, visible grain.
     'cinestill800t': FilmProfile(
       id: 'cinestill800t',
       exposureEv: 0.1,
@@ -446,14 +447,15 @@ class FilmProfile {
       hues: [
         HueTweak(27, 24, shift: 2, chroma: 1.15),
         HueTweak(55, 28, shift: -6, chroma: 1.12),
+        HueTweak(142, 40, shift: 12, chroma: 0.85),
         HueTweak(195, 40, shift: 6, chroma: 1.1),
         HueTweak(235, 40, shift: -8, chroma: 1.05),
       ],
       shadowLift: 0.005,
       highlightCap: 0.97,
-      shadowTint: [-0.024, 0.014, 0.01],
+      shadowTint: [-0.026, 0.014, 0.014],
       shadowMud: 0.45,
-      highlightTint: [0.02, 0.008, -0.02],
+      highlightTint: [0.026, 0.01, -0.024],
       grainAmount: 0.036,
       grainChroma: 0.45,
       grainResolution: 1812.5,
@@ -489,9 +491,10 @@ class FilmProfile {
         bloom: 0.06,
       ),
     ),
-    // Chrome 50: saturated slide film, the landscape photographer's
-    // favourite. Deep blacks, vivid greens and blues, warm tight
-    // highlights, almost no grain. Slides are positives (no lift, dark dust).
+    // Postcard 50 (velvia50): saturated slide film, the landscape
+    // photographer's favourite. Deep blacks, emerald greens, deep blue skies,
+    // a touch of magenta in the shadows, warm tight highlights, almost no
+    // grain. Slides are positives (no lift, dark dust).
     'velvia50': FilmProfile(
       id: 'velvia50',
       exposureEv: -0.15,
@@ -502,11 +505,11 @@ class FilmProfile {
       hues: [
         HueTweak(27, 24, shift: 2, chroma: 1.15),
         HueTweak(55, 26, shift: 2, chroma: 1.05),
-        HueTweak(142, 40, shift: 4, chroma: 1.25, light: -0.03),
-        HueTweak(235, 34, shift: 2, chroma: 1.2, light: -0.03),
-        HueTweak(300, 40, shift: 0, chroma: 1.2),
+        HueTweak(142, 40, shift: 10, chroma: 1.22, light: -0.035),
+        HueTweak(235, 34, shift: 8, chroma: 1.25, light: -0.05),
+        HueTweak(300, 40, shift: 0, chroma: 1.25),
       ],
-      shadowTint: [0.0, -0.004, 0.01],
+      shadowTint: [0.004, -0.006, 0.014],
       highlightTint: [0.006, 0.0, -0.012],
       grainAmount: 0.012,
       grainChroma: 0.15,
@@ -540,7 +543,7 @@ class FilmProfile {
         chemistry: 0.6,
       ),
     ),
-    // Single-Use 27 (tuned 1.9.6 against the owner's disposable samples:
+    // Snapshot 27 (superia400; tuned 1.9.6 against the owner's disposable samples:
     // deep blacks, near-white highlights, green shadows, cyan skies, modest
     // grain): the cardboard camera from every wedding table and holiday. A 400 consumer film with a green cast, punchy but cheap
     // colour, a soft plastic lens with heavy vignetting, harsh flash.

@@ -9,8 +9,8 @@ import '../../../core/paths/app_paths.dart';
 import '../../camera/application/camera_ui_state.dart';
 
 /// Three sample prints pinned to a new corkboard, so the idea shows on day
-/// one: real photos developed through the app's own looks (Golden 200 in
-/// the darkroom frame, Portrait 400, an instant print with a note).
+/// one: real photos developed through the app's own looks (Summer 200 in
+/// the darkroom frame, Soft 400, an instant print with a note).
 ///
 /// Never saved to the phone's photos: they count as saved already, and the
 /// viewer offers no Save or Share on them; the photo library check leaves

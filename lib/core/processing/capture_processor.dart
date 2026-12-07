@@ -19,6 +19,7 @@ import '../settings/settings_repository.dart';
 import 'crop_math.dart';
 import 'develop_heartbeat.dart';
 import 'film/film_profile.dart';
+import 'filter_glass.dart';
 import 'isolate_jobs.dart';
 import 'photo_pipeline.dart';
 import 'video_pipeline.dart';
@@ -36,6 +37,7 @@ class CaptureContext {
     this.grain = GrainStrength.normal,
     this.exposureComp = 0,
     this.lens = LensKind.standard,
+    this.glass,
     this.leak = false,
     this.colorFx = ColorFx.none,
     this.slow = false,
@@ -57,6 +59,9 @@ class CaptureContext {
 
   /// The lens on the camera (film).
   final LensKind lens;
+
+  /// The Colour filter lens's glass (only with that lens).
+  final FilterGlass? glass;
 
   final CameraSpec spec;
   final AspectRatioOption aspect;
@@ -243,6 +248,7 @@ class CaptureProcessor {
       grain: ctx.grain,
       exposureComp: ctx.exposureComp,
       lens: ctx.lens,
+      glass: ctx.glass,
       leak: ctx.leak,
       colorFx: ctx.colorFx,
       firstPath: first,
@@ -316,6 +322,7 @@ class CaptureProcessor {
       batteryBars: batteryBars,
       slow: ctx.slow,
       lens: ctx.lens,
+      glass: ctx.glass,
     );
     final repo = _repoFor(ctx);
     await repo.insertProcessing(

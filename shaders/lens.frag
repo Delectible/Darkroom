@@ -2,8 +2,8 @@
 // The lens on the film camera, over the live viewfinder (ImageFilter.shader;
 // the photo gets the same in Dart, lens_renderer.dart). One lens at a time
 // by uLens: 1 wide adapter, 2 fish-eye, 3 plastic, 4 soft focus, 5 swirl,
-// 6 tilt-shift, 7 pinhole, 8 mist, 9 anamorphic (0 and 10, the tele converter:
-// none, the plain picture). uCrop is the
+// 6 tilt-shift, 7 pinhole, 8 mist, 9 anamorphic, 11 colour filter (0 and
+// 10, the tele converter: none, the plain picture). uCrop is the
 // frame that's seen (the photo) in the picture, so the lens sits on it.
 // No y-flip: see the contract test.
 #include <flutter/runtime_effect.glsl>
@@ -13,6 +13,14 @@ precision mediump float;
 uniform vec2 uSize;          // 0-1 (the engine's: the picture in pixels)
 uniform float uLens;         // 2
 uniform vec4 uCrop;          // 3-6: left, top, width, height (0-1)
+// The colour filter's glass (filter_glass.dart, FilterGlass.uniforms): the
+// colour mix's rows with saturation, contrast and lift in their fourth, and
+// the tints in the shadows and the light tones.
+uniform vec4 uMixR;          // 7-10
+uniform vec4 uMixG;          // 11-14
+uniform vec4 uMixB;          // 15-18
+uniform vec4 uShadows;       // 19-22
+uniform vec4 uLights;        // 23-26
 uniform sampler2D uTexture;
 
 out vec4 fragColor;
@@ -53,6 +61,16 @@ vec3 disc(vec2 uv, float rad) {
     s += tex(uv + vec2(cos(a + 0.39), sin(a + 0.39)) * k * 0.5);
   }
   return s / 17.0;
+}
+
+// The colour filter (the same as FilterGlass.grade).
+vec3 glass(vec3 c) {
+  float l = luma(c);
+  c = l + (c - l) * uMixR.w;
+  c = vec3(dot(uMixR.xyz, c), dot(uMixG.xyz, c), dot(uMixB.xyz, c));
+  c += uShadows.rgb * (1.0 - l) * (1.0 - l) + uLights.rgb * l * l;
+  c = 0.5 + (c - 0.5) * uMixG.w;
+  return uMixB.w + c * (1.0 - uMixB.w);
 }
 
 void main() {
@@ -161,6 +179,8 @@ void main() {
     c = 1.0 - (1.0 - c) * (1.0 - clamp(streak, 0.0, 1.0) * vec3(0.35, 0.6, 1.0));
     float ov = length(vec2(d.x * 2.0, d.y * 3.0));
     c *= 1.0 - 0.3 * pow(clamp(ov - 0.5, 0.0, 1.0), 1.5);
+  } else if (lens == 11) {
+    c = glass(tex(uv));
   } else {
     c = tex(uv);
   }

@@ -1,6 +1,8 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:darkroom/core/processing/filter_glass.dart';
 import 'package:darkroom/core/processing/lens_renderer.dart';
 import 'package:darkroom/features/cameras/domain/camera_catalog.dart';
 import 'package:darkroom/features/cameras/domain/camera_spec.dart';
@@ -24,11 +26,48 @@ void main() {
       final clock = Stopwatch()..start();
       LensRenderer(lens).render(data, w, h);
       expect(data.length, src.length);
-      if (!lens.plain) expect(data, isNot(equals(src)), reason: lens.name);
+      // (the colour filter bends nothing: its glass grades after the look)
+      if (!lens.plain && lens != LensKind.colorFilter) expect(data, isNot(equals(src)), reason: lens.name);
       expect(clock.elapsed, lessThan(const Duration(seconds: 10)), reason: '${lens.name} too slow');
       if (shots != null) {
         final out = img.Image.fromBytes(width: w, height: h, bytes: data.buffer, numChannels: 3);
         File('$shots/lens_${lens.name}.jpg').writeAsBytesSync(img.encodeJpg(out, quality: 88));
+      }
+    }
+  });
+
+  test('the colour filter: every camera has it; each glass its own colour', () {
+    for (final c in [...CameraCatalog.film, ...CameraCatalog.digital]) {
+      expect(c.lenses, contains(LensKind.colorFilter), reason: c.id);
+    }
+    final base = img.decodeJpg(File('assets/samples/sunset.jpg').readAsBytesSync())!;
+    final src = img.copyResize(base, width: 300).convert(numChannels: 3).toUint8List();
+    final means = <List<double>>[];
+    for (final g in FilterGlass.values) {
+      final data = Uint8List.fromList(src);
+      g.apply(data);
+      expect(data, isNot(equals(src)), reason: g.name);
+      final m = [0.0, 0.0, 0.0];
+      for (var i = 0; i < data.length; i += 3) {
+        for (var c = 0; c < 3; c++) {
+          m[c] += data[i + c] / (data.length / 3);
+        }
+      }
+      means.add(m);
+      // the photo's grade and the video's LUT agree
+      final cube = g.cube(5).trim().split('\n').skip(2).toList();
+      final (r, gg, b) = g.grade(0.5, 0.25, 0.75);
+      // (red fastest: r 0.5, g 0.25, b 0.75 on a 5-step cube)
+      final mid = cube[3 * 25 + 1 * 5 + 2].split(' ').map(double.parse).toList();
+      expect(mid[0], closeTo(r.clamp(0, 1), 1e-4));
+      expect(mid[1], closeTo(gg.clamp(0, 1), 1e-4));
+      expect(mid[2], closeTo(b.clamp(0, 1), 1e-4));
+    }
+    // no two glasses alike (mean colour at least a few levels apart)
+    for (var i = 0; i < means.length; i++) {
+      for (var j = i + 1; j < means.length; j++) {
+        final d = [for (var c = 0; c < 3; c++) (means[i][c] - means[j][c]).abs()].reduce(math.max);
+        expect(d, greaterThan(4), reason: '${FilterGlass.values[i].name} vs ${FilterGlass.values[j].name}');
       }
     }
   });
@@ -84,6 +123,16 @@ void main() {
     expect(RegExp(r'^uniform vec2 uSize;', multiLine: true).hasMatch(src), isTrue);
     expect(RegExp(r'^uniform float uLens;', multiLine: true).hasMatch(src), isTrue);
     expect(RegExp(r'^uniform vec4 uCrop;', multiLine: true).hasMatch(src), isTrue);
+    // the colour filter's glass: 20 floats after the frame (7-26), in order
+    final glass = RegExp(
+      r'^uniform vec4 (uMixR|uMixG|uMixB|uShadows|uLights);',
+      multiLine: true,
+    ).allMatches(src).map((m) => m.group(1)).toList();
+    expect(glass, ['uMixR', 'uMixG', 'uMixB', 'uShadows', 'uLights']);
+    expect(src.indexOf('uniform vec4 uCrop;'), lessThan(src.indexOf('uniform vec4 uMixR;')));
+    for (final g in FilterGlass.values) {
+      expect(g.uniforms.length, 20, reason: g.name);
+    }
     // the fish-eye's numbers are the photo's
     for (final (name, v) in [
       ('FISH_FILL', LensRenderer.fishFill),

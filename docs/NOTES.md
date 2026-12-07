@@ -991,6 +991,24 @@ UI
   (shape, sensor mode) holds the old layout while it shuts
   (`heldLayoutProvider`) and opens on the new. `_checkStuck` puts right a
   stopped camera or a held still left behind at rest (logged "unstuck").
+- Colour filter lens (2.5.22, `LensKind.colorFilter`, after tele so no
+  uLens moves; on every camera's list): five glasses (`FilterGlass`, per
+  camera in `filterGlassProvider`, kept with the lens as `remember.glass`).
+  Not optics: a grade on the finished picture (saturation, a 3x3 mix,
+  shadow / light-tone tints, contrast, lift), the same numbers everywhere:
+  viewfinder `lens.frag` branch 11 (uniforms 7-26 = `FilterGlass.uniforms`;
+  Skia: `colorMatrix`, tints averaged), photo `PhotoJob.glass` after the
+  look and `_finish`, before FX (also in the darkroom preview), video
+  `VideoLens` lut3d from `FilterGlass.cube()` (a test checks cube = grade).
+  `LensRenderer` does nothing for it. Film: the filter wheel down the left
+  edge (`FilmDials._wheel`: drag up/down, one filter per 54 px, drawn with
+  detents (`_detents`), a click and the change as each passes halfway,
+  settles with a spring into the filter a flick carries it to). Digital:
+  the OSD colour menu (`_FilterReel`: a pixel-font reel, jumps a filter per
+  30 px swipe or tap above / below, opens to show the list, folds after
+  1.4 s). Tuned to the owner's brief: noticeable, a little
+  unreal, each its own (Honey gold, Sunset orange / purple shadows, Rose
+  pink, Lilac cool violet, Lagoon teal).
 - Specials (`CameraSpecial`): one per camera, the film viewfinder's
   top-right chip / the digital OSD's key (`CameraSpecials.press/chip`).
   ME has its own controller (the first exposure is held with its lens and

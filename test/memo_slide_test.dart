@@ -80,18 +80,18 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 190));
     final next = container.read(activeSpecProvider).name.toUpperCase();
-    expect(card('VIVID 100'), findsOneWidget);
-    expect(xOf(next), greaterThan(xOf('VIVID 100')));
+    expect(card('SUNNY 100'), findsOneWidget);
+    expect(xOf(next), greaterThan(xOf('SUNNY 100')));
     await shoot('next_mid');
     await tester.pumpAndSettle();
-    expect(card('VIVID 100'), findsNothing);
+    expect(card('SUNNY 100'), findsNothing);
     await shoot('next_end');
 
     // Previous: the other way.
     await container.read(selectedCameraProvider.notifier).step(AppMode.film, -1);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 190));
-    expect(xOf('VIVID 100'), lessThan(xOf(next)));
+    expect(xOf('SUNNY 100'), lessThan(xOf(next)));
     await shoot('prev_mid');
     await tester.pumpAndSettle();
     expect(card(next), findsNothing);

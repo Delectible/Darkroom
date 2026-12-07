@@ -454,7 +454,7 @@ class _PartyCreateScreenState extends ConsumerState<PartyCreateScreen> {
         backgroundColor: PartyStyle.bg,
         foregroundColor: PartyStyle.ink,
         elevation: 0,
-        title: const Text('Start a Party Roll (preview)', style: TextStyle(fontWeight: FontWeight.w800)),
+        title: const Text('Start a Party Roll', style: TextStyle(fontWeight: FontWeight.w800)),
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),

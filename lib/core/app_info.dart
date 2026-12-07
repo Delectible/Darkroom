@@ -3,19 +3,29 @@ class AppInfo {
   const AppInfo._();
 
   static const name = 'Darkroom';
-  static const version = '2.5.22';
+  static const version = '2.6.0';
   static const build = '1998.10.05';
 
   /// What changed in this build, in plain words: Google Play's "What's new"
   /// (tool/play/whats_new.py). Replace it every build.
   static const latest =
-      'Prints keep developing after you leave the app, so they come out on time. New Colour filter lens on every '
-      'camera: five coloured glass filters on a wheel that tint the light like real glass. Clearer film names and '
-      'descriptions, gentler grain, and Neon 800T copes with night streets. Optional "Alarms & reminders" keeps '
-      'developing times exact.';
+      'Darkroom 2.6: a Colour filter lens on every camera, with five coloured glass filters on a wheel. Clearer film '
+      'names, gentler grain, Neon 800T copes with night streets, prints come out on time, and Party Roll is out of '
+      'preview.';
 
   /// Help > About: the main ideas of each version, a few words each.
   static const revisions = <(String, List<String>)>[
+    (
+      '2.6',
+      [
+        'Colour filter lens with a filter wheel',
+        'Clearer film names',
+        'Gentler, more natural grain',
+        'Prints come out on time',
+        'Smoother animations',
+        'Party Roll out of preview',
+      ],
+    ),
     ('2.5', ['Groundwork for shooting together with friends']),
     (
       '2.4',

@@ -1,6 +1,6 @@
-Nieuw in 2.5:
-• Party Roll (preview): deel camera's met vrienden op een evenement. Iedereen fotografeert, en de foto's worden de ochtend erna ontwikkeld.
-• Widgets voor je beginscherm en toegangsscherm, waaronder een met je eigen foto's.
-• Een knop op het toegangsscherm en in het bedieningspaneel die Darkroom opent.
-• Kies een ander app-symbool.
-• Soepeler bladeren, en geen druk op de sluiter gaat meer verloren.
+Nieuw in 2.6:
+• Kleurfilterlens op elke camera: vijf gekleurde glasfilters op een wiel.
+• Duidelijkere filmnamen, zodat je makkelijk het juiste rolletje kiest.
+• Zachtere, natuurlijkere korrel, en Neon 800T kan 's nachts de straat op.
+• Afdrukken zijn op tijd klaar, ook als je de app verlaat.
+• Soepelere animaties, en Party Roll is geen preview meer.

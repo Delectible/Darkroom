@@ -1,6 +1,6 @@
-Novità della 2.5:
-• Party Roll (anteprima): condividi le fotocamere con gli amici a un evento. Tutti scattano e le foto si sviluppano la mattina dopo.
-• Widget per la schermata Home e di blocco, incluso uno con le tue foto.
-• Un pulsante sulla schermata di blocco e nel Centro di Controllo che apre Darkroom.
-• Scegli un'altra icona per l'app.
-• Navigazione più fluida, e nessuno scatto va più perso.
+Novità della 2.6:
+• Obiettivo con filtro colorato su ogni fotocamera: cinque filtri in vetro colorato su una ghiera.
+• Nomi dei rullini più chiari, per scegliere facilmente quello giusto.
+• Grana più morbida e naturale, e Neon 800T se la cava nelle strade di notte.
+• Le stampe arrivano puntuali, anche dopo aver chiuso l'app.
+• Animazioni più fluide, e Party Roll non è più un'anteprima.

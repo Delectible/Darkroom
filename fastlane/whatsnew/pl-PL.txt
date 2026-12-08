@@ -1,6 +1,6 @@
-Nowość w 2.5:
-• Party Roll (wersja próbna): dziel się aparatami ze znajomymi na imprezie. Wszyscy fotografują, a zdjęcia wywołują się następnego ranka.
-• Widżety na ekran początkowy i blokady, w tym jeden z Twoimi zdjęciami.
-• Przycisk na ekranie blokady i w centrum sterowania, który otwiera Darkroom.
-• Wybierz inną ikonę aplikacji.
-• Płynniejsze przeglądanie i żadne naciśnięcie migawki już nie przepada.
+Nowości w 2.6:
+• Obiektyw z kolorowym filtrem w każdym aparacie: pięć kolorowych szklanych filtrów na tarczy.
+• Jaśniejsze nazwy filmów, by łatwo wybrać właściwą rolkę.
+• Łagodniejsze, bardziej naturalne ziarno, a Neon 800T radzi sobie nocą na ulicach.
+• Odbitki są gotowe na czas, nawet gdy wyjdziesz z aplikacji.
+• Płynniejsze animacje, a Party Roll nie jest już wersją testową.

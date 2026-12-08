@@ -1,6 +1,6 @@
-Mới trong 2.5:
-• Party Roll (xem trước): chia sẻ máy ảnh với bạn bè tại một sự kiện. Mọi người cùng chụp, và ảnh được tráng vào sáng hôm sau.
-• Tiện ích cho màn hình chính và màn hình khóa, có cả tiện ích hiển thị ảnh của bạn.
-• Nút trên màn hình khóa và Trung tâm điều khiển để mở Darkroom.
-• Chọn biểu tượng ứng dụng khác.
-• Duyệt mượt hơn, và không còn lần bấm chụp nào bị mất.
+Có gì mới trong 2.6:
+• Ống kính lọc màu trên mọi máy ảnh: năm kính lọc màu trên một bánh xe.
+• Tên phim rõ ràng hơn, dễ chọn đúng cuộn.
+• Hạt nhẹ nhàng, tự nhiên hơn, và Neon 800T cân được phố đêm.
+• Ảnh rửa xong đúng giờ, kể cả khi bạn đã thoát ứng dụng.
+• Hiệu ứng mượt hơn, và Party Roll không còn là bản xem trước.

@@ -7,20 +7,25 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.text.TextPaint
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
-import org.json.JSONObject
 import java.io.File
+import kotlin.math.ceil
+import org.json.JSONObject
 
 // Darkroom's home screen widget: what's in the developer (counting down by
 // itself), or the latest print (a tilted little photo; digital straight), and
@@ -224,6 +229,58 @@ class DarkroomWidget : AppWidgetProvider() {
             )
         }
 
+        /// How much height the count box has under the header (dp), and how
+        /// tall its lines are drawn: the widget's real size (portrait: min
+        /// width x max height; landscape: max width x min height), the
+        /// layout's padding and header, the fonts and the font size setting.
+        private class Fit(val context: Context, large: Boolean, wide: Boolean, wDp: Int, size: Bundle?) {
+            private val dm = context.resources.displayMetrics
+            val room: Float
+            private val widthDp: Float
+
+            init {
+                val land = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+                val h = size?.getInt(if (land) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT) ?: 0
+                val w = if (land) size?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH) ?: wDp else wDp
+                // (the layouts: widget_layouts.py)
+                room = if (h <= 0) Float.MAX_VALUE else when {
+                    large -> h - 28f - 20f - 142f
+                    wide -> h - 28f - 20f
+                    else -> h - 32f - 28f
+                }
+                widthDp = when {
+                    large -> 130f
+                    wide -> 120f
+                    else -> (w - 32f).coerceAtLeast(40f)
+                }
+            }
+
+            private fun paint(sp: Float, number: Boolean) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, dm)
+                typeface = if (Build.VERSION.SDK_INT >= 26) {
+                    try {
+                        context.resources.getFont(if (number) R.font.barlow_condensed_semibold else R.font.barlow_semicondensed_medium)
+                    } catch (e: Exception) {
+                        Typeface.DEFAULT
+                    }
+                } else if (number) Typeface.create("sans-serif-condensed", Typeface.NORMAL) else Typeface.DEFAULT
+            }
+
+            /** The big number (no font padding). */
+            fun number(sp: Float): Float {
+                val m = paint(sp, true).fontMetrics
+                return (m.descent - m.ascent) / dm.density
+            }
+
+            /** A line of body text, wrapped to at most [lines] lines. */
+            fun text(s: String, sp: Float, lines: Int = 1): Float {
+                val p = paint(sp, false)
+                val m = p.fontMetrics
+                val n = if (lines <= 1) 1 else ceil(p.measureText(s) * 1.1f / (widthDp * dm.density)).toInt().coerceIn(1, lines)
+                return (m.bottom - m.top) * n / dm.density
+            }
+        }
+
         fun redraw(context: Context, id: Int) = draw(context, AppWidgetManager.getInstance(context), id)
 
         private fun draw(context: Context, manager: AppWidgetManager, id: Int) {
@@ -272,20 +329,27 @@ class DarkroomWidget : AppWidgetProvider() {
                 views.setViewVisibility(v, if (text == null) View.GONE else View.VISIBLE)
                 if (text != null) views.setTextViewText(v, text)
             }
-            // The big number: a roll up to the new one when it changes.
+            // The big number: a roll up to the new one when it changes. The
+            // same number again (the widget is redrawn often): both sides get
+            // it and the flipper isn't touched, as telling it a side, even the
+            // one it shows, replays the roll (the number blinked on redraws).
             fun count(n: Int?) {
                 views.setViewVisibility(R.id.countFlip, if (n == null) View.GONE else View.VISIBLE)
                 if (n == null) return
                 val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 val was = prefs.getInt("w$id.count", -1)
-                var side = prefs.getInt("w$id.countSide", 0)
-                if (was != n) {
-                    views.setTextViewText(if (side == 0) R.id.count0 else R.id.count1, if (was < 0) n.toString() else was.toString())
-                    side = 1 - side
-                    prefs.edit().putInt("w$id.count", n).putInt("w$id.countSide", side).apply()
+                val side = prefs.getInt("w$id.countSide", 0)
+                if (was < 0 || was == n) {
+                    views.setTextViewText(R.id.count0, n.toString())
+                    views.setTextViewText(R.id.count1, n.toString())
+                    if (was < 0) prefs.edit().putInt("w$id.count", n).apply()
+                    return
                 }
-                views.setTextViewText(if (side == 0) R.id.count0 else R.id.count1, n.toString())
-                views.setDisplayedChild(R.id.countFlip, side)
+                val to = 1 - side
+                views.setTextViewText(if (side == 0) R.id.count0 else R.id.count1, was.toString())
+                views.setTextViewText(if (to == 0) R.id.count0 else R.id.count1, n.toString())
+                views.setDisplayedChild(R.id.countFlip, to)
+                prefs.edit().putInt("w$id.count", n).putInt("w$id.countSide", to).apply()
             }
             fun countdown(prefix: String?) {
                 if (prefix == null || pending.isEmpty()) {
@@ -299,28 +363,46 @@ class DarkroomWidget : AppWidgetProvider() {
                 views.setViewVisibility(R.id.next, View.VISIBLE)
             }
             if (showParty && party != null) {
-                // PARTY PHOTOS, one big number, how many are yours; the party
-                // and its hours under it.
+                // One big number (the party's photos), "photos · 2 yours"
+                // under it, then the party's name and its hours, each on one
+                // line: the name and then the hours drop out when the widget
+                // is too short for them (measured: the fonts as drawn, the
+                // widget's real height), so nothing runs off the bottom.
                 val open = now >= party.starts
-                line(R.id.partyLabel, if (open) "PARTY PHOTOS" else null)
                 count(if (open) party.shots else null)
-                line(R.id.label, if (open && party.mine > 0) "${party.mine} yours" else null)
-                countdown(if (inParty && developing > 0) "$developing developing · " else null)
-                line(R.id.idle, party.name + "\n" + (if (open) party.live else party.opens))
+                val photos = if (party.shots == 1) "photo" else "photos"
+                val label = if (!open) null else if (party.mine > 0) "$photos · ${party.mine} yours" else photos
+                line(R.id.label, label)
+                val dev = if (inParty && developing > 0) "$developing developing · " else null
+                countdown(dev)
+                line(R.id.idle, null)
+                val hours = if (open) party.live else party.opens
+                val fit = Fit(context, large, wide, wDp, size)
+                var room = fit.room - 4f
+                if (open) room -= fit.number(if (large || wide) 50f else 56f) + fit.text(label!!, 14f, 2)
+                if (dev != null && pending.isNotEmpty()) room -= 4f + fit.text("$dev 00:00", 12f)
+                val hoursH = 2f + fit.text(hours, 12f)
+                val nameH = 6f + fit.text(party.name, 13f)
+                val showName = room >= hoursH + nameH
+                line(R.id.partyName, if (showName) party.name else null)
+                line(R.id.hours, if (room >= hoursH) hours else null)
             } else if (developing > 0) {
-                line(R.id.partyLabel, null)
+                line(R.id.partyName, null)
+                line(R.id.hours, null)
                 count(developing)
                 line(R.id.label, if (developing == 1) "photo developing" else "photos developing")
                 countdown("Next ready in ")
                 line(R.id.idle, null)
             } else if (opt.idle == "board" && data.board > 0) {
-                line(R.id.partyLabel, null)
+                line(R.id.partyName, null)
+                line(R.id.hours, null)
                 count(data.board)
                 line(R.id.label, if (data.board == 1) "print on the board" else "prints on the board")
                 countdown(null)
                 line(R.id.idle, null)
             } else {
-                line(R.id.partyLabel, null)
+                line(R.id.partyName, null)
+                line(R.id.hours, null)
                 count(null)
                 line(R.id.label, null)
                 countdown(null)

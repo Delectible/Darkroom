@@ -17,10 +17,11 @@ def countbox(big):
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical">
-{tv('partyLabel', 10, '#F2C14E', chr(10)+'            android:letterSpacing="0.14"', 'PARTY PHOTOS', vis=False)}        <ViewFlipper
+        <ViewFlipper
             android:id="@+id/countFlip"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:animateFirstView="false"
             android:inAnimation="@anim/widget_count_in"
             android:outAnimation="@anim/widget_count_out">
 {ind(tv('count0', big, '#F3EEE6', chr(10)+'            android:includeFontPadding="false"', '3', num=True),4)}{ind(tv('count1', big, '#F3EEE6', chr(10)+'            android:includeFontPadding="false"', '3', num=True),4)}        </ViewFlipper>
@@ -33,7 +34,7 @@ def countbox(big):
             android:textColor="#9C978F"
             android:textSize="12sp"
             BODYFONT />
-{tv('idle', 13, '#D9F3EEE6', chr(10)+'            android:layout_marginTop="6dp"'+chr(10)+'            android:lineSpacingExtra="3dp"'+chr(10)+'            android:maxLines="4"', 'Nothing taken yet. Start shooting now!', vis=False).replace('android:maxLines="4"', 'android:maxLines="4"'+chr(10)+'            AUTOSIZE')}    </LinearLayout>
+{tv('idle', 13, '#D9F3EEE6', chr(10)+'            android:layout_marginTop="6dp"'+chr(10)+'            android:lineSpacingExtra="3dp"'+chr(10)+'            android:maxLines="4"', 'Nothing taken yet. Start shooting now!', vis=False).replace('android:maxLines="4"', 'android:maxLines="4"'+chr(10)+'            AUTOSIZE')}{tv('partyName', 13, '#D9F3EEE6', chr(10)+'            android:layout_marginTop="6dp"'+chr(10)+'            android:maxLines="1"'+chr(10)+'            AUTOSIZE', vis=False)}{tv('hours', 12, '#9C978F', chr(10)+'            android:layout_marginTop="2dp"'+chr(10)+'            android:maxLines="1"'+chr(10)+'            AUTOSIZE', vis=False)}    </LinearLayout>
 '''
 def printbox(center):
     return f'''    <LinearLayout
@@ -337,7 +338,7 @@ large=f'''<?xml version="1.0" encoding="utf-8"?>
 '''
 def wide_text(t):
     # (the words that can run long wrap to two lines instead of being cut)
-    for v in ('label', 'idle'):
+    for v in ('label', 'idle', 'partyName', 'hours'):
         t = t.replace(f'android:id="@+id/{v}"\n            android:layout_width="wrap_content"', f'android:id="@+id/{v}"\n            android:layout_width="match_parent"')
         t = t.replace(f'android:id="@+id/{v}"\n                android:layout_width="wrap_content"', f'android:id="@+id/{v}"\n                android:layout_width="match_parent"')
     return t

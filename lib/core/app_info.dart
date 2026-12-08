@@ -3,15 +3,14 @@ class AppInfo {
   const AppInfo._();
 
   static const name = 'Darkroom';
-  static const version = '2.6.0';
+  static const version = '2.6.1';
   static const build = '1998.10.05';
 
   /// What changed in this build, in plain words: Google Play's "What's new"
   /// (tool/play/whats_new.py). Replace it every build.
   static const latest =
-      'Darkroom 2.6: a Colour filter lens on every camera, with five coloured glass filters on a wheel. Clearer film '
-      'names, gentler grain, Neon 800T copes with night streets, prints come out on time, and Party Roll is out of '
-      'preview.';
+      'Widgets: the Party Roll widget fits its words without cutting off, and the photo and the number no longer '
+      'blink when nothing has changed.';
 
   /// Help > About: the main ideas of each version, a few words each.
   static const revisions = <(String, List<String>)>[

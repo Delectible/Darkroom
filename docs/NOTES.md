@@ -1138,6 +1138,16 @@ UI
   `darkroom_widget` prefs + `files/widget/<id>.png`, written by MainActivity
   `darkroom/widgets` from `WidgetBridge`. An inexact alarm at the next ready
   time redraws it; the "Next ready in" line is a counting-down Chronometer.
+- Flippers (the count's roll, the photo widget's crossfade): a ViewFlipper
+  replays its in-animation whenever `setDisplayedChild` is sent, even for
+  the side it already shows, and the widgets redraw often. So
+  `setDisplayedChild` only goes out when the number or photo changed; an
+  unchanged redraw puts the same content on both sides and leaves the
+  flipper alone (`animateFirstView="false"` too, for a launcher re-inflate).
+- Party Roll on the widget: big number, "photos · N yours", the party's name
+  and hours (one line each). `Fit` measures the fonts against the widget's
+  real height and drops the name, then the hours, rather than running off
+  the bottom.
 - `DarkroomTile.kt`: TileService; locked: `unlockAndRun`.
 - Camera app: the camera intents on all four launcher entries (only the
   enabled one resolves). Secure (lock screen): `setShowWhenLocked` +

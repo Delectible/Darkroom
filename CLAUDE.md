@@ -35,7 +35,7 @@ matching section of **`docs/NOTES.md`** before changing an area
   listing claims, Data safety / App Privacy answers, website copy); wait
   for his OK. Then push first if needed, wait for
   that build to reach internal testing, then run `promote-production.yml`
-  (straight to Play production; build number empty) and
+  (straight to Play production; give it the build number, the CI run, or the notes fail) and
   `appstore-release.yml` (rules under Stores).
 - User-visible change: bump `pubspec.yaml` version+build and
   `AppInfo.version`; set `AppInfo.latest` (Play's "What's new", plain
@@ -58,8 +58,8 @@ matching section of **`docs/NOTES.md`** before changing an area
   TestFlight testers get only x.y.0 builds automatically; for an in-between build,
   ask him after the push whether to send it (`testflight-external.yml`, build number).
 - Android production: `promote-production.yml` on "publish" or "release
-  to Android", straight from internal (no closed-testing step); leave the
-  build number empty. `promote-closed.yml` after every push, once the build is on internal.
+  to Android", straight from internal (no closed-testing step); give it the
+  build number (CI run number; Play needs it to attach the notes). `promote-closed.yml` after every push, once the build is on internal.
 - `appstore-release.yml` on "publish" or "release to iPhone", after
   checking App Store Connect; never cancel a submission in review.
 - Listings, translations and What's new: **`docs/STORES.md`** (English is the owner's; never upload listing text unasked; What's new = a short summary of everything since the last publish, in every language).

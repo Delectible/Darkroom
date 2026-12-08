@@ -7,7 +7,7 @@ How Darkroom's store text is kept (CLAUDE.md points here).
 - **English is the owner's.** He writes and edits the English description
   and tagline himself in the Play Console and App Store Connect. Never
   change or upload English unless he asks. `fastlane/metadata/android/en-AU`
-  is only a reference copy of his current text (2026-11-20).
+  is only a reference copy of his current text (2026-12-08: "instant photos", Party Roll bullet, "nothing is collected unless you use Party Roll", his OK).
 - **Translations live in the repo** so they stay consistent:
   `fastlane/metadata/android/<lang>/` (title, short_description = tagline,
   full_description; `apple_keywords.txt` (Apple, max 100 characters);

@@ -7,7 +7,8 @@ Wybierz retro aparat cyfrowy i przenieś pliki z jego karty SD na swoje urządze
 FUNKCJE:
 - Zaawansowany algorytm symulacji filmu, stworzony, by wyglądać jak najbliżej prawdziwej kliszy.
 - Wierne oryginałom retro aparaty cyfrowe.
+- Party Roll: wspólny aparat na imprezy, bez zakładania konta.
 - Zabawny, namacalny interfejs, który naśladuje prawdziwe fotografowanie.
 - Dostosuj intensywność filmu, kolory aparatu, styl interfejsu i więcej.
 
-Wersja darmowa daje jedną rolkę filmu i jedno ładowanie baterii aparatów cyfrowych dziennie. Darkroom Pro to jednorazowy zakup, który znosi te limity i odblokowuje dodatkowe filmy i aparaty cyfrowe. Bez konta, żadne dane nie są zbierane. Nigdy nie będziemy naciskać, byś kupił wersję Pro.
+Wersja darmowa daje jedną rolkę filmu i jedno ładowanie baterii aparatów cyfrowych dziennie. Darkroom Pro to jednorazowy zakup, który znosi te limity i odblokowuje dodatkowe filmy i aparaty cyfrowe. Bez konta, i nic nie jest zbierane, chyba że korzystasz z Party Roll. Nigdy nie będziemy naciskać, byś kupił wersję Pro.

@@ -7,7 +7,8 @@ Chọn một chiếc máy ảnh kỹ thuật số cổ điển, rồi chép ản
 TÍNH NĂNG:
 - Thuật toán mô phỏng phim tiên tiến, được thiết kế để giống phim thật nhất có thể.
 - Máy ảnh kỹ thuật số cổ điển chân thực.
+- Party Roll: máy ảnh dùng chung cho sự kiện, không cần tài khoản.
 - Giao diện vui nhộn và chân thực, mô phỏng trải nghiệm chụp ảnh thật.
 - Tùy chỉnh cường độ phim, màu máy ảnh, kiểu giao diện và nhiều hơn nữa.
 
-Bản miễn phí cho bạn một cuộn phim và một lần sạc pin cho máy ảnh kỹ thuật số mỗi ngày. Darkroom Pro là gói mua một lần, gỡ bỏ các giới hạn đó và mở thêm phim cùng máy ảnh kỹ thuật số. Không cần tài khoản, không bao giờ thu thập dữ liệu. Bạn sẽ không bao giờ bị ép mua bản Pro.
+Bản miễn phí cho bạn một cuộn phim và một lần sạc pin cho máy ảnh kỹ thuật số mỗi ngày. Darkroom Pro là gói mua một lần, gỡ bỏ các giới hạn đó và mở thêm phim cùng máy ảnh kỹ thuật số. Không cần tài khoản, và không thu thập gì trừ khi bạn dùng Party Roll. Bạn sẽ không bao giờ bị ép mua bản Pro.

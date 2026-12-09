@@ -1021,8 +1021,8 @@ UI
   edge (`FilmDials._wheel`: drag up/down, one filter per 54 px, drawn with
   detents (`_detents`), a click and the change as each passes halfway,
   settles with a spring into the filter a flick carries it to; each glass
-  a screw-in filter, `glassSwatch`; at rest only the glass in the notch
-  shows, the rim and names fade with the rest). Digital:
+  a screw-in filter, `glassSwatch`; at rest it dims and the names fade
+  out completely, the rim and glasses stay). Digital:
   the OSD colour menu (`_FilterReel`: a pixel-font reel, jumps a filter per
   30 px swipe or tap above / below, opens to show the list, folds after
   1.4 s). Tuned with the owner on sample sheets (option G of several:

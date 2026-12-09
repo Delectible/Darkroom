@@ -888,8 +888,8 @@ class _DialsPainter extends CustomPainter {
 
   /// The filter wheel: the rim of a wheel of coloured glass standing out of
   /// the left edge, ridged between the filters, all named while it's in use
-  /// (the ones not in the notch dimmer). At rest only the glass in the notch
-  /// stays: the rim, the names and the other glasses fade out with it.
+  /// (the ones not in the notch dimmer). At rest it dims and the names fade
+  /// out completely; the rim and the glasses stay.
   void _wheel(Canvas canvas, double w, double h, double shown) {
     final gl = Curves.easeOut.transform(glassLit.value);
     final unit = (w / 360).clamp(0.85, 1.4);
@@ -918,7 +918,7 @@ class _DialsPainter extends CustomPainter {
     // wheel's ends of view
     double fade(double d) => (2.7 - d).clamp(0.0, 1.0);
 
-    final a = 0.96 * gl * shown;
+    final a = (0.36 + 0.6 * gl) * shown;
     canvas.saveLayer(Rect.fromLTWH(0, 0, w * 0.5, h), Paint()..color = _ink.withValues(alpha: a));
     // the rim and its ridges (a filter's place: a longer one)
     for (var k = -2; k <= (n - 1) * 4 + 2; k++) {
@@ -945,9 +945,9 @@ class _DialsPainter extends CustomPainter {
       final f = fade(d);
       if (f <= 0) continue;
       final ang = (i - p) * stepAng;
-      // its glass, set in the wheel (the others dimmer, and gone at rest)
+      // its glass, set in the wheel (the others dimmer)
       final front = (1 - d).clamp(0.0, 1.0);
-      final ga = f * shown * (front * (0.85 + 0.15 * gl) + (1 - front) * 0.72 * gl);
+      final ga = f * shown * (front * (0.85 + 0.15 * gl) + (1 - front) * 0.8 * (0.3 + 0.6 * gl));
       if (ga > 0.003) glassSwatch(canvas, on(ang, -10 * unit), 6.5 * unit, Color(g.swatch), ga);
       // its name: the one in front big and legible, the rest while in use
       final ta = f * shown * gl * (front + (1 - front) * 0.8 * (0.8 - 0.15 * d).clamp(0.3, 0.8));

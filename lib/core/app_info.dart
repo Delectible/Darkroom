@@ -3,14 +3,12 @@ class AppInfo {
   const AppInfo._();
 
   static const name = 'Darkroom';
-  static const version = '2.6.1';
+  static const version = '2.6.2';
   static const build = '1998.10.05';
 
   /// What changed in this build, in plain words: Google Play's "What's new"
   /// (tool/play/whats_new.py). Replace it every build.
-  static const latest =
-      'Colour filter wheel: the glass looks like real screw-in filters, only the chosen one stays when it rests, '
-      'and Colour filter sits right after Tele. Widgets: Party Roll fits without cutting off, no more blinking.';
+  static const latest = 'Colour filter wheel: at rest the ticks and glasses stay, only the names fade away.';
 
   /// Help > About: the main ideas of each version, a few words each.
   static const revisions = <(String, List<String>)>[

@@ -1339,7 +1339,7 @@ class _AlbumPage extends StatelessWidget {
           clipBehavior: Clip.none,
           children: [
             _PaperPage(left: left),
-            for (var i = 0; i < works.length; i++) _placed(context, works[i], rects[i], u, i, works.length),
+            for (var i = 0; i < works.length; i++) _placed(context, works[i], rects[i], u),
             _number(u),
           ],
         );
@@ -1367,37 +1367,11 @@ class _AlbumPage extends StatelessWidget {
     ),
   );
 
-  Widget _placed(BuildContext context, StudioWork w, Rect unit, double u, int index, int count) {
+  Widget _placed(BuildContext context, StudioWork w, Rect unit, double u) {
     final rnd = math.Random(w.id.hashCode);
-    final turn = (rnd.nextDouble() - 0.5) * 0.13;
-    // Stuck down by hand, not lined up: the first piece drifts towards the
-    // top left, the last towards the bottom right, a little at random too.
-    final along = count == 1 ? 0.0 : index / (count - 1) - 0.5;
-    final drift = Offset(along * 0.1 * u, along * 0.05 * u);
-    final nudge = Offset((rnd.nextDouble() - 0.5) * 0.03 * u, (rnd.nextDouble() - 0.5) * 0.03 * u);
-    final r = Rect.fromLTWH(unit.left * u, unit.top * u, unit.width * u, unit.height * u);
-    // (a touch smaller than its spot: room to turn without touching)
-    var wide = r.width * 0.93, tall = r.height * 0.93;
-    // Never off the page, and well clear of the page number at its foot:
-    // measured as it lies, turned (its corners reach further than its box).
-    final page = Rect.fromLTRB(0.04 * u, 0.04 * u, 0.96 * u, u / bookPageAspect - 0.125 * u);
-    final c = math.cos(turn).abs(), s = math.sin(turn).abs();
-    final fit = math.min(
-      1.0,
-      math.min(page.width / (wide * c + tall * s), page.height / (wide * s + tall * c)),
-    );
-    wide *= fit;
-    tall *= fit;
-    final reachX = (wide * c + tall * s) / 2, reachY = (wide * s + tall * c) / 2;
-    final centre = r.center + drift + nudge;
-    final shown = Rect.fromCenter(
-      center: Offset(
-        centre.dx.clamp(page.left + reachX, page.right - reachX),
-        centre.dy.clamp(page.top + reachY, page.bottom - reachY),
-      ),
-      width: wide,
-      height: tall,
-    );
+    final at = placeOnPage(unit, rnd.nextInt(1 << 30));
+    final turn = at.turn;
+    final shown = Rect.fromLTWH(at.rect.left * u, at.rect.top * u, at.rect.width * u, at.rect.height * u);
     return Positioned.fromRect(
       rect: shown,
       child: Transform.rotate(

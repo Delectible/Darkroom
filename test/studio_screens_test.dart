@@ -249,11 +249,12 @@ void main() {
         );
         final works = [
           w('s1', StudioKind.strip, pic('s1', 240, 800, 10)),
+          // (the rest, made after the scrapbook, go back on page 1: it has room)
+          w('sb', StudioKind.scrapbook, pic('sb', 900, 1200, 90)),
           w('c1', StudioKind.collage, pic('c1', 800, 800, 60)),
           w('s2', StudioKind.strip, pic('s2', 260, 700, 120)),
           w('c2', StudioKind.collage, pic('c2', 900, 640, 170)),
           w('f1', StudioKind.flipbook, '/none.mp4', pages: [for (final m in prints) m.outputPath!]),
-          w('sb', StudioKind.scrapbook, pic('sb', 900, 1200, 90)),
         ];
         await tester.runAsync(() async {
           await tester.pumpWidget(
@@ -333,7 +334,10 @@ void main() {
             ],
             child: RepaintBoundary(
               key: boundary,
-              child: MaterialApp(debugShowCheckedModeBanner: false, home: FlipBookViewer(work: works[4])),
+              child: MaterialApp(
+                debugShowCheckedModeBanner: false,
+                home: FlipBookViewer(work: works.firstWhere((w) => w.kind == StudioKind.flipbook)),
+              ),
             ),
           ),
         );

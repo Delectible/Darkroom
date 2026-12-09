@@ -10,7 +10,8 @@ class AppInfo {
   /// (tool/play/whats_new.py). Replace it every build.
   static const latest =
       'Developing notification: the time until the next print now reads in the text ("Next one ready in '
-      '4 min").';
+      '4 min"). Studio book: new pieces fill the first page with room, and pieces on a page step up and '
+      'down instead of lining up.';
 
   /// Help > About: the main ideas of each version, a few words each.
   static const revisions = <(String, List<String>)>[

@@ -637,6 +637,16 @@ Digital Mode (1999 Floppy Cam, 2003 CCD Compact, Y2K Flip Phone, 90s Camcorder)
   dragged page is let go over) and the Studio snapshot (`Sfx.studioSnap`,
   started with `popWithFlash`'s white), and `flip_riffle.wav` (baked from
   the takes). Everything else is synthesized.
+- Studio book pages (`studio_layout.dart`, worked out afresh from the
+  pieces each time, so a rule change repacks old books): a scrapbook takes
+  a page alone; anything else goes on the first page with room (still lays
+  out with nothing under `_minSide`, score not lower). A page tries every
+  split of its pieces into rows or columns; the score is coverage + 0.2 a
+  piece, less for same-shaped pieces at different sizes and for one
+  dwarfed by another; strips never end to end in a column. Spare room
+  steps a row (`_steps`: 3 a triangle with the middle raised, 2 a step
+  mirrored on odd pages, more an arch; ≤ `_stepMax`). Everything sits above
+  `bookFootLine` (the page number), turned and nudged (`placeOnPage`).
 - Stapled flip book (`studio_flip_stapled.dart`, `FlipStyle.standard`):
   each page bent in its own plane (corner curl, nothing at the spine), then
   turned about the spine, drawn as a mesh with a cached page picture (front:

@@ -28,6 +28,41 @@ void main() {
     }
   });
 
+  test('book layout: a piece made after a scrapbook fills the page before it; rows step', () {
+    BookPiece p(double a, [bool full = false]) => (aspect: a, fullPage: full);
+    // a strip, a scrapbook, then two more strips: all three strips on page 1
+    final pages = layBook([p(0.43), p(0.75, true), p(0.43), p(0.43)]);
+    expect(
+      [for (final pg in pages) pg.pieces],
+      [
+        [0, 2, 3],
+        [1],
+      ],
+    );
+    // three strips alone: a low triangle, the middle one raised
+    final r = pages.first.rects;
+    expect(r[1].top, lessThan(r[0].top - 0.03));
+    expect(r[1].top, lessThan(r[2].top - 0.03));
+    expect((r[0].top - r[2].top).abs(), lessThan(1e-9));
+    // every mix of up to three pieces: one page, nothing over another or
+    // over the page number, however it's turned
+    const shapes = [0.434, 0.334, 1.95, 1.0, 1.48, 0.8];
+    for (final a in shapes) {
+      for (final b in shapes) {
+        for (final c in shapes) {
+          final pg = layBook([p(a), p(b), p(c)]);
+          expect(pg.length, 1, reason: '$a $b $c');
+          final placed = [for (var i = 0; i < 3; i++) placeOnPage(pg.first.rects[i], i * 7919 + 13)];
+          for (final at in placed) {
+            final c = math.cos(at.turn).abs(), s = math.sin(at.turn).abs();
+            final reach = (at.rect.width * s + at.rect.height * c) / 2;
+            expect(at.rect.center.dy + reach, lessThanOrEqualTo(bookFootLine + 1e-9));
+          }
+        }
+      }
+    }
+  });
+
   test('noise read back from the GPU is told from a picture', () {
     const w = 200, h = 160;
     final rnd = math.Random(4);

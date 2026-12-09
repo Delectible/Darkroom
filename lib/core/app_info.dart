@@ -10,7 +10,7 @@ class AppInfo {
   /// (tool/play/whats_new.py). Replace it every build.
   static const latest =
       'Colour filter wheel: at rest the ticks and glasses stay, only the names fade away. Darkroom 98: Crash '
-      'Reports in the Help menu, now sorted into sections.';
+      'Reports in the Help menu (tap a crash to copy it), and the menu sorted into sections.';
 
   /// Help > About: the main ideas of each version, a few words each.
   static const revisions = <(String, List<String>)>[

@@ -704,8 +704,7 @@ class _PressFeedbackState extends State<PressFeedback> {
         onTap: _live
             ? () {
                 if (widget.click) {
-                  Sfx.keyDown.play();
-                  unawaited(Haptics.selectionClick());
+                  Haptics.cue('body.key', sound: Sfx.keyDown);
                 }
                 widget.onTap!();
               }

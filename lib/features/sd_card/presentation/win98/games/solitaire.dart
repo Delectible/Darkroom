@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../core/audio/sfx.dart';
+import '../../../../../core/device/haptics.dart';
 import '../pixel_icons.dart';
 import '../../../../../core/skins/camera_skins.dart';
 import '../win98_widgets.dart';
@@ -321,7 +322,7 @@ class _SolitaireGameState extends State<SolitaireGame> {
   void _act(bool Function() move) {
     final ok = move();
     if (ok) {
-      Sfx.cardSnap.play();
+      Haptics.cue('cards.snap', sound: Sfx.cardSnap);
       if (_game.won && !_counted) {
         _counted = true;
         Sfx.gameWin.play();

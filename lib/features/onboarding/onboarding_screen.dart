@@ -113,7 +113,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   Future<void> _askAll() async {
     if (_asking) return;
     setState(() => _asking = true);
-    unawaited(Haptics.lightImpact());
+    Haptics.cue('onboarding.allow');
     // Camera + microphone: opening the camera once is what makes Android /
     // iOS ask (the camera plugin has no separate request).
     var camera = false, mic = false;
@@ -183,7 +183,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   /// Skip: on to Getting around (the moves, then the name and the
   /// permissions are never skipped).
   void _skip() {
-    unawaited(Haptics.lightImpact());
+    Haptics.cue('onboarding.skip');
     unawaited(
       _pages.animateToPage(
         _gesturesPage,

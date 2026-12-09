@@ -48,8 +48,7 @@ class _CameraShopScreenState extends ConsumerState<CameraShopScreen> {
 
   void _setMode(AppMode m) {
     if (m == _mode) return;
-    Sfx.keyDown.play();
-    unawaited(Haptics.selectionClick());
+    Haptics.cue('shop.mode', sound: Sfx.keyDown);
     setState(() {
       _mode = m;
       _looking = ref.read(cameraSkinProvider)[m]!;
@@ -58,14 +57,12 @@ class _CameraShopScreenState extends ConsumerState<CameraShopScreen> {
 
   void _look(CameraSkin s) {
     if (s.id == _looking) return;
-    Sfx.cardSnap.play();
-    unawaited(Haptics.selectionClick());
+    Haptics.cue('shop.look', sound: Sfx.cardSnap);
     setState(() => _looking = s.id);
   }
 
   Future<void> _use(CameraSkin s) async {
-    Sfx.keyUp.play();
-    unawaited(Haptics.mediumImpact());
+    Haptics.cue('shop.use', sound: Sfx.keyUp);
     await ref.read(cameraSkinProvider.notifier).set(_mode, s.id);
   }
 

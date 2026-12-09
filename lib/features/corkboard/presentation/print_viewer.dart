@@ -126,7 +126,7 @@ class _PrintViewerScreenState extends ConsumerState<PrintViewerScreen> {
     }
     if (!mounted) return;
     setState(() => _saving = false);
-    unawaited(Haptics.lightImpact());
+    Haptics.cue('print.saved');
     Notes.show(err ?? 'Saved to your photo library ($filmAlbum).');
   }
 
@@ -204,7 +204,7 @@ class _PrintViewerScreenState extends ConsumerState<PrintViewerScreen> {
     if (fresh == null || !mounted) return;
     final err = await saveToGallery(fresh, album: filmAlbum);
     if (!mounted) return;
-    unawaited(Haptics.lightImpact());
+    Haptics.cue('print.saved');
     Notes.show(err ?? 'Saved a copy with the note ($filmAlbum).');
   }
 
@@ -244,7 +244,7 @@ class _PrintViewerScreenState extends ConsumerState<PrintViewerScreen> {
         ? const ColoredBox(color: Colors.black26)
         : Image.file(File(thumb), fit: BoxFit.cover, cacheWidth: 160);
     void pick(String name) {
-      unawaited(Haptics.selectionClick());
+      Haptics.cue('print.pick');
       ref.read(printFramesProvider.notifier).set(item.id, name);
     }
 
@@ -398,7 +398,7 @@ class _PrintViewerScreenState extends ConsumerState<PrintViewerScreen> {
                                       child: InkWell(
                                         customBorder: const CircleBorder(),
                                         onTap: () {
-                                          unawaited(Haptics.selectionClick());
+                                          Haptics.cue('print.button');
                                           ref.read(favouritesProvider.notifier).toggle(item.id);
                                         },
                                         child: SizedBox(

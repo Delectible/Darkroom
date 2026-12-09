@@ -145,8 +145,7 @@ class DarkroomController extends Notifier<DarkroomBanner?> {
         if (fresh.isNotEmpty && foreground) {
           // A small moment: a soft tick and a light tap as the banner drops
           // (the gallery button's print swaps in on its own).
-          Sfx.keyUp.play();
-          unawaited(Haptics.lightImpact());
+          Haptics.cue('darkroom.ready', sound: Sfx.keyUp);
           final now = DateTime.now();
           final total = (ref.read(filmItemsProvider).value ?? const <MediaItem>[])
               .where((m) => m.isDevelopedAt(now))

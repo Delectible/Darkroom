@@ -78,8 +78,7 @@ class _ShutDownState extends State<_ShutDown> with SingleTickerProviderStateMixi
       _still = null;
     }
     setState(() => _stage = _Stage.crt);
-    Sfx.crtOff.play();
-    unawaited(Haptics.lightImpact());
+    Haptics.cue('w98.crtOff', sound: Sfx.crtOff);
     unawaited(
       _crt.forward().then((_) {
         if (!mounted) return;
@@ -160,8 +159,7 @@ class CrtSwitchOffState extends State<CrtSwitchOff> with SingleTickerProviderSta
     }
     CrtWarp.flatExit = true;
     setState(() => _on = true);
-    Sfx.crtOff.play();
-    unawaited(Haptics.lightImpact());
+    Haptics.cue('w98.crtOff', sound: Sfx.crtOff);
     await _t.forward().orCancel.catchError((Object _) {});
   }
 

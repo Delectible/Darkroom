@@ -107,8 +107,7 @@ class _ExplorerMonitorState extends ConsumerState<ExplorerMonitor> with SingleTi
 
   void _degaussNow() {
     if (_degauss.isAnimating) return;
-    Sfx.w98Degauss.play();
-    unawaited(Haptics.heavyImpact());
+    Haptics.cue('w98.degauss', sound: Sfx.w98Degauss);
     unawaited(_degauss.forward(from: 0));
   }
 

@@ -317,7 +317,7 @@ class _Filters extends StatelessWidget {
       padding: const EdgeInsets.only(right: 6),
       child: GestureDetector(
         onTap: () {
-          unawaited(Haptics.selectionClick());
+          Haptics.cue('party.tap');
           tap();
         },
         child: AnimatedContainer(

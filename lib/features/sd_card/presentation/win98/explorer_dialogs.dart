@@ -977,7 +977,7 @@ Future<void> showCrashReports(BuildContext context) {
                             child: Win98Button(
                               onPressed: () {
                                 unawaited(Clipboard.setData(ClipboardData(text: r.text)));
-                                unawaited(Haptics.selectionClick());
+                                Haptics.cue('w98.copy');
                                 setState(() => copied = r.at);
                               },
                               child: Align(
@@ -1606,7 +1606,7 @@ Future<String?> showRunDialog(BuildContext context) {
 
 /// The famous blue screen (hold the taskbar clock).
 Future<void> showBlueScreen(BuildContext context) {
-  unawaited(Haptics.heavyImpact());
+  Haptics.cue('w98.blueScreen');
   return Navigator.of(context).push(
     PageRouteBuilder<void>(
       transitionDuration: Duration.zero,
@@ -1724,7 +1724,7 @@ class _FloppySpanState extends State<_FloppySpan> with SingleTickerProviderState
     _read.forward(from: 0);
     // The drive's head chatter, felt rather than heard.
     _grind?.cancel();
-    _grind = Timer.periodic(const Duration(milliseconds: 140), (_) => unawaited(Haptics.selectionClick()));
+    _grind = Timer.periodic(const Duration(milliseconds: 140), (_) => Haptics.cue('w98.floppy.grind'));
   }
 
   void _onRead(AnimationStatus s) {
@@ -1740,13 +1740,13 @@ class _FloppySpanState extends State<_FloppySpan> with SingleTickerProviderState
       setState(() => _phase = _SpanPhase.autoSwap);
       return;
     }
-    unawaited(Haptics.mediumImpact()); // disk ejects
+    Haptics.cue('w98.floppy.eject'); // disk ejects
     setState(() => _phase = _SpanPhase.insert);
   }
 
   void _inserted() {
     _swaps++;
-    unawaited(Haptics.heavyImpact()); // clunk
+    Haptics.cue('w98.floppy.insert'); // clunk
     _startReading();
   }
 

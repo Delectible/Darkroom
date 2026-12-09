@@ -35,11 +35,15 @@ final shutterBlockedProvider = NotifierProvider<ShutterPulse, int>(ShutterPulse.
 const _filmWind = Duration(milliseconds: 650);
 DateTime? _lastFired;
 
+/// Whether a recording was running when the shutter last fired (so the
+/// button cues a stop rather than a start).
+bool _pulseRecording = false;
+
 /// Fires the shutter: the button's stroke and sound, then the capture.
 void pressShutter(WidgetRef ref) {
   // The camera is still starting (its viewfinder shut): a note, no shot.
   if (ViewfinderShutter.cameraOff && !ref.read(captureControllerProvider).isRecording) {
-    unawaited(Haptics.lightImpact());
+    Haptics.cue('shutter.cameraOff');
     ViewfinderShutter.noteOff?.call();
     return;
   }
@@ -47,7 +51,7 @@ void pressShutter(WidgetRef ref) {
   if (!ref.read(captureControllerProvider).isRecording) {
     final why = ref.read(allowanceProvider.notifier).check(ref.read(activeSpecProvider));
     if (why != null) {
-      unawaited(Haptics.lightImpact());
+      Haptics.cue('shutter.limit');
       ref.read(limitHitProvider.notifier).hit(why);
       return;
     }
@@ -62,13 +66,14 @@ void pressShutter(WidgetRef ref) {
     final winding =
         spec.mode == AppMode.film && _lastFired != null && DateTime.now().difference(_lastFired!) < _filmWind;
     if (cap.busy || winding) {
-      unawaited(Haptics.selectionClick());
+      Haptics.cue('shutter.blocked');
       ref.read(shutterBlockedProvider.notifier).fire();
       return;
     }
     _lastFired = DateTime.now();
   }
   PerfRecorder.mark('shutter');
+  _pulseRecording = cap.isRecording;
   ref.read(shutterPulseProvider.notifier).fire();
   unawaited(ref.read(captureControllerProvider.notifier).shutter());
 }
@@ -139,19 +144,20 @@ class _ShutterButtonState extends ConsumerState<ShutterButton> with TickerProvid
     return _Kind.digital;
   }
 
+  /// The shutter fired: its sound and haptic together (Haptics.cue: the
+  /// haptic waits for the sound to start), then the stroke.
   void _fired() {
-    final kind = _kind(ref.read(activeSpecProvider));
-    switch (kind) {
-      case _Kind.digital:
-        Sfx.shutterDigital.play();
-        unawaited(Haptics.lightImpact());
-      case _Kind.film:
-        Sfx.shutterFilm.play();
-        unawaited(Haptics.mediumImpact());
-      case _Kind.run:
-        Sfx.shutterRun.play();
-        unawaited(Haptics.mediumImpact());
-    }
+    final spec = ref.read(activeSpecProvider);
+    final kind = _kind(spec);
+    final sound = switch (kind) {
+      _Kind.digital => Sfx.shutterDigital,
+      _Kind.film => Sfx.shutterFilm,
+      _Kind.run => Sfx.shutterRun,
+    };
+    final cue = spec.recordsVideo
+        ? (_pulseRecording ? 'record.stop' : 'record.start')
+        : (kind == _Kind.film ? 'shutter.film' : 'shutter.digital');
+    Haptics.cue(cue, sound: sound, variant: spec.id);
     _stroke.duration = Duration(milliseconds: kind == _Kind.film ? 650 : 220);
     unawaited(_stroke.forward(from: 0));
   }

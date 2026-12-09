@@ -79,7 +79,8 @@ matching section of **`docs/NOTES.md`** before changing an area
   a GLES y-flip (contract tests check), or switching on a camera id
   outside `camera_catalog.dart`.
 - Opacity layers inside an `OnTop` on the 3D face; `Colors.white/black` in
-  Win98 UI (use `W98.*`); `HapticFeedback` (use `Haptics`).
+  Win98 UI (use `W98.*`); `HapticFeedback` or a hard-coded vibration (use
+  `Haptics.cue` + `assets/haptics/profile.json`, `docs/HAPTICS.md`).
 
 ## Party Roll
 

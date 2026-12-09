@@ -81,7 +81,7 @@ mixin _CameraPick<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   void stepCamera(AppMode mode, int by) {
     final all = CameraCatalog.forMode(mode);
     final i = all.indexWhere((s) => s.id == pickedSpec(mode).id);
-    unawaited(Haptics.selectionClick());
+    Haptics.cue('settings.camera');
     setState(() => _picked = all[(i + by) % all.length].id);
   }
 }
@@ -478,7 +478,7 @@ class _ManualBoxes extends StatelessWidget {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () {
-              unawaited(Haptics.selectionClick());
+              Haptics.cue('settings.tap');
               onSelected(i);
             },
             child: Padding(
@@ -533,7 +533,7 @@ class _ManualTick extends StatelessWidget {
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () {
-        unawaited(Haptics.selectionClick());
+        Haptics.cue('settings.tap');
         onChanged(!value);
       },
       child: Container(
@@ -733,7 +733,7 @@ class _MenuState extends ConsumerState<_Menu> with _CameraPick<_Menu> {
   String? _cursor;
 
   void _touch(String row) {
-    unawaited(Haptics.selectionClick());
+    Haptics.cue('settings.row');
     setState(() => _cursor = row);
   }
 
@@ -829,7 +829,7 @@ class _MenuState extends ConsumerState<_Menu> with _CameraPick<_Menu> {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () {
-          unawaited(Haptics.selectionClick());
+          Haptics.cue('settings.tap');
           setState(() {
             _tab = t;
             _cursor = null;
@@ -1015,7 +1015,7 @@ class _MenuState extends ConsumerState<_Menu> with _CameraPick<_Menu> {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () {
-            unawaited(Haptics.selectionClick());
+            Haptics.cue('settings.tap');
             onTap();
           },
           child: Container(
@@ -1091,7 +1091,7 @@ class _SwipeDownState extends State<_SwipeDown> with SingleTickerProviderStateMi
     if (_closing) return;
     if (_dy.value > 110 || (_dy.value > 8 && velocity > 700)) {
       _closing = true;
-      unawaited(Haptics.selectionClick());
+      Haptics.cue('settings.close');
       Navigator.of(context).maybePop();
       return;
     }

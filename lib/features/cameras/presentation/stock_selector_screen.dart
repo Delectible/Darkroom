@@ -170,7 +170,7 @@ class _StockSelectorScreenState extends ConsumerState<StockSelectorScreen> {
 
   void _select(int i) {
     _index = i;
-    unawaited(Haptics.selectionClick());
+    Haptics.cue('film.pick');
     unawaited(ref.read(selectedCameraProvider.notifier).select(widget.mode, _specs[i].id));
     setState(() {});
   }

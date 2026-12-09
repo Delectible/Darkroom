@@ -370,7 +370,7 @@ class _CorkboardScreenState extends ConsumerState<CorkboardScreen> with TickerPr
   Future<void> _shakeOff() async {
     if (_asking || !mounted || ModalRoute.of(context)?.isCurrent != true) return;
     final off = _developed.where((m) => !m.isSaved && !_falling.contains(m.id)).toList();
-    unawaited(Haptics.mediumImpact());
+    Haptics.cue('board.shake.ask');
     if (off.isEmpty) {
       unawaited(_shake.forward(from: 0));
       Notes.show('Nothing shook loose: everything on the board is saved.');
@@ -398,7 +398,7 @@ class _CorkboardScreenState extends ConsumerState<CorkboardScreen> with TickerPr
     if (ok != true || !mounted) return;
     unawaited(_shake.forward(from: 0));
     for (var i = 0; i < 4; i++) {
-      Future<void>.delayed(Duration(milliseconds: 130 * i), () => Haptics.heavyImpact());
+      Future<void>.delayed(Duration(milliseconds: 130 * i), () => Haptics.cue('board.shake'));
     }
     // The ones on screen drop together, once; the rest just go. Then they
     // all come off in one go and the board fades round to its new order.
@@ -495,7 +495,7 @@ class _CorkboardScreenState extends ConsumerState<CorkboardScreen> with TickerPr
     }
     if (!mounted) return;
     setState(() => _saving = false);
-    unawaited(Haptics.lightImpact());
+    Haptics.cue('board.saved');
     Notes.show(
       error == null ? 'Saved $ok to your photo library ($filmAlbum).' : 'Saved $ok of ${todo.length}. $error',
     );
@@ -506,7 +506,7 @@ class _CorkboardScreenState extends ConsumerState<CorkboardScreen> with TickerPr
 
   /// Easter egg: tap a pin to take the print down.
   Future<void> _unpin(MediaItem item) async {
-    unawaited(Haptics.selectionClick());
+    Haptics.cue('board.unpin.ask');
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -525,7 +525,7 @@ class _CorkboardScreenState extends ConsumerState<CorkboardScreen> with TickerPr
       ),
     );
     if (ok != true || !mounted) return;
-    unawaited(Haptics.mediumImpact()); // pin pops
+    Haptics.cue('board.unpin'); // pin pops
     setState(() => _falling.add(item.id));
   }
 
@@ -1159,7 +1159,7 @@ class _BoardFilters extends StatelessWidget {
         selected: on,
         child: GestureDetector(
           onTap: () {
-            unawaited(Haptics.selectionClick());
+            Haptics.cue('board.chip');
             tap();
           },
           child: AnimatedContainer(
@@ -1821,7 +1821,7 @@ class PinnedPrint extends StatelessWidget {
         onLongPress: SamplePrints.isSample(item)
             ? null
             : () {
-                unawaited(Haptics.mediumImpact());
+                Haptics.cue('board.hold');
                 unawaited(shareMedia(anchor, item));
               },
         child: Transform.translate(
@@ -1938,7 +1938,7 @@ class PinnedInstant extends StatelessWidget {
         onLongPress: SamplePrints.isSample(item)
             ? null
             : () {
-                unawaited(Haptics.mediumImpact());
+                Haptics.cue('board.hold');
                 unawaited(shareMedia(anchor, item));
               },
         child: Transform.translate(
@@ -2018,7 +2018,7 @@ class PinnedReel extends StatelessWidget {
         onLongPress: SamplePrints.isSample(item)
             ? null
             : () {
-                unawaited(Haptics.mediumImpact());
+                Haptics.cue('board.hold');
                 unawaited(shareMedia(anchor, item));
               },
         child: Center(
@@ -2990,7 +2990,7 @@ class _FlipCardState extends State<_FlipCard> with SingleTickerProviderStateMixi
   }
 
   void _toggle() {
-    unawaited(Haptics.selectionClick());
+    Haptics.cue('board.flip');
     _back = !_back;
     if (_back) {
       _flip.forward();
@@ -3764,7 +3764,7 @@ class _BackToTop extends StatelessWidget {
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () {
-        unawaited(Haptics.selectionClick());
+        Haptics.cue('board.top');
         onTap();
       },
       child: Padding(

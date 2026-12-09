@@ -1,18 +1,20 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart' show rootBundle;
 
+import '../../../../core/audio/sfx.dart';
 import '../../../../core/device/haptics.dart';
 import 'pixel_icons.dart';
 import 'win98_widgets.dart';
 
-/// Debug > Haptics Lab: every haptic moment with a play button, to feel and
-/// tune them. The moments come from `assets/haptics/moments.json` on the
-/// `speed-plan` branch when it has one (edit it there, Reload, feel the
-/// change: no build), else the app's own. A strength slider (as a dial
-/// spun fast will play its ticks lighter), the old presets for comparison,
-/// and a test dial.
+/// Debug > Haptics Lab: every event in the app (cue) with what it plays,
+/// and every pattern (moment), each with a play button, to feel and tune
+/// them. An event plays with its sound, lined up as in the app, so the
+/// sync slider can be set by ear and hand. The profile comes from
+/// `assets/haptics/profile.json` on the `speed-plan` branch when it has
+/// one (edit it there, Reload, feel the change: no build), laid over the
+/// app's own; it can be kept for the whole app on this phone. A strength
+/// slider, the old presets for comparison, and a test dial.
 Future<void> showHapticsLab(BuildContext context) => showWin98Window<void>(
   context,
   title: 'Haptics Lab',
@@ -32,6 +34,9 @@ class _LabState extends State<_Lab> {
   var _loading = true;
   var _scale = 1.0;
   var _old = false;
+  var _events = true;
+  var _keep = false;
+  String? _text;
   String? _last;
 
   @override
@@ -40,33 +45,68 @@ class _LabState extends State<_Lab> {
     unawaited(_load());
   }
 
+  @override
+  void dispose() {
+    Haptics.syncOverride = null;
+    super.dispose();
+  }
+
   Future<void> _load() async {
     setState(() => _loading = true);
     await Haptics.init();
-    final remote = await HapticMoments.fromRepository();
-    if (remote != null && remote.all.isNotEmpty) {
-      await Haptics.use(remote);
-    } else if (Haptics.moments.fromGitHub || Haptics.moments.all.isEmpty) {
-      // (GitHub gone: back to the app's own)
-      try {
-        await Haptics.use(HapticMoments.parse(await rootBundle.loadString(HapticMoments.asset)));
-      } catch (_) {}
-    }
+    _keep = await Haptics.kept;
+    final text = await HapticProfile.fetch();
+    HapticProfile? remote;
+    try {
+      if (text != null) remote = HapticProfile.parse(text, fromGitHub: true);
+    } catch (_) {}
+    _text = remote == null ? null : text;
+    await Haptics.use(remote == null ? Haptics.builtIn : Haptics.builtIn.under(remote));
+    if (_keep && _text != null) await Haptics.keep(_text);
     if (mounted) setState(() => _loading = false);
   }
 
-  void _play(HapticMoment m) {
+  void _playMoment(HapticMoment m) {
     setState(() => _last = m.name);
     unawaited(_old ? Haptics.preset(m.preset) : Haptics.play(m.name, scale: _scale));
   }
 
+  void _playCue(HapticCue c) {
+    setState(() => _last = c.name);
+    Haptics.cue(c.name, sound: c.sound == null ? null : Sfx.named(c.sound!), scale: _scale);
+  }
+
+  Widget _entry(String name, String about, String? line, VoidCallback onTap) => Padding(
+    padding: const EdgeInsets.only(bottom: 4),
+    child: Win98Button(
+      onPressed: onTap,
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '$name${_last == name ? '  < played' : ''}',
+              style: W98.text.copyWith(fontWeight: FontWeight.bold),
+            ),
+            if (line != null) Text(line, style: W98.text.copyWith(fontSize: 11)),
+            Text(
+              about,
+              textAlign: TextAlign.left,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: W98.text.copyWith(fontSize: 11),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
-    final moments = Haptics.moments;
-    final groups = <String, List<HapticMoment>>{};
-    for (final m in moments.all) {
-      (groups[m.group] ??= []).add(m);
-    }
+    final p = Haptics.profile;
+    final platform = Haptics.platform;
     final engine = switch (Haptics.engine) {
       'core haptics' => 'Core Haptics',
       'primitives' => 'vibration primitives',
@@ -75,10 +115,32 @@ class _LabState extends State<_Lab> {
       _ => 'none here: the old presets play',
     };
     final source = _loading
-        ? 'Loading the patterns...'
-        : moments.fromGitHub
-        ? 'Patterns from GitHub (the speed-plan branch).'
-        : 'Patterns built into the app (GitHub has none).';
+        ? 'Loading the profile...'
+        : p.fromGitHub
+        ? 'Profile from GitHub (the speed-plan branch).'
+        : 'Profile built into the app (GitHub has none).';
+    final problems = [...p.problems, ...p.missing];
+    final sync = Haptics.syncOverride ?? p.syncFor(platform);
+
+    final groups = <String, List<Widget>>{};
+    if (_events) {
+      for (final c in p.cues.values) {
+        final m = c.momentFor(platform);
+        final delay = c.delayFor(platform);
+        final line = [
+          m ?? 'off',
+          if (c.sound != null) 'with ${c.sound}',
+          if (delay != 0) '+$delay ms',
+          if (c.gap > 0) 'gap ${c.gap} ms',
+        ].join(', ');
+        (groups[c.group] ??= []).add(_entry(c.name, c.about, line, () => _playCue(c)));
+      }
+    } else {
+      for (final m in p.moments.values) {
+        (groups[m.group] ??= []).add(_entry(m.name, m.about, null, () => _playMoment(m)));
+      }
+    }
+
     return Padding(
       padding: const EdgeInsets.all(8),
       child: Column(
@@ -86,13 +148,12 @@ class _LabState extends State<_Lab> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text('Engine: $engine. $source', style: W98.text),
-          if (moments.problems.isNotEmpty)
-            Text('Not used: ${moments.problems.join('; ')}', style: W98.text.copyWith(fontSize: 11)),
-          const SizedBox(height: 6),
+          if (problems.isNotEmpty)
+            Text('Not used: ${problems.join('; ')}', style: W98.text.copyWith(fontSize: 11)),
+          const SizedBox(height: 4),
           Row(
             children: [
-              Text('Strength ${(_scale * 100).round()}%', style: W98.text),
-              const SizedBox(width: 8),
+              SizedBox(width: 118, child: Text('Strength ${(_scale * 100).round()}%', style: W98.text)),
               Expanded(
                 child: Win98Slider(
                   value: (_scale - 0.2) / 0.8,
@@ -102,18 +163,65 @@ class _LabState extends State<_Lab> {
               ),
             ],
           ),
+          Row(
+            children: [
+              SizedBox(width: 118, child: Text('Sound sync $sync ms', style: W98.text)),
+              Expanded(
+                child: Win98Slider(
+                  value: sync / 150,
+                  ticks: 15,
+                  onChanged: (v) => setState(() => Haptics.syncOverride = (v * 150 / 5).round() * 5),
+                ),
+              ),
+            ],
+          ),
+          Text(
+            'How long after a sound starts its haptic lands. Play an event with a sound and move it till '
+            'they hit together; then put the number in "sync" for $platform.',
+            style: W98.text.copyWith(fontSize: 11),
+          ),
           Win98Checkbox(
             value: _old,
-            label: 'Play the old presets instead (to compare)',
+            label: 'Patterns: play the old presets (to compare)',
             onChanged: (v) => setState(() => _old = v),
           ),
+          Win98Checkbox(
+            value: _keep,
+            label: 'Use GitHub\'s profile in the whole app, after restarts too',
+            onChanged: _text == null && !_keep
+                ? null
+                : (v) async {
+                    setState(() => _keep = v);
+                    await Haptics.keep(v ? _text : null);
+                  },
+          ),
           const SizedBox(height: 4),
-          Text('Test dial: drag along it. Whole stops every 4, ends at both sides.', style: W98.text),
+          Text('Test dial: drag along it. Steps, whole stops every 4, ends.', style: W98.text),
           const SizedBox(height: 4),
-          _TestDial(old: _old, scale: _scale),
+          _TestDial(scale: _scale),
           const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: Win98Button(
+                  toggled: _events,
+                  onPressed: () => setState(() => _events = true),
+                  child: Text('Events (${p.cues.length})'),
+                ),
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Win98Button(
+                  toggled: !_events,
+                  onPressed: () => setState(() => _events = false),
+                  child: Text('Patterns (${p.moments.length})'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
           ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 360),
+            constraints: const BoxConstraints(maxHeight: 300),
             child: SingleChildScrollView(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -123,32 +231,7 @@ class _LabState extends State<_Lab> {
                       padding: const EdgeInsets.only(top: 4, bottom: 2),
                       child: Text(group, style: W98.text.copyWith(fontWeight: FontWeight.bold)),
                     ),
-                    for (final m in list)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
-                        child: Win98Button(
-                          onPressed: () => _play(m),
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '${m.name}${_last == m.name ? '  < played' : ''}',
-                                  style: W98.text.copyWith(fontWeight: FontWeight.bold),
-                                ),
-                                Text(
-                                  m.about,
-                                  textAlign: TextAlign.left,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: W98.text.copyWith(fontSize: 11),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
+                    ...list,
                   ],
                 ],
               ),
@@ -173,13 +256,13 @@ class _LabState extends State<_Lab> {
   }
 }
 
-/// A strip of detents to drag along: dial.half per step, dial.stop every 4th,
-/// dial.end at either end. Spun fast, the ticks play lighter and never
-/// closer than 18 ms (as the real dials will).
+/// A strip of detents to drag along, played as the film zoom ring and
+/// exposure dial are: zoom.ring.mark per step, ev.dial.step every 4th,
+/// zoom.ring.end at either end. Spun fast, the steps play lighter (and the
+/// cues' gaps keep them apart).
 class _TestDial extends StatefulWidget {
-  const _TestDial({required this.old, required this.scale});
+  const _TestDial({required this.scale});
 
-  final bool old;
   final double scale;
 
   @override
@@ -192,54 +275,39 @@ class _TestDialState extends State<_TestDial> {
   var _detent = _steps ~/ 2;
   var _atEnd = false;
   final _clock = Stopwatch()..start();
-  var _lastTick = 0;
   var _lastMove = 0;
 
-  void _drag(double dx, double width) {
+  void _drag(double dx) {
     final now = _clock.elapsedMilliseconds;
     final dt = (now - _lastMove).clamp(1, 100);
     _lastMove = now;
     final speed = dx.abs() / dt; // px per ms
-    final max = _step * _steps;
-    final next = (_pos - dx).clamp(0.0, max);
-    final end = next == 0 || next == max;
+    const max = _step * _steps;
+    final raw = _pos - dx;
+    final next = raw.clamp(0.0, max);
+    final end = raw <= 0 || raw >= max;
     setState(() => _pos = next);
-    if (end && !_atEnd) {
-      _fire('dial.end', 1);
-    } else {
-      final d = (next / _step).round();
-      if (d != _detent && !end) {
-        final light = (1.15 - speed * 0.5).clamp(0.45, 1.0);
-        if (now - _lastTick >= 18) _fire(d % 4 == 0 ? 'dial.stop' : 'dial.half', light);
-      }
-      _detent = (next / _step).round();
-    }
+    if (end && !_atEnd) Haptics.cue('zoom.ring.end', scale: widget.scale);
     _atEnd = end;
-  }
-
-  void _fire(String name, double scale) {
-    _lastTick = _clock.elapsedMilliseconds;
-    final m = Haptics.moments[name];
-    if (widget.old) {
-      if (m != null) unawaited(Haptics.preset(m.preset));
-    } else {
-      unawaited(Haptics.play(name, scale: scale * widget.scale));
+    final d = (next / _step).round();
+    if (d != _detent && !end) {
+      final light = (1.15 - speed * 0.5).clamp(0.45, 1.0) * widget.scale;
+      Haptics.cue(d % 4 == 0 ? 'ev.dial.step' : 'zoom.ring.mark', scale: light);
     }
+    _detent = d;
   }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) => GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onHorizontalDragUpdate: (d) => _drag(d.delta.dx, box.maxWidth),
-      child: Win98Bevel(
-        style: BevelStyle.sunken,
-        color: W98.window,
-        child: SizedBox(
-          height: 40,
-          width: double.infinity,
-          child: CustomPaint(painter: _DialPainter(_pos, _step, _steps, W98.windowInk)),
-        ),
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onHorizontalDragUpdate: (d) => _drag(d.delta.dx),
+    child: Win98Bevel(
+      style: BevelStyle.sunken,
+      color: W98.window,
+      child: SizedBox(
+        height: 40,
+        width: double.infinity,
+        child: CustomPaint(painter: _DialPainter(_pos, _step, _steps, W98.windowInk)),
       ),
     ),
   );

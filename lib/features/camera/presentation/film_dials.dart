@@ -204,17 +204,24 @@ class _FilmDialsState extends ConsumerState<FilmDials> with TickerProviderStateM
     }
   }
 
+  /// Turned against an end of the zoom ring (its end stop played).
+  bool _ringAtEnd = false;
+
   void _move(double r, double lo, double hi) {
     final before = _ring;
     _ring = r;
     final clamped = r.clamp(lo, hi);
     ref.read(zoomProvider.notifier).setLevel(math.exp(clamped) / _wide);
+    // turned against either end: the end stop, once
+    final atEnd = r <= lo || r >= hi;
+    if (atEnd && !_ringAtEnd && before != null) Haptics.cue('zoom.ring.end');
+    _ringAtEnd = atEnd;
     // a click for each mark the notch passes
     if (before != null) {
       final a = math.exp(before.clamp(lo, hi)), b = math.exp(clamped);
       for (final m in _marks(math.exp(lo), math.exp(hi))) {
         if ((a < m && b >= m) || (a > m && b <= m)) {
-          unawaited(Haptics.selectionClick());
+          Haptics.cue('zoom.ring.mark');
           break;
         }
       }
@@ -235,6 +242,9 @@ class _FilmDialsState extends ConsumerState<FilmDials> with TickerProviderStateM
 
   // ---- exposure ---------------------------------------------------------------
 
+  /// Pushed against an end of the exposure scale (its end stop played).
+  bool _evAtEnd = false;
+
   void _evStart(DragStartDetails _) {
     final e = widget.spec.exposure;
     if (e == null) return;
@@ -246,11 +256,16 @@ class _FilmDialsState extends ConsumerState<FilmDials> with TickerProviderStateM
     final e = widget.spec.exposure;
     if (e == null) return;
     // the whole scale is the whole range; up is brighter
-    _evDrag = (_evDrag - d.delta.dy / (scaleHeight / e.steps)).clamp(-0.4, e.steps + 0.4);
+    final raw = _evDrag - d.delta.dy / (scaleHeight / e.steps);
+    _evDrag = raw.clamp(-0.4, e.steps + 0.4);
+    // pushed past either end: the end stop, once
+    final atEnd = raw <= -0.4 || raw >= e.steps + 0.4;
+    if (atEnd && !_evAtEnd) Haptics.cue('ev.dial.end');
+    _evAtEnd = atEnd;
     final v = e.snap(e.min + _evDrag.round() * e.step);
     if (v != ref.read(exposureCompProvider)) {
       ref.read(exposureCompProvider.notifier).set(v);
-      unawaited(Haptics.selectionClick());
+      Haptics.cue('ev.dial.step');
     }
   }
 
@@ -332,7 +347,7 @@ class _FilmDialsState extends ConsumerState<FilmDials> with TickerProviderStateM
     _wheel = p;
     final now = _nearest(p);
     if (now != before) {
-      unawaited(Haptics.selectionClick());
+      Haptics.cue('filter.wheel.step');
       ref.read(filterGlassProvider.notifier).set(FilterGlass.values[now]);
     }
     _paint.value++;
@@ -467,7 +482,7 @@ class _FilmDialsState extends ConsumerState<FilmDials> with TickerProviderStateM
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () {
-                    unawaited(Haptics.selectionClick());
+                    Haptics.cue('lens.tray');
                     setState(() => _tray = !_tray);
                   },
                 ),
@@ -502,7 +517,7 @@ class _FilmDialsState extends ConsumerState<FilmDials> with TickerProviderStateM
                                   lens: l,
                                   on: l == lens,
                                   onTap: () {
-                                    unawaited(Haptics.lightImpact());
+                                    Haptics.cue('lens.pick');
                                     if (l != lens) LensChange.request(ref, l);
                                     CameraNote.show(l.label);
                                     Future<void>.delayed(const Duration(milliseconds: 180), () {

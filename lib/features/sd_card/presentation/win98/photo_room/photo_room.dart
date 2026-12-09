@@ -128,7 +128,7 @@ class _PhotoRoomWizardState extends ConsumerState<PhotoRoomWizard> {
   }
 
   void _go(_Step s) {
-    unawaited(Haptics.selectionClick());
+    Haptics.cue('photoroom.step');
     setState(() => _step = s);
     if (s == _Step.arrange) {
       if (_make == PhotoRoomMake.card) _card ??= CardDraft(_chosen());
@@ -256,7 +256,7 @@ class _PhotoRoomWizardState extends ConsumerState<PhotoRoomWizard> {
           );
       }
       if (!mounted) return;
-      unawaited(Haptics.lightImpact());
+      Haptics.cue('photoroom.done');
       setState(() {
         _made = made;
         _step = _Step.done;
@@ -808,7 +808,7 @@ class _PhotoRoomWizardState extends ConsumerState<PhotoRoomWizard> {
         Win98Button(
           onPressed: _strip.doodles
               ? () {
-                  unawaited(Haptics.selectionClick());
+                  Haptics.cue('photoroom.tap');
                   _restrip(_strip.copyWith(seed: _strip.seed + 1));
                 }
               : null,
@@ -898,7 +898,7 @@ class _Thumb extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () {
-        unawaited(Haptics.selectionClick());
+        Haptics.cue('photoroom.tap');
         onTap();
       },
       child: Container(

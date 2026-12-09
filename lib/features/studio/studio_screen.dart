@@ -356,7 +356,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> with SingleTickerPr
     final box = anchor.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;
     final rect = box.localToGlobal(Offset.zero) & box.size;
-    unawaited(Haptics.selectionClick());
+    Haptics.cue('studio.tap');
     final back = await showGeneralDialog<bool>(
       context: context,
       barrierDismissible: true,
@@ -485,7 +485,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> with SingleTickerPr
                               buildDefaultDragHandles: false,
                               itemCount: prints.length,
                               onReorderItem: (from, to) {
-                                unawaited(Haptics.selectionClick());
+                                Haptics.cue('studio.reorder');
                                 unawaited(ref.read(studioProvider.notifier).move(from, to));
                               },
                               proxyDecorator: (child, _, a) => AnimatedBuilder(

@@ -51,7 +51,7 @@ class _LookSheet extends StatelessWidget {
                         selected: look == current,
                         onTap: () {
                           if (look == current) return;
-                          unawaited(Haptics.selectionClick());
+                          Haptics.cue('settings.look');
                           unawaited(Look.choose(look));
                         },
                       ),

@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -54,7 +52,7 @@ class CameraSpecials {
   static void press(WidgetRef ref, CameraSpec spec) {
     final special = spec.special;
     if (special == null) return;
-    unawaited(Haptics.lightImpact());
+    Haptics.cue('special.press', variant: special.name);
     if (special == CameraSpecial.multipleExposure) {
       final was = ref.read(multiExposureProvider);
       ref.read(multiExposureProvider.notifier).toggle();

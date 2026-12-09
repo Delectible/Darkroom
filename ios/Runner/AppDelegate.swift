@@ -752,7 +752,7 @@ final class DarkroomHaptics {
   private let supported = CHHapticEngine.capabilitiesForHardware().supportsHaptics
   private var engine: CHHapticEngine?
   private var running = false
-  /// name -> beats [at ms, intensity, sharpness, ms, to (-1: none)]
+  /// name -> beats [at ms, intensity, sharpness, ms, to (-1: none), sharpTo (-1: none)]
   private var beats: [String: [[Double]]] = [:]
 
   func handle(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
@@ -834,6 +834,18 @@ final class DarkroomHaptics {
         continue
       }
       out.append(CHHapticEvent(eventType: .hapticContinuous, parameters: params, relativeTime: at, duration: dur))
+      // a hum whose sharpness changes: the sharpness control (added to it)
+      if e.count >= 6 && e[5] >= 0 && abs(e[5] - e[2]) > 0.01 {
+        curves.append(
+          CHHapticParameterCurve(
+            parameterID: .hapticSharpnessControl,
+            controlPoints: [
+              .init(relativeTime: 0, value: 0),
+              .init(relativeTime: dur, value: Float(e[5] - e[2])),
+              .init(relativeTime: dur + 0.005, value: 0),
+            ],
+            relativeTime: at))
+      }
       if abs(to - from) > 0.01 && peak > 0 {
         curves.append(
           CHHapticParameterCurve(

@@ -83,7 +83,7 @@ class _DigitalKeysState extends ConsumerState<DigitalKeys> {
                 ink: palette.screenInk,
                 label: '${lens.label} lens',
                 onTap: () {
-                  unawaited(Haptics.selectionClick());
+                  Haptics.cue('lens.key');
                   setState(() => _tray = !_tray);
                 },
               ),
@@ -129,7 +129,7 @@ class _DigitalKeysState extends ConsumerState<DigitalKeys> {
                                 lens: l,
                                 on: l == lens,
                                 onTap: () {
-                                  unawaited(Haptics.lightImpact());
+                                  Haptics.cue('lens.pick');
                                   if (l != lens) LensChange.request(ref, l);
                                   CameraNote.show(l.label);
                                   Future<void>.delayed(const Duration(milliseconds: 180), () {
@@ -201,7 +201,7 @@ class _FilterReelState extends ConsumerState<_FilterReel> {
     final g = ref.read(filterGlassProvider);
     final i = (g.index + by).clamp(0, FilterGlass.values.length - 1);
     if (i == g.index) return;
-    unawaited(Haptics.selectionClick());
+    Haptics.cue('filter.step');
     ref.read(filterGlassProvider.notifier).set(FilterGlass.values[i]);
   }
 

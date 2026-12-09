@@ -921,7 +921,7 @@ class _SwipeToCycleState extends ConsumerState<SwipeToCycle> {
     if (ref.read(captureControllerProvider).isRecording) return;
     if (dx.abs() < 24 && v.abs() < 300) return;
     final step = (v.abs() >= 300 ? v : dx) < 0 ? 1 : -1;
-    unawaited(Haptics.selectionClick());
+    Haptics.cue('camera.cycle');
     unawaited(ref.read(selectedCameraProvider.notifier).step(ref.read(appModeProvider), step));
   }
 
@@ -1375,7 +1375,7 @@ class _ZoomRockerState extends ConsumerState<ZoomRocker> {
       _finger = dir;
       final z = ref.read(zoomProvider);
       final atEnd = dir > 0 ? z.level >= z.max : z.level <= z.min;
-      if (!atEnd) unawaited(Haptics.selectionClick());
+      Haptics.cue(atEnd ? 'zoom.button.end' : 'zoom.button');
       notifier.start(dir);
     }
 
@@ -1559,7 +1559,7 @@ class _LensFlipButtonState extends ConsumerState<LensFlipButton> {
   double _turns = 0;
 
   void _flip() {
-    unawaited(Haptics.mediumImpact());
+    Haptics.cue('camera.flip');
     setState(() => _turns += 0.5);
     CameraFlip.request(ref);
   }

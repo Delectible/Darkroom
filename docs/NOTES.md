@@ -1159,23 +1159,28 @@ UI
 
 ## Haptics (2.6.2)
 
-- `Haptics` (lib/core/device/haptics.dart): the old preset calls (light / medium / heavy /
-  selection) plus `play(name, scale:)`, named moments from `assets/haptics/moments.json`.
-  A moment is beats: taps `{t, tap, sharp}` and hums `{t, hum, sharp, ms, to}` (0-1, ms), an
-  optional `android` list of primitives, and a `preset` for phones with no engine.
+The profile and how to tune it: **docs/HAPTICS.md**. Code:
+
+- `Haptics.cue(name, sound:, variant:, scale:)` (lib/core/device/haptics.dart) is the only way
+  the app asks for a haptic. The profile (`assets/haptics/profile.json`, `HapticProfile`) maps
+  the cue to a moment, a preset or nothing. With a sound, `Sfx.play(started:)` says when the
+  player really started (after its seek and play calls), then `sync` (per phone) + the cue's
+  delay. A cue's `gap` drops repeats closer than that.
 - iPhone: `DarkroomHaptics` in AppDelegate.swift, Core Haptics; each play builds its pattern
-  (so `scale` works); a hum with `to` ramps by an intensity curve. Auto-shutdown engine,
-  `warm()` from the camera screen.
+  (so `scale` works); hums ramp intensity and sharpness by control curves. Auto-shutdown
+  engine, `warm()` from the camera screen.
 - Android: `DarkroomHaptics.kt`. Android 12+ with the primitives: a composition (each primitive
   at its time or right after the previous ends, real durations from the phone). Else a waveform
   (taps 10/18 ms pulses, hums 20 ms steps), else predefined clicks. USAGE_TOUCH, so the phone's
   touch feedback setting applies (as with the presets).
-- Derived Android primitives: sharp taps click, middling tick, soft thud; rising hums slow/quick
-  rise, falling quick fall, steady hums a run of low ticks every 35 ms. Override per moment.
-- Debug > Haptics Lab: plays every moment; strength slider; old presets for A/B; test dial
-  (whole stops every 4, ends, ticks lighter when fast, never closer than 18 ms). It loads the
-  file from the `speed-plan` branch (GitHub contents API, raw), else the app's: tune there, no
-  build. Nothing in the app plays moments yet (step 2 wires them).
+- The shutter press's haptic used to play twice (the controller and the button); now only the
+  button's cue (the self-timer's shot has `timer.fire`). Recording likewise (`record.start`
+  at the press; `record.started` / `record.saved` when the phone confirms, off by default).
+- Debug > Haptics Lab: events (with their sounds) and patterns; strength and sync sliders; old
+  presets to compare; test dial; loads the `speed-plan` branch's profile over the app's and can
+  keep it for the whole app (SharedPreferences `haptics.profile`).
+- Possible next: Android 16 envelope effects (`BasicEnvelopeBuilder`, real hums on Pixels),
+  random jitter per play, Settings > Haptics Off / Subtle / Full (a global scale).
 
 ## Art
 

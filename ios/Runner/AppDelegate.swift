@@ -1,6 +1,7 @@
 import AppIntents
 import AVFoundation
 import AVKit
+import CoreHaptics
 import Flutter
 import MetricKit
 import Network
@@ -282,6 +283,9 @@ import os
         DispatchQueue.main.async { result(ok) }
       }
     }
+    // darkroom/haptics: Darkroom's own haptic moments (DarkroomHaptics).
+    let haptics = FlutterMethodChannel(name: "darkroom/haptics", binaryMessenger: registrar.messenger())
+    haptics.setMethodCallHandler { call, result in DarkroomHaptics.shared.handle(call, result) }
     let channel = FlutterMethodChannel(name: "darkroom/background", binaryMessenger: registrar.messenger())
     channel.setMethodCallHandler { [weak self] call, result in
       switch call.method {
@@ -735,5 +739,113 @@ final class NetworkWatch: @unchecked Sendable {
       "ipv6": p.supportsIPv6,
       "proxy": proxy,
     ]
+  }
+}
+
+/// darkroom/haptics: Darkroom's own haptic moments (lib/core/device/haptics.dart)
+/// on Core Haptics. Each play builds its pattern afresh (cheap), so its
+/// strength can be scaled. Phones without Core Haptics answer "none" and the
+/// Dart side plays the old presets.
+final class DarkroomHaptics {
+  static let shared = DarkroomHaptics()
+
+  private let supported = CHHapticEngine.capabilitiesForHardware().supportsHaptics
+  private var engine: CHHapticEngine?
+  private var running = false
+  /// name -> beats [at ms, intensity, sharpness, ms, to (-1: none)]
+  private var beats: [String: [[Double]]] = [:]
+
+  func handle(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
+    switch call.method {
+    case "caps":
+      result(["kind": supported ? "core haptics" : "none"])
+    case "define":
+      beats = [:]
+      for (name, value) in (call.arguments as? [String: Any]) ?? [:] {
+        guard let m = value as? [String: Any], let events = m["events"] as? [[NSNumber]] else { continue }
+        beats[name] = events.map { $0.map { $0.doubleValue } }
+      }
+      result(beats.count)
+    case "warm":
+      start()
+      result(nil)
+    case "play":
+      let args = call.arguments as? [String: Any]
+      guard let name = args?["n"] as? String else {
+        result(false)
+        return
+      }
+      result(play(name, scale: (args?["s"] as? NSNumber)?.doubleValue ?? 1))
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  private func start() {
+    guard supported else { return }
+    if engine == nil {
+      guard let e = try? CHHapticEngine() else { return }
+      e.playsHapticsOnly = true
+      e.isAutoShutdownEnabled = true
+      e.stoppedHandler = { [weak self] _ in DispatchQueue.main.async { self?.running = false } }
+      e.resetHandler = { [weak self] in DispatchQueue.main.async { self?.running = false } }
+      engine = e
+    }
+    if !running {
+      do {
+        try engine?.start()
+        running = true
+      } catch {}
+    }
+  }
+
+  private func play(_ name: String, scale: Double) -> Bool {
+    guard supported, let events = beats[name], let p = try? pattern(events, scale: scale) else { return false }
+    start()
+    guard let engine else { return false }
+    do {
+      try engine.makePlayer(with: p).start(atTime: CHHapticTimeImmediate)
+      return true
+    } catch {
+      // (stopped behind our back: start again, once)
+      running = false
+      start()
+      return (try? engine.makePlayer(with: p).start(atTime: CHHapticTimeImmediate)) != nil
+    }
+  }
+
+  /// Taps are transients; hums continuous events, a hum that changes
+  /// strength ramped by an intensity curve (which also scales anything
+  /// else playing at that moment).
+  private func pattern(_ events: [[Double]], scale: Double) throws -> CHHapticPattern {
+    var out: [CHHapticEvent] = []
+    var curves: [CHHapticParameterCurve] = []
+    func f(_ x: Double) -> Float { Float(min(1, max(0, x))) }
+    for e in events where e.count >= 5 {
+      let at = e[0] / 1000, dur = e[3] / 1000, sharp = f(e[2])
+      let from = e[1] * scale, to = e[4] < 0 ? from : e[4] * scale
+      let peak = max(from, to)
+      let params = [
+        CHHapticEventParameter(parameterID: .hapticIntensity, value: f(peak)),
+        CHHapticEventParameter(parameterID: .hapticSharpness, value: sharp),
+      ]
+      if dur <= 0 {
+        out.append(CHHapticEvent(eventType: .hapticTransient, parameters: params, relativeTime: at))
+        continue
+      }
+      out.append(CHHapticEvent(eventType: .hapticContinuous, parameters: params, relativeTime: at, duration: dur))
+      if abs(to - from) > 0.01 && peak > 0 {
+        curves.append(
+          CHHapticParameterCurve(
+            parameterID: .hapticIntensityControl,
+            controlPoints: [
+              .init(relativeTime: 0, value: f(from / peak)),
+              .init(relativeTime: dur, value: f(to / peak)),
+              .init(relativeTime: dur + 0.005, value: 1),
+            ],
+            relativeTime: at))
+      }
+    }
+    return try CHHapticPattern(events: out, parameterCurves: curves)
   }
 }

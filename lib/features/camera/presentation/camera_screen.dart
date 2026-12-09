@@ -504,6 +504,8 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
         if (mounted) ref.invalidate(printFramesProvider);
       }),
     );
+    // The haptics engine started ahead of the first shutter.
+    unawaited(LaunchCurtain.gone.then((_) => Haptics.warm()));
     ViewfinderShutter.noteOff = _noteCamera;
     LensChange.handler = _changeLens;
     CameraFlip.handler = _flipHandler;

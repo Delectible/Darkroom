@@ -708,6 +708,10 @@ open class MainActivity : FlutterActivity() {
                     runOnUiThread { result.success(ok) }
                 }.start()
             }
+        // darkroom/haptics: Darkroom's own haptic moments (DarkroomHaptics).
+        val haptics = DarkroomHaptics(this)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "darkroom/haptics")
+            .setMethodCallHandler { call, result -> haptics.handle(call, result) }
         // darkroom/crash: the crashes / freezes Android recorded for this app
         // (Android 11+), for Help > Crash Reports. Kept on the phone.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "darkroom/crash")

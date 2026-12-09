@@ -26,10 +26,10 @@ class CameraCatalog {
     LensKind.wide,
     LensKind.fisheye,
     LensKind.tele,
+    LensKind.colorFilter,
     LensKind.plastic,
     LensKind.swirl,
     LensKind.pinhole,
-    LensKind.colorFilter,
   ];
 
   /// The digital cameras' conversion lenses (the screw-on kind sold for
@@ -39,9 +39,9 @@ class CameraCatalog {
     LensKind.wide,
     LensKind.fisheye,
     LensKind.tele,
+    LensKind.colorFilter,
     LensKind.soft,
     LensKind.swirl,
-    LensKind.colorFilter,
   ];
 
   /// The movie cameras' (film and tape): the lenses that make a film look
@@ -50,19 +50,19 @@ class CameraCatalog {
     LensKind.standard,
     LensKind.fisheye,
     LensKind.tele,
+    LensKind.colorFilter,
     LensKind.mist,
     LensKind.anamorphic,
-    LensKind.colorFilter,
   ];
   static const _lensesInstant = [
     LensKind.standard,
     LensKind.wide,
     LensKind.fisheye,
     LensKind.tele,
+    LensKind.colorFilter,
     LensKind.soft,
     LensKind.swirl,
     LensKind.pinhole,
-    LensKind.colorFilter,
   ];
 
   // --------------------------------------------------------------------------

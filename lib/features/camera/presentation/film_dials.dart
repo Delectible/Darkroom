@@ -887,8 +887,9 @@ class _DialsPainter extends CustomPainter {
   }
 
   /// The filter wheel: the rim of a wheel of coloured glass standing out of
-  /// the left edge, ridged between the filters, the one in the notch named
-  /// (legible at rest too), the others named while it's in use.
+  /// the left edge, ridged between the filters, all named while it's in use
+  /// (the ones not in the notch dimmer). At rest only the glass in the notch
+  /// stays: the rim, the names and the other glasses fade out with it.
   void _wheel(Canvas canvas, double w, double h, double shown) {
     final gl = Curves.easeOut.transform(glassLit.value);
     final unit = (w / 360).clamp(0.85, 1.4);
@@ -917,7 +918,7 @@ class _DialsPainter extends CustomPainter {
     // wheel's ends of view
     double fade(double d) => (2.7 - d).clamp(0.0, 1.0);
 
-    final a = (0.36 + 0.6 * gl) * shown;
+    final a = 0.96 * gl * shown;
     canvas.saveLayer(Rect.fromLTWH(0, 0, w * 0.5, h), Paint()..color = _ink.withValues(alpha: a));
     // the rim and its ridges (a filter's place: a longer one)
     for (var k = -2; k <= (n - 1) * 4 + 2; k++) {
@@ -944,28 +945,12 @@ class _DialsPainter extends CustomPainter {
       final f = fade(d);
       if (f <= 0) continue;
       final ang = (i - p) * stepAng;
-      // its glass, set in the wheel
+      // its glass, set in the wheel (the others dimmer, and gone at rest)
       final front = (1 - d).clamp(0.0, 1.0);
-      final ga = f * shown * (front * (0.85 + 0.15 * gl) + (1 - front) * (0.3 + 0.6 * gl));
-      final gc = on(ang, -10 * unit), gr = 6.5 * unit;
-      canvas
-        ..drawCircle(gc, gr + 1.2 * unit, Paint()..color = _shade.withValues(alpha: 0.55 * ga))
-        ..drawCircle(
-          gc,
-          gr,
-          Paint()
-            ..shader = RadialGradient(
-              center: const Alignment(-0.35, -0.4),
-              colors: [
-                Color.lerp(Color(g.swatch), const Color(0xFFFFFFFF), 0.45)!.withValues(alpha: ga),
-                Color(g.swatch).withValues(alpha: ga),
-                Color.lerp(Color(g.swatch), _shade, 0.35)!.withValues(alpha: ga),
-              ],
-              stops: const [0, 0.55, 1],
-            ).createShader(Rect.fromCircle(center: gc, radius: gr)),
-        );
+      final ga = f * shown * (front * (0.85 + 0.15 * gl) + (1 - front) * 0.72 * gl);
+      if (ga > 0.003) glassSwatch(canvas, on(ang, -10 * unit), 6.5 * unit, Color(g.swatch), ga);
       // its name: the one in front big and legible, the rest while in use
-      final ta = f * shown * (front * (0.9 + 0.1 * gl) + (1 - front) * gl * (0.8 - 0.15 * d).clamp(0.3, 0.8));
+      final ta = f * shown * gl * (front + (1 - front) * 0.8 * (0.8 - 0.15 * d).clamp(0.3, 0.8));
       final scale = 0.7 + 0.3 * front;
       final tp = _text(g.label, 15 * unit, bold: true);
       final reach = (math.cos(turn).abs() * tp.width + math.sin(turn).abs() * tp.height) / 2 * scale;
@@ -980,6 +965,60 @@ class _DialsPainter extends CustomPainter {
         scale: scale,
       );
     }
+  }
+
+  /// One coloured glass on the wheel, [r] its radius, at [alpha]: a
+  /// screw-in filter, the glass in a thin knurled black mount, a glare band
+  /// across it and a bright edge where the light comes from.
+  void glassSwatch(Canvas canvas, Offset c, double r, Color colour, double alpha) {
+    Color tint(Color to, double t, [double a = 1]) => Color.lerp(colour, to, t)!.withValues(alpha: alpha * a);
+    const white = Color(0xFFFFFFFF);
+    final box = Rect.fromCircle(center: c, radius: r);
+    // a screw-in filter: coloured glass in a thin knurled black mount,
+    // a glare band across it and a bright edge where the light comes from
+    canvas.drawCircle(
+      c,
+      r + 1.6 * r / 6.5,
+      Paint()..color = const Color(0xFF15120F).withValues(alpha: 0.9 * alpha),
+    );
+    final ticks = Paint()
+      ..color = const Color(0xFF6E665C).withValues(alpha: 0.8 * alpha)
+      ..strokeWidth = 0.35 * r / 6.5;
+    for (var k = 0; k < 24; k++) {
+      final ang = k * math.pi / 12;
+      final u = Offset(math.cos(ang), math.sin(ang));
+      canvas.drawLine(c + u * (r + 0.4 * r / 6.5), c + u * (r + 1.4 * r / 6.5), ticks);
+    }
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [tint(white, 0.25), tint(white, 0), tint(_shade, 0.3)],
+        ).createShader(box),
+    );
+    canvas.save();
+    canvas.clipPath(Path()..addOval(box));
+    final band = Path()
+      ..moveTo(c.dx - r * 1.2, c.dy + r * 0.1)
+      ..lineTo(c.dx + r * 0.1, c.dy - r * 1.2)
+      ..lineTo(c.dx + r * 0.55, c.dy - r * 1.2)
+      ..lineTo(c.dx - r * 1.2, c.dy + r * 0.55)
+      ..close();
+    canvas.drawPath(band, Paint()..color = white.withValues(alpha: 0.32 * alpha));
+    canvas.restore();
+    canvas.drawArc(
+      box.deflate(0.5 * r / 6.5),
+      math.pi * 1.05,
+      math.pi * 0.55,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.7 * r / 6.5
+        ..color = white.withValues(alpha: 0.7 * alpha),
+    );
   }
 
   /// +1⅓, −⅔, ±0

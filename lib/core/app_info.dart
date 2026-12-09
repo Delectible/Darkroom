@@ -9,8 +9,8 @@ class AppInfo {
   /// What changed in this build, in plain words: Google Play's "What's new"
   /// (tool/play/whats_new.py). Replace it every build.
   static const latest =
-      'Widgets: the Party Roll widget fits its words without cutting off, and the photo and the number no longer '
-      'blink when nothing has changed.';
+      'Colour filter wheel: the glass looks like real screw-in filters, only the chosen one stays when it rests, '
+      'and Colour filter sits right after Tele. Widgets: Party Roll fits without cutting off, no more blinking.';
 
   /// Help > About: the main ideas of each version, a few words each.
   static const revisions = <(String, List<String>)>[

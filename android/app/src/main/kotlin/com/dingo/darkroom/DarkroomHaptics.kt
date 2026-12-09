@@ -38,7 +38,7 @@ class DarkroomHaptics(context: Context) {
         get() = when {
             !usable -> "none"
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                vibrator!!.arePrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_CLICK) -> "primitives"
+                vibrator!!.arePrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_CLICK).all { it } -> "primitives"
             vibrator!!.hasAmplitudeControl() -> "waveform"
             else -> "basic"
         }

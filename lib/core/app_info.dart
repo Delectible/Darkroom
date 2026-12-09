@@ -8,7 +8,9 @@ class AppInfo {
 
   /// What changed in this build, in plain words: Google Play's "What's new"
   /// (tool/play/whats_new.py). Replace it every build.
-  static const latest = 'Colour filter wheel: at rest the ticks and glasses stay, only the names fade away.';
+  static const latest =
+      'Colour filter wheel: at rest the ticks and glasses stay, only the names fade away. Darkroom 98: Crash '
+      'Reports in the Help menu, now sorted into sections.';
 
   /// Help > About: the main ideas of each version, a few words each.
   static const revisions = <(String, List<String>)>[

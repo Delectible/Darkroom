@@ -1,0 +1,767 @@
+{
+  "about": "Darkroom's haptics profile. Format and how to tune it: docs/HAPTICS.md. Debug > Haptics Lab plays everything; the copy of this file on the speed-plan branch wins there.",
+  "sync": {
+    "ios": 15,
+    "android": 45
+  },
+  "cues": {
+    "shutter.film": {
+      "about": "A film photo: the shutter button fired (on screen or a volume key). Per camera: shutter.film.<camera id>.",
+      "moment": "shutter.film",
+      "sound": "shutter_film"
+    },
+    "shutter.film.polaroid600": {
+      "about": "Instant Square.",
+      "moment": "shutter.instant",
+      "sound": "shutter_film"
+    },
+    "shutter.film.superia400": {
+      "about": "Snapshot 27.",
+      "moment": "shutter.disposable",
+      "sound": "shutter_film"
+    },
+    "shutter.digital": {
+      "about": "A digital photo: the shutter button fired. Per camera: shutter.digital.<camera id>.",
+      "moment": "shutter.digital",
+      "sound": "shutter_digital"
+    },
+    "shutter.digital.dslr08": {
+      "about": "2008 Starter DSLR.",
+      "moment": "shutter.dslr",
+      "sound": "shutter_digital"
+    },
+    "shutter.flash": {
+      "about": "With flash the screen blinks at the capture, after the pre-flash (up to a second after the press). Off: the press already played.",
+      "moment": null
+    },
+    "shutter.blocked": {
+      "about": "A press too soon (the last shot still being taken, or the lever winding on): the button bumps, nothing fires.",
+      "moment": "selection"
+    },
+    "shutter.cameraOff": {
+      "about": "A press while the camera is still starting.",
+      "moment": "light"
+    },
+    "shutter.limit": {
+      "about": "A press with no film or battery left (free version).",
+      "moment": "light"
+    },
+    "record.start": {
+      "about": "Video: the shutter button starts recording (Super 8 and Epic 70: shutter_run; digital: shutter_digital). Per camera: record.start.<camera id>.",
+      "moment": "record.start",
+      "sound": "shutter_run"
+    },
+    "record.stop": {
+      "about": "Video: the shutter button stops recording.",
+      "moment": "record.stop",
+      "sound": "shutter_run"
+    },
+    "record.started": {
+      "about": "Recording has really begun (a moment after the press).",
+      "moment": null
+    },
+    "record.saved": {
+      "about": "The clip has been saved, after the stop.",
+      "moment": null
+    },
+    "timer.start": {
+      "about": "Self-timer started (Instant Square).",
+      "moment": "medium"
+    },
+    "timer.tick": {
+      "about": "Self-timer: each second.",
+      "moment": "selection"
+    },
+    "timer.tick.last": {
+      "about": "Self-timer: the last three seconds.",
+      "moment": "medium"
+    },
+    "timer.cancel": {
+      "about": "Self-timer stopped with a second press.",
+      "moment": "light"
+    },
+    "timer.fire": {
+      "about": "Self-timer: the photo is taken (no shutter sound).",
+      "moment": "medium"
+    },
+    "special.press": {
+      "about": "A camera's special button. Per special: special.press.<name> (selfTimer, multipleExposure...).",
+      "moment": "light"
+    },
+    "zoom.ring.mark": {
+      "about": "Film zoom ring: the notch passes a focal-length mark.",
+      "moment": "dial.zoom",
+      "gap": 18
+    },
+    "zoom.ring.end": {
+      "about": "Film zoom ring: turned against either end.",
+      "moment": "dial.end"
+    },
+    "zoom.button": {
+      "about": "Digital zoom rocker: pressed.",
+      "moment": "selection"
+    },
+    "zoom.button.end": {
+      "about": "Digital zoom rocker: pressed at the end of the zoom.",
+      "moment": null
+    },
+    "ev.dial.step": {
+      "about": "Film exposure dial: one step.",
+      "moment": "dial.stop",
+      "gap": 18
+    },
+    "ev.dial.end": {
+      "about": "Film exposure dial: pushed past either end.",
+      "moment": "dial.end"
+    },
+    "filter.wheel.step": {
+      "about": "Film filter wheel: a filter drops into the notch.",
+      "moment": "dial.filter",
+      "gap": 25
+    },
+    "filter.step": {
+      "about": "Digital colour menu: next or previous filter.",
+      "moment": "selection"
+    },
+    "lens.tray": {
+      "about": "Film lens ring tapped: the lens tray opens or closes.",
+      "moment": "selection"
+    },
+    "lens.key": {
+      "about": "Digital lens key tapped.",
+      "moment": "selection"
+    },
+    "lens.pick": {
+      "about": "A lens picked.",
+      "moment": "light"
+    },
+    "film.pick": {
+      "about": "A film or camera picked in the film selector.",
+      "moment": "selection"
+    },
+    "camera.cycle": {
+      "about": "Swiped along the bottom bar to the next camera.",
+      "moment": "selection"
+    },
+    "camera.flip": {
+      "about": "Front / back camera flipped.",
+      "moment": "medium"
+    },
+    "camera.loading": {
+      "about": "A tap while the camera is loading (at most every 1.5 s).",
+      "moment": "selection"
+    },
+    "body.key": {
+      "about": "A key on the camera body (with its click).",
+      "moment": "selection",
+      "sound": "deck_key_down"
+    },
+    "swipe.grab": {
+      "about": "Camera swipe: the moving body grabbed again.",
+      "moment": "light"
+    },
+    "swipe.start": {
+      "about": "Camera swipe: the finger starts moving the body.",
+      "moment": "selection"
+    },
+    "swipe.commit": {
+      "about": "Camera swipe: let go, the bodies change places (with the whoosh). Try swipe.whoosh.",
+      "moment": "medium",
+      "sound": "camera_swap"
+    },
+    "swipe.land": {
+      "about": "Camera swipe: the new camera lands in your hands. Try swipe.light / swipe.heavy.",
+      "moment": "light"
+    },
+    "darkroom.ready": {
+      "about": "A print is developed: the banner drops (with a key tick).",
+      "moment": "light",
+      "sound": "deck_key_up"
+    },
+    "board.slideIn": {
+      "about": "The corkboard slides in from the camera.",
+      "moment": null,
+      "sound": "cork_swoosh"
+    },
+    "board.arrive": {
+      "about": "The corkboard lands (with its thud).",
+      "moment": "light",
+      "sound": "cork_thud"
+    },
+    "board.slideOut": {
+      "about": "The corkboard slides back out.",
+      "moment": null,
+      "sound": "cork_swoosh"
+    },
+    "board.hold": {
+      "about": "A print held (its menu).",
+      "moment": "medium"
+    },
+    "board.flip": {
+      "about": "A print turned over.",
+      "moment": "selection"
+    },
+    "board.chip": {
+      "about": "A filter chip on the corkboard tapped.",
+      "moment": "selection"
+    },
+    "board.top": {
+      "about": "Back to the top tapped.",
+      "moment": "selection"
+    },
+    "board.saved": {
+      "about": "Prints saved to the phone's photos.",
+      "moment": "light"
+    },
+    "board.unpin.ask": {
+      "about": "A pin tapped (asks to take the print down).",
+      "moment": "selection"
+    },
+    "board.unpin": {
+      "about": "The pin pops out.",
+      "moment": "medium"
+    },
+    "board.shake.ask": {
+      "about": "Phone shaken over the corkboard (asks to shake the unsaved prints off).",
+      "moment": "medium"
+    },
+    "board.shake": {
+      "about": "The corkboard shakes: played four times, 130 ms apart.",
+      "moment": "board.shake"
+    },
+    "print.saved": {
+      "about": "A print saved from the print viewer.",
+      "moment": "light"
+    },
+    "print.pick": {
+      "about": "A choice in the print viewer.",
+      "moment": "selection"
+    },
+    "print.button": {
+      "about": "A round button in the print viewer.",
+      "moment": "selection"
+    },
+    "projector.play": {
+      "about": "Projector: play / pause.",
+      "moment": "medium"
+    },
+    "projector.stop": {
+      "about": "Projector: spooling back stopped.",
+      "moment": "medium"
+    },
+    "projector.shuttle": {
+      "about": "Projector: rewind / fast-forward engaged.",
+      "moment": "medium"
+    },
+    "projector.end": {
+      "about": "Projector: the reel runs out.",
+      "moment": "heavy"
+    },
+    "projector.step": {
+      "about": "Projector: next / previous clip.",
+      "moment": "selection"
+    },
+    "projector.favourite": {
+      "about": "Projector: favourite.",
+      "moment": "selection"
+    },
+    "projector.keyDown": {
+      "about": "Projector: a piano key goes down (with its clunk).",
+      "moment": null,
+      "sound": "deck_key_down"
+    },
+    "projector.keyUp": {
+      "about": "Projector: a piano key comes up (with its tick).",
+      "moment": null,
+      "sound": "deck_key_up"
+    },
+    "studio.snap": {
+      "about": "Studio snapshot (with the flash and its sound). Try studio.snap.",
+      "moment": "light",
+      "sound": "studio_snap"
+    },
+    "studio.land": {
+      "about": "Studio snapshot: the picture lands.",
+      "moment": "medium"
+    },
+    "studio.tap": {
+      "about": "Studio: a print tapped.",
+      "moment": "selection"
+    },
+    "studio.reorder": {
+      "about": "Studio: a print moved.",
+      "moment": "selection"
+    },
+    "studio.button": {
+      "about": "Scrapbook button.",
+      "moment": "selection"
+    },
+    "shop.mode": {
+      "about": "Camera shop: film / digital switched.",
+      "moment": "selection",
+      "sound": "deck_key_down"
+    },
+    "shop.look": {
+      "about": "Camera shop: a skin looked at.",
+      "moment": "selection",
+      "sound": "card_snap"
+    },
+    "shop.use": {
+      "about": "Camera shop: a skin put on.",
+      "moment": "medium",
+      "sound": "deck_key_up"
+    },
+    "settings.camera": {
+      "about": "Settings: previous / next camera.",
+      "moment": "selection"
+    },
+    "settings.tap": {
+      "about": "Settings: a choice tapped.",
+      "moment": "selection"
+    },
+    "settings.row": {
+      "about": "Settings: a row touched.",
+      "moment": "selection"
+    },
+    "settings.close": {
+      "about": "Settings swiped closed.",
+      "moment": "selection"
+    },
+    "settings.look": {
+      "about": "Settings: an app look picked.",
+      "moment": "selection"
+    },
+    "onboarding.allow": {
+      "about": "First run: allow everything tapped.",
+      "moment": "light"
+    },
+    "onboarding.skip": {
+      "about": "First run: skip.",
+      "moment": "light"
+    },
+    "party.tap": {
+      "about": "Party Roll: a button.",
+      "moment": "selection"
+    },
+    "w98.click": {
+      "about": "Darkroom 98: a button, menu or icon click (with its click sound).",
+      "moment": null,
+      "sound": "w98_click"
+    },
+    "w98.error": {
+      "about": "Darkroom 98: an error box (with its sound). Try w98.errorTwo.",
+      "moment": null,
+      "sound": "w98_error"
+    },
+    "w98.ding": {
+      "about": "Darkroom 98: a message box (with its ding).",
+      "moment": null,
+      "sound": "w98_ding"
+    },
+    "w98.crtOff": {
+      "about": "Darkroom 98: the screen switching off (shut down / leaving). Try w98.crt.",
+      "moment": "light",
+      "sound": "crt_off"
+    },
+    "w98.degauss": {
+      "about": "Darkroom 98: the monitor's degauss button.",
+      "moment": "heavy",
+      "sound": "w98_degauss"
+    },
+    "w98.blueScreen": {
+      "about": "Darkroom 98: the blue screen.",
+      "moment": "heavy"
+    },
+    "w98.floppy.grind": {
+      "about": "Darkroom 98: the floppy drive reading, every 140 ms while it reads.",
+      "moment": "selection"
+    },
+    "w98.floppy.eject": {
+      "about": "Darkroom 98: a floppy ejects.",
+      "moment": "medium"
+    },
+    "w98.floppy.insert": {
+      "about": "Darkroom 98: a floppy goes in.",
+      "moment": "heavy"
+    },
+    "w98.copy": {
+      "about": "Darkroom 98: a crash report copied.",
+      "moment": "selection"
+    },
+    "w98.media": {
+      "about": "Darkroom 98: a media player button.",
+      "moment": "selection"
+    },
+    "w98.viewer.end": {
+      "about": "Darkroom 98: the picture viewer at the first / last picture.",
+      "moment": "selection"
+    },
+    "photoroom.step": {
+      "about": "Photo booth: a step.",
+      "moment": "selection"
+    },
+    "photoroom.done": {
+      "about": "Photo booth: the strip is done.",
+      "moment": "light"
+    },
+    "photoroom.tap": {
+      "about": "Photo booth: a button.",
+      "moment": "selection"
+    },
+    "mines.boom": {
+      "about": "Mines: a mine goes off.",
+      "moment": "heavy",
+      "sound": "mine_boom"
+    },
+    "mines.flag": {
+      "about": "Mines: a flag placed.",
+      "moment": "selection"
+    },
+    "bricks.catch": {
+      "about": "Bricks: a power-up caught.",
+      "moment": "selection",
+      "sound": "game_blip"
+    },
+    "bricks.hit": {
+      "about": "Bricks: the ball hits a brick or the paddle.",
+      "moment": null,
+      "sound": "game_bop"
+    },
+    "bricks.win": {
+      "about": "Bricks: the wall cleared.",
+      "moment": "medium"
+    },
+    "bricks.lose": {
+      "about": "Bricks: ball lost.",
+      "moment": null,
+      "sound": "game_lose"
+    },
+    "cards.snap": {
+      "about": "Solitaire: a card placed.",
+      "moment": null,
+      "sound": "card_snap"
+    },
+    "pinball.launch": {
+      "about": "Pinball: the ball launched.",
+      "moment": null,
+      "sound": "pin_launch"
+    },
+    "pinball.flipper": {
+      "about": "Pinball: a flipper.",
+      "moment": null,
+      "sound": "pin_flipper"
+    },
+    "pinball.bumper": {
+      "about": "Pinball: a bumper.",
+      "moment": null,
+      "sound": "pin_bumper"
+    },
+    "pinball.sling": {
+      "about": "Pinball: a slingshot.",
+      "moment": null,
+      "sound": "pin_sling"
+    },
+    "pinball.drain": {
+      "about": "Pinball: the ball drains.",
+      "moment": null,
+      "sound": "pin_drain"
+    },
+    "pinball.mission": {
+      "about": "Pinball: a mission done.",
+      "moment": "medium",
+      "sound": "game_win"
+    },
+    "pinball.rabbit": {
+      "about": "Pinball: R-A-B-B-I-T lit.",
+      "moment": "medium"
+    }
+  },
+  "moments": {
+    "shutter.film": {
+      "about": "Film: the shutter's click, the mirror's knock 25 ms later, then the wind-on's faint ratchet (as in shutter_film.wav).",
+      "preset": "medium",
+      "beats": [
+        {"t": 0, "tap": 1.0, "sharp": 0.85},
+        {"t": 25, "tap": 0.8, "sharp": 0.35},
+        {"t": 120, "tap": 0.3, "sharp": 0.8, "repeat": 8, "every": 27, "fadeTo": 0.6}
+      ]
+    },
+    "shutter.instant": {
+      "about": "Instant: a click, then the motor pushing the print out.",
+      "preset": "heavy",
+      "beats": [
+        {"t": 0, "tap": 1.0, "sharp": 0.8},
+        {"t": 120, "hum": 0.45, "sharp": 0.3, "ms": 700}
+      ]
+    },
+    "shutter.disposable": {
+      "about": "Single-use: a plasticky snap with a little spring rattle.",
+      "preset": "medium",
+      "beats": [
+        {"t": 0, "tap": 0.9, "sharp": 0.55},
+        {"t": 18, "tap": 0.4, "sharp": 0.9}
+      ]
+    },
+    "shutter.digital": {
+      "about": "Digital: one soft electronic tick (shutter_digital.wav is a single hit).",
+      "preset": "light",
+      "beats": [
+        {"t": 0, "tap": 0.55, "sharp": 0.7}
+      ]
+    },
+    "shutter.dslr": {
+      "about": "Starter DSLR: a firmer click and the mirror slapping back.",
+      "preset": "medium",
+      "beats": [
+        {"t": 0, "tap": 0.9, "sharp": 0.75},
+        {"t": 45, "tap": 0.6, "sharp": 0.25}
+      ]
+    },
+    "shutter.open": {
+      "about": "Long exposure: the shutter opening.",
+      "preset": "medium",
+      "beats": [
+        {"t": 0, "tap": 0.8, "sharp": 0.7}
+      ]
+    },
+    "shutter.close": {
+      "about": "Long exposure: the shutter closing, the real exposure time later.",
+      "preset": "heavy",
+      "beats": [
+        {"t": 0, "tap": 0.9, "sharp": 0.5},
+        {"t": 30, "tap": 0.5, "sharp": 0.2}
+      ]
+    },
+    "record.start": {
+      "about": "Recording starts: a tap with the RUN button (shutter_run.wav), and a soft swell.",
+      "preset": "medium",
+      "beats": [
+        {"t": 0, "tap": 0.8, "sharp": 0.6},
+        {"t": 15, "hum": 0.15, "sharp": 0.3, "ms": 160, "to": 0.45}
+      ]
+    },
+    "record.stop": {
+      "about": "Camcorder: a tap and a fall as recording stops.",
+      "preset": "medium",
+      "beats": [
+        {"t": 0, "tap": 0.8, "sharp": 0.6},
+        {"t": 20, "hum": 0.6, "sharp": 0.4, "ms": 150, "to": 0.0}
+      ]
+    },
+    "advance.tick": {
+      "about": "Film advance: one ratchet click while winding.",
+      "preset": "selection",
+      "beats": [
+        {"t": 0, "tap": 0.45, "sharp": 0.75}
+      ]
+    },
+    "advance.tight": {
+      "about": "Film advance: the clicks near the end of the stroke, tighter.",
+      "preset": "light",
+      "beats": [
+        {"t": 0, "tap": 0.7, "sharp": 0.85}
+      ]
+    },
+    "advance.stop": {
+      "about": "Film advance: the hard stop when the frame is wound on.",
+      "preset": "heavy",
+      "beats": [
+        {"t": 0, "tap": 1.0, "sharp": 0.3},
+        {"t": 25, "tap": 0.6, "sharp": 0.1}
+      ]
+    },
+    "rewind.tick": {
+      "about": "Rewind: the light, quick ticks of the crank.",
+      "preset": "selection",
+      "beats": [
+        {"t": 0, "tap": 0.3, "sharp": 0.9}
+      ]
+    },
+    "dial.zoom": {
+      "about": "Zoom ring: a fine tick per step.",
+      "preset": "selection",
+      "beats": [
+        {"t": 0, "tap": 0.35, "sharp": 0.8}
+      ]
+    },
+    "dial.half": {
+      "about": "Exposure dial: the in-between steps.",
+      "preset": "selection",
+      "beats": [
+        {"t": 0, "tap": 0.4, "sharp": 0.7}
+      ]
+    },
+    "dial.stop": {
+      "about": "Exposure dial: a firmer click on each whole stop.",
+      "preset": "light",
+      "beats": [
+        {"t": 0, "tap": 0.7, "sharp": 0.85}
+      ]
+    },
+    "dial.filter": {
+      "about": "Filter wheel: a glassy clunk as a filter drops in.",
+      "preset": "medium",
+      "beats": [
+        {"t": 0, "tap": 0.8, "sharp": 0.45},
+        {"t": 22, "tap": 0.3, "sharp": 0.9}
+      ]
+    },
+    "dial.end": {
+      "about": "Any dial: the end stop, a dull knock.",
+      "preset": "heavy",
+      "beats": [
+        {"t": 0, "tap": 1.0, "sharp": 0.2},
+        {"t": 28, "tap": 0.4, "sharp": 0.2}
+      ]
+    },
+    "darkroom.swell": {
+      "about": "Darkroom: a slow swell as the print comes up.",
+      "preset": "none",
+      "beats": [
+        {"t": 0, "hum": 0.05, "sharp": 0.2, "ms": 1200, "to": 0.6}
+      ]
+    },
+    "darkroom.ready": {
+      "about": "Darkroom: a pop when the print is ready.",
+      "preset": "medium",
+      "beats": [
+        {"t": 0, "tap": 0.9, "sharp": 0.7}
+      ]
+    },
+    "board.pin": {
+      "about": "Corkboard: the pin pressed, then sinking into the cork.",
+      "preset": "medium",
+      "beats": [
+        {"t": 0, "tap": 0.5, "sharp": 0.9},
+        {"t": 45, "tap": 0.7, "sharp": 0.2}
+      ]
+    },
+    "board.lift": {
+      "about": "Corkboard: picking a print up.",
+      "preset": "light",
+      "beats": [
+        {"t": 0, "tap": 0.35, "sharp": 0.5}
+      ]
+    },
+    "board.land": {
+      "about": "Corkboard: a print landing.",
+      "preset": "medium",
+      "beats": [
+        {"t": 0, "tap": 0.7, "sharp": 0.15}
+      ]
+    },
+    "board.flip": {
+      "about": "Corkboard: a print turned over.",
+      "preset": "light",
+      "beats": [
+        {"t": 0, "hum": 0.15, "sharp": 0.6, "ms": 120, "to": 0.4},
+        {"t": 120, "tap": 0.4, "sharp": 0.6}
+      ]
+    },
+    "board.snap": {
+      "about": "Corkboard: a light tick as a dragged print lines up.",
+      "preset": "selection",
+      "beats": [
+        {"t": 0, "tap": 0.25, "sharp": 0.9}
+      ]
+    },
+    "swipe.light": {
+      "about": "Camera swipe: a small camera settling.",
+      "preset": "light",
+      "beats": [
+        {"t": 0, "tap": 0.4, "sharp": 0.4}
+      ]
+    },
+    "swipe.heavy": {
+      "about": "Camera swipe: a big camera settling, with weight.",
+      "preset": "medium",
+      "beats": [
+        {"t": 0, "tap": 0.85, "sharp": 0.2},
+        {"t": 40, "tap": 0.3, "sharp": 0.1}
+      ]
+    },
+    "w98.key": {
+      "about": "Darkroom 98: a key click.",
+      "preset": "selection",
+      "beats": [
+        {"t": 0, "tap": 0.3, "sharp": 1.0}
+      ]
+    },
+    "w98.crt": {
+      "about": "Darkroom 98: the screen's power-on thunk and hum dying away.",
+      "preset": "heavy",
+      "beats": [
+        {"t": 0, "tap": 1.0, "sharp": 0.1},
+        {"t": 20, "hum": 0.5, "sharp": 0.05, "ms": 400, "to": 0.0}
+      ]
+    },
+    "w98.floppy": {
+      "about": "Darkroom 98: the floppy drive grinding.",
+      "preset": "light",
+      "beats": [
+        {"t": 0, "hum": 0.15, "sharp": 0.1, "ms": 400},
+        {"t": 0, "tap": 0.5, "sharp": 0.3},
+        {"t": 60, "tap": 0.3, "sharp": 0.6},
+        {"t": 95, "tap": 0.45, "sharp": 0.3},
+        {"t": 170, "tap": 0.3, "sharp": 0.6},
+        {"t": 210, "tap": 0.5, "sharp": 0.3},
+        {"t": 300, "tap": 0.35, "sharp": 0.6},
+        {"t": 340, "tap": 0.5, "sharp": 0.3}
+      ]
+    },
+    "ui.tap": {
+      "about": "A plain button.",
+      "preset": "selection",
+      "beats": [
+        {"t": 0, "tap": 0.4, "sharp": 0.7}
+      ]
+    },
+    "ui.error": {
+      "about": "Something can't be done: a small 'nope' double tap.",
+      "preset": "medium",
+      "beats": [
+        {"t": 0, "tap": 0.7, "sharp": 0.5},
+        {"t": 110, "tap": 0.7, "sharp": 0.5}
+      ]
+    },
+    "ui.success": {
+      "about": "It worked: a rising 'da-dum'.",
+      "preset": "medium",
+      "beats": [
+        {"t": 0, "tap": 0.5, "sharp": 0.6},
+        {"t": 120, "tap": 0.9, "sharp": 0.8}
+      ]
+    },
+    "swipe.whoosh": {
+      "about": "Camera swap: a swell that peaks with the whoosh (camera_swap.wav peaks at about 235 ms).",
+      "preset": "medium",
+      "beats": [
+        {"t": 0, "hum": 0.08, "sharp": 0.3, "ms": 230, "to": 0.5},
+        {"t": 235, "tap": 0.55, "sharp": 0.4}
+      ]
+    },
+    "studio.snap": {
+      "about": "Studio snapshot: two knocks as in studio_snap.wav (20 and 50 ms).",
+      "preset": "light",
+      "beats": [
+        {"t": 20, "tap": 0.7, "sharp": 0.7},
+        {"t": 50, "tap": 0.45, "sharp": 0.5}
+      ]
+    },
+    "w98.errorTwo": {
+      "about": "Darkroom 98 error: two knocks as in w98_error.wav (0 and 110 ms).",
+      "preset": "medium",
+      "beats": [
+        {"t": 0, "tap": 0.6, "sharp": 0.5},
+        {"t": 110, "tap": 0.75, "sharp": 0.5}
+      ]
+    },
+    "board.shake": {
+      "about": "The corkboard shaken: one heavy knock (played four times, 130 ms apart).",
+      "preset": "heavy",
+      "beats": [
+        {"t": 0, "tap": 1.0, "sharp": 0.3}
+      ]
+    }
+  }
+}

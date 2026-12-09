@@ -210,10 +210,15 @@ class PrefKeys {
     cSeenSince,
     ...highScores,
     studioItems,
+    studioPages,
   };
 
   /// The prints sent to the Studio (their ids), in the order they went.
   static const studioItems = 'studio.items';
+
+  /// The Studio book's pages as arranged by hand (JSON: a list of pages,
+  /// each a list of piece ids); empty until something is moved.
+  static const studioPages = 'studio.pages';
 
   /// Darkroom 98's high scores (HighScores, games/high_scores.dart). Every
   /// key the app reads or writes must be in [all] (the cache refuses the

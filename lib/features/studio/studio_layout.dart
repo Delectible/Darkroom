@@ -42,13 +42,41 @@ const _stepMax = 0.085;
 /// A page has room when its pieces and the new one still lay out with
 /// none too small, covering the paper about as well. Each page is then
 /// laid out every way its pieces go in rows (or columns), the one covering
-/// the most paper winning.
-List<BookPageLayout> layBook(List<BookPiece> pieces) {
+/// the most paper winning (the pieces' own order, unless another is
+/// clearly better).
+///
+/// [kept]: pages as arranged by hand (indexes into [pieces]), kept as they
+/// are and in that order; pieces in none of them are placed as above.
+List<BookPageLayout> layBook(List<BookPiece> pieces, {List<List<int>> kept = const []}) {
   final groups = <List<int>>[];
   final full = <bool>[];
   final scores = <double>[];
   final aspects = [for (final p in pieces) p.aspect];
+  final placedAlready = <int>{};
+  for (final page in kept) {
+    final g = [
+      for (final i in page)
+        if (i >= 0 && i < pieces.length && placedAlready.add(i)) i,
+    ];
+    // (a scrapbook kept with others: a page of its own after them)
+    final books = [
+      for (final i in g)
+        if (pieces[i].fullPage) i,
+    ];
+    g.removeWhere(books.contains);
+    if (g.isNotEmpty) {
+      groups.add(g);
+      full.add(false);
+      scores.add((_bestOf(g, aspects) ?? _bestOf(g, aspects, strict: false))?.score ?? 0);
+    }
+    for (final b in books) {
+      groups.add([b]);
+      full.add(true);
+      scores.add(0);
+    }
+  }
   for (var i = 0; i < pieces.length; i++) {
+    if (placedAlready.contains(i)) continue;
     if (pieces[i].fullPage) {
       groups.add([i]);
       full.add(true);
@@ -102,11 +130,16 @@ _Try? _bestOf(List<int> idx, List<double> all, {bool strict = true, bool mirror 
   const w = 1 - 2 * _margin, h = _bottom - _margin;
   final aspects = [for (final j in idx) all[j]];
   _Try? best;
-  // (in the order made, and tall to wide: strips side by side)
-  final orders = <List<int>>{
-    [for (var j = 0; j < idx.length; j++) j],
-    [for (var j = 0; j < idx.length; j++) j]..sort((a, b) => aspects[a].compareTo(aspects[b])),
-  };
+  // (in their own order, and tall to wide: strips side by side; equal
+  // shapes keep their order)
+  final inOrder = [for (var j = 0; j < idx.length; j++) j];
+  final sorted = [...inOrder]
+    ..sort((a, b) {
+      final c = aspects[a].compareTo(aspects[b]);
+      return c != 0 ? c : a.compareTo(b);
+    });
+  final orders = [inOrder, if (!_same(sorted, inOrder)) sorted];
+  _Try? mine;
   final n = idx.length;
   for (final order in orders) {
     // every split of the order into consecutive rows
@@ -142,14 +175,31 @@ _Try? _bestOf(List<int> idx, List<double> all, {bool strict = true, bool mirror 
         final sides = [for (final r in rects) math.max(r.width, r.height)];
         final spread = 1 - sides.reduce(math.min) / sides.reduce(math.max);
         final score = covered * 0.6 + 0.2 * n - (pairs == 0 ? 0 : 0.3 * even / pairs) - 0.15 * spread;
-        if (best == null || score > best.score + 1e-9) {
-          best = _Try([for (final o in order) idx[o]], [for (final o in order) rects[o]], score);
-        }
+        final t = _Try([for (final o in order) idx[o]], [for (final o in order) rects[o]], score);
+        if (best == null || score > best.score + 1e-9) best = t;
+        if (identical(order, inOrder) && (mine == null || score > mine.score + 1e-9)) mine = t;
       }
     }
   }
+  // (their own order, unless another is clearly better: moved by hand,
+  // a piece goes where it was put)
+  if (mine != null && best != null && mine.score >= best.score - 0.04) return mine;
   return best;
 }
+
+bool _same(List<int> a, List<int> b) {
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
+/// Whether pieces of these shapes go on one page, none too small (a
+/// scrapbook's page: never with others).
+bool bookPageFits(List<double> aspects) =>
+    aspects.isNotEmpty &&
+    aspects.length <= _maxPerPage &&
+    _bestOf([for (var i = 0; i < aspects.length; i++) i], aspects) != null;
 
 /// How far each of a row's [n] pieces sits from the row's top (or a
 /// column's left), as a share of the step: three, the middle one raised

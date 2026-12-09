@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:darkroom/features/studio/studio_book_order.dart';
 import 'package:darkroom/features/studio/studio_layout.dart';
 import 'package:darkroom/features/studio/studio_render.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -61,6 +62,59 @@ void main() {
         }
       }
     }
+  });
+
+  test('book moved by hand: pages kept as arranged; swap, move, new page, page order', () {
+    BookPiece p(double a, [bool full = false]) => (aspect: a, fullPage: full);
+    final pieces = [p(0.43), p(0.43), p(1.0), p(0.75, true), p(1.4)];
+    // kept pages stay as they are; a piece in none is placed on the first with room
+    final pages = layBook(
+      pieces,
+      kept: [
+        [2],
+        [3],
+        [0],
+      ],
+    );
+    expect(
+      [for (final pg in pages) pg.pieces],
+      [
+        [2, 1, 4],
+        [3],
+        [0],
+      ],
+    );
+    bool fits(List<String> ids) =>
+        !ids.contains('sb') && bookPageFits([for (final id in ids) id.startsWith('s') ? 0.43 : 1.0]) ||
+        ids.length == 1;
+    final book = [
+      ['s1', 'c1'],
+      ['sb'],
+      ['s2'],
+    ];
+    expect(swapInBook(book, 's1', 's2', fits), [
+      ['s2', 'c1'],
+      ['sb'],
+      ['s1'],
+    ]);
+    // (a scrapbook never shares a page)
+    expect(swapInBook(book, 's1', 'sb', fits), isNull);
+    expect(moveToPage(book, 's2', 0, fits), [
+      ['s1', 'c1', 's2'],
+      ['sb'],
+    ]);
+    expect(moveToPage(book, 's1', 1, fits), isNull);
+    expect(moveToNewPage(book, 'c1', 3), [
+      ['s1'],
+      ['sb'],
+      ['s2'],
+      ['c1'],
+    ]);
+    expect(movePage(book, 2, 0), [
+      ['s2'],
+      ['s1', 'c1'],
+      ['sb'],
+    ]);
   });
 
   test('noise read back from the GPU is told from a picture', () {

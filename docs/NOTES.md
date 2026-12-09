@@ -647,6 +647,20 @@ Digital Mode (1999 Floppy Cam, 2003 CCD Compact, Y2K Flip Phone, 90s Camcorder)
   steps a row (`_steps`: 3 a triangle with the middle raised, 2 a step
   mirrored on odd pages, more an arch; ≤ `_stepMax`). Everything sits above
   `bookFootLine` (the page number), turned and nudged (`placeOnPage`).
+- Rearranging the book (`studio_book_arrange.dart`, a part of the book
+  screen; moves in `studio_book_order.dart`): pages arranged by hand are
+  kept as ids in prefs (`StudioPages`, `studio.pages`) and passed to
+  `layBook(kept:)`; anything in no kept page is placed first-fit. A piece
+  lifts on a 320 ms long press (`_Hold`); from then on the finger is
+  followed by a `Listener` round the whole screen (the piece's own widget
+  becomes a dashed hole and the page may turn away). `_Arranger` hit-tests
+  the open pages from their RepaintBoundary boxes plus `_placement` (the
+  same math the page draws with), previews the target page with the
+  pieces' `AnimatedPositioned`, and glides drops in with `_Flight`s
+  (destination read a frame later, the piece hidden until it lands). All
+  pages is an overlay over the scaled-back book; its thumbnails are
+  `_AlbumPage(thumb: true)`. The two pills share a spot, so each only
+  works once the finger has left it.
 - Stapled flip book (`studio_flip_stapled.dart`, `FlipStyle.standard`):
   each page bent in its own plane (corner curl, nothing at the spine), then
   turned about the spine, drawn as a mesh with a cached page picture (front:

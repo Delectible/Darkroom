@@ -248,6 +248,42 @@ class StudioBook extends AsyncNotifier<List<StudioWork>> {
   }
 }
 
+/// The book's pages as arranged by hand: each page its pieces' ids. Empty
+/// until something is moved; pieces in no page are placed by `layBook`.
+final studioPagesProvider = NotifierProvider<StudioPages, List<List<String>>>(StudioPages.new);
+
+class StudioPages extends Notifier<List<List<String>>> {
+  @override
+  List<List<String>> build() {
+    try {
+      final text = ref.read(sharedPrefsProvider).getString(PrefKeys.studioPages);
+      if (text == null) return const [];
+      final list = jsonDecode(text);
+      if (list is! List) return const [];
+      return [
+        for (final page in list)
+          if (page is List) [for (final id in page) id.toString()],
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// The whole book's pages, as they now lie (empty pages dropped).
+  Future<void> set(List<List<String>> pages) async {
+    final now = [
+      for (final p in pages)
+        if (p.isNotEmpty) List<String>.unmodifiable(p),
+    ];
+    state = now;
+    try {
+      await ref.read(sharedPrefsProvider).setString(PrefKeys.studioPages, jsonEncode(now));
+    } catch (_) {
+      // (tests: nowhere to keep it)
+    }
+  }
+}
+
 /// How many prints each piece takes.
 class StudioNeeds {
   const StudioNeeds._(this.counts, this.label);

@@ -3,15 +3,14 @@ class AppInfo {
   const AppInfo._();
 
   static const name = 'Darkroom';
-  static const version = '2.6.2';
+  static const version = '2.6.3';
   static const build = '1998.10.05';
 
   /// What changed in this build, in plain words: Google Play's "What's new"
   /// (tool/play/whats_new.py). Replace it every build.
   static const latest =
-      'New haptics: each shutter, dial and wheel has its own feel, landing exactly with its sound. Colour '
-      'filter wheel: at rest only the names fade away. Darkroom 98: Crash Reports in the Help menu (tap a '
-      'crash to copy it), and the menu sorted into sections.';
+      'Developing notification: the time until the next print now reads in the text ("Next one ready in '
+      '4 min").';
 
   /// Help > About: the main ideas of each version, a few words each.
   static const revisions = <(String, List<String>)>[

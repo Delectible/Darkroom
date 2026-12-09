@@ -16,8 +16,8 @@ import org.json.JSONObject
 //
 //  * at a Party Roll: the party, its photos, how long it's open (a bar of
 //    the party's time gone), with Party Info and View photos;
-//  * else, prints developing: how many, the next one counting down (a bar
-//    filling till it's out).
+//  * else, prints developing: how many, the time left for the next one in
+//    the text (a bar filling till it's out).
 //
 // Nothing going on: no notification. Drawn from what the app shares with the
 // widgets (DarkroomWidget's saved JSON), whenever they're redrawn (the app's
@@ -123,6 +123,18 @@ object LiveUpdate {
         }
     }
 
+    /// "under a minute", "4 min", "1 h 20 min", "3 h": the developing
+    /// notification's time left, minutes rounded up.
+    internal fun readyIn(ms: Long): String {
+        if (ms < 60_000) return "under a minute"
+        val m = (ms + 59_999) / 60_000
+        return when {
+            m < 60 -> "$m min"
+            m % 60 == 0L || m >= 10 * 60 -> "${m / 60} h"
+            else -> "${m / 60} h ${m % 60} min"
+        }
+    }
+
     /// The bar: how much of the party's time has gone (start to end).
     internal fun partyGone(now: Long, starts: Long, ends: Long): Double =
         if (now <= starts || ends <= starts) 0.0 else ((now - starts).toDouble() / (ends - starts)).coerceIn(0.0, 1.0)
@@ -173,16 +185,14 @@ object LiveUpdate {
         val next = pending.minByOrNull { it.value }!!
         val from = started.getOrNull(next.index) ?: (next.value - 5 * 60_000)
         val n = pending.size
+        // The time left in the text itself (rounded up to the minute, redrawn
+        // with each move of the bar, every 5-60 s), no ticking clock in the
+        // header: a notification can't tick inside its text.
         b.setContentTitle(if (n == 1) "1 photo developing" else "$n photos developing")
-            .setContentText("Next one ready in")
+            .setContentText("Next one ready in ${readyIn(next.value - now)}")
             .setSubText(null)
-            // (the countdown ticks by itself)
-            .setWhen(next.value)
-            .setShowWhen(true)
-            .setUsesChronometer(true)
             .setColor(Color.rgb(255, 90, 79))
             .setContentIntent(link(context, "corkboard", 23))
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) b.setChronometerCountDown(true)
         // Gone the moment the countdown ends, even if the app hasn't finished
         // the print yet (no counting into overtime); with more to come, the
         // bar's tick at that moment posts it again for the next one.

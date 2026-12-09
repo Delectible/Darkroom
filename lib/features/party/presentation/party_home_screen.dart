@@ -109,107 +109,110 @@ class _PartyHomeScreenState extends ConsumerState<PartyHomeScreen> {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
-        children: [
-          const Text('DARKROOM', style: PartyStyle.eyebrow),
-          const Text('Party Roll', style: PartyStyle.title),
-          const SizedBox(height: 6),
-          const Text(
-            'Everyone at the party shoots with the same cameras, and the photos come out together.',
-            style: PartyStyle.body,
-          ),
-          const SizedBox(height: 22),
-          // Happening now, then Coming up (soonest first), then Ended (the
-          // revealed ones first, then the latest first).
-          for (final (head, list) in _sections(s.events, now)) ...[
-            Text(head, style: PartyStyle.label),
+      body: partySides(
+        context,
+        ListView(
+          padding: partyPad(context, const EdgeInsets.fromLTRB(20, 0, 20, 32)),
+          children: [
+            const Text('DARKROOM', style: PartyStyle.eyebrow),
+            const Text('Party Roll', style: PartyStyle.title),
+            const SizedBox(height: 6),
+            const Text(
+              'Everyone at the party shoots with the same cameras, and the photos come out together.',
+              style: PartyStyle.body,
+            ),
+            const SizedBox(height: 22),
+            // Happening now, then Coming up (soonest first), then Ended (the
+            // revealed ones first, then the latest first).
+            for (final (head, list) in _sections(s.events, now)) ...[
+              Text(head, style: PartyStyle.label),
+              const SizedBox(height: 8),
+              for (final e in list)
+                _EventRow(
+                  event: e,
+                  inIt: s.shooting && s.activeId == e.id,
+                  line: partyStatusLine(e, now),
+                  onTap: () {
+                    if (s.activeId != e.id) ref.read(partyProvider.notifier).select(e);
+                    unawaited(Navigator.of(context).push(PartyEventScreen.route()));
+                  },
+                ),
+              const SizedBox(height: 14),
+            ],
+            if (s.events.isNotEmpty) const SizedBox(height: 8),
+            const Text('Got an invite?', style: PartyStyle.label),
             const SizedBox(height: 8),
-            for (final e in list)
-              _EventRow(
-                event: e,
-                inIt: s.shooting && s.activeId == e.id,
-                line: partyStatusLine(e, now),
-                onTap: () {
-                  if (s.activeId != e.id) ref.read(partyProvider.notifier).select(e);
-                  unawaited(Navigator.of(context).push(PartyEventScreen.route()));
-                },
-              ),
-            const SizedBox(height: 14),
-          ],
-          if (s.events.isNotEmpty) const SizedBox(height: 8),
-          const Text('Got an invite?', style: PartyStyle.label),
-          const SizedBox(height: 8),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _code,
-                  textCapitalization: TextCapitalization.characters,
-                  autocorrect: false,
-                  onSubmitted: (_) => _openCode(),
-                  style: const TextStyle(color: PartyStyle.ink, fontSize: 16, letterSpacing: 1.2),
-                  decoration: InputDecoration(
-                    hintText: 'Code or link',
-                    hintStyle: const TextStyle(color: PartyStyle.muted, letterSpacing: 0),
-                    errorText: _codeError,
-                    errorMaxLines: 2,
-                    filled: true,
-                    fillColor: PartyStyle.card,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide.none,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _code,
+                    textCapitalization: TextCapitalization.characters,
+                    autocorrect: false,
+                    onSubmitted: (_) => _openCode(),
+                    style: const TextStyle(color: PartyStyle.ink, fontSize: 16, letterSpacing: 1.2),
+                    decoration: InputDecoration(
+                      hintText: 'Code or link',
+                      hintStyle: const TextStyle(color: PartyStyle.muted, letterSpacing: 0),
+                      errorText: _codeError,
+                      errorMaxLines: 2,
+                      filled: true,
+                      fillColor: PartyStyle.card,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide.none,
+                      ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              SizedBox(
-                height: 56,
-                child: FilledButton(
-                  style: PartyStyle.yellow,
-                  onPressed: _openCode,
-                  child: const Text('Open'),
+                const SizedBox(width: 8),
+                SizedBox(
+                  height: 56,
+                  child: FilledButton(
+                    style: PartyStyle.yellow,
+                    onPressed: _openCode,
+                    child: const Text('Open'),
+                  ),
                 ),
+              ],
+            ),
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text('Or scan the host\'s QR code with your camera.', style: PartyStyle.body),
+            ),
+            const SizedBox(height: 26),
+            const Text('Hosting?', style: PartyStyle.label),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              style: PartyStyle.outline,
+              icon: const Icon(Icons.celebration_outlined, size: 18),
+              label: const Text('Start a Party Roll'),
+              onPressed: () async {
+                if (!ref.read(proProvider)) {
+                  unawaited(showProSheet(context));
+                  return;
+                }
+                if (!await agreePartyRules(context, ref) || !context.mounted) return;
+                unawaited(Navigator.of(context).push(PartyCreateScreen.route()));
+              },
+            ),
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text('Only the host needs Darkroom Pro. Guests join free.', style: PartyStyle.body),
+            ),
+            // (a moderator device: the reports, a tap away)
+            if (ref.watch(partyModeratorProvider)) ...[
+              const SizedBox(height: 18),
+              TextButton.icon(
+                style: TextButton.styleFrom(foregroundColor: PartyColors.safelight),
+                icon: const Icon(Icons.shield_outlined, size: 18),
+                label: const Text('Moderation'),
+                onPressed: () => unawaited(Navigator.of(context).push(ModeratorScreen.route())),
               ),
             ],
-          ),
-          const Padding(
-            padding: EdgeInsets.only(top: 6),
-            child: Text('Or scan the host\'s QR code with your camera.', style: PartyStyle.body),
-          ),
-          const SizedBox(height: 26),
-          const Text('Hosting?', style: PartyStyle.label),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            style: PartyStyle.outline,
-            icon: const Icon(Icons.celebration_outlined, size: 18),
-            label: const Text('Start a Party Roll'),
-            onPressed: () async {
-              if (!ref.read(proProvider)) {
-                unawaited(showProSheet(context));
-                return;
-              }
-              if (!await agreePartyRules(context, ref) || !context.mounted) return;
-              unawaited(Navigator.of(context).push(PartyCreateScreen.route()));
-            },
-          ),
-          const Padding(
-            padding: EdgeInsets.only(top: 6),
-            child: Text('Only the host needs Darkroom Pro. Guests join free.', style: PartyStyle.body),
-          ),
-          // (a moderator device: the reports, a tap away)
-          if (ref.watch(partyModeratorProvider)) ...[
-            const SizedBox(height: 18),
-            TextButton.icon(
-              style: TextButton.styleFrom(foregroundColor: PartyColors.safelight),
-              icon: const Icon(Icons.shield_outlined, size: 18),
-              label: const Text('Moderation'),
-              onPressed: () => unawaited(Navigator.of(context).push(ModeratorScreen.route())),
-            ),
           ],
-        ],
+        ),
       ),
     );
   }
@@ -436,8 +439,9 @@ class _PartyCreateScreenState extends ConsumerState<PartyCreateScreen> {
       for (final s in CameraCatalog.digital)
         if (!s.recordsVideo) s,
     ];
-    Widget grid(List<CameraSpec> specs) => GridView.count(
-      crossAxisCount: 3,
+    // (three across upright, more held sideways)
+    Widget grid(List<CameraSpec> specs) => GridView.extent(
+      maxCrossAxisExtent: 140,
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       mainAxisSpacing: 8,
@@ -456,99 +460,102 @@ class _PartyCreateScreenState extends ConsumerState<PartyCreateScreen> {
         elevation: 0,
         title: const Text('Start a Party Roll', style: TextStyle(fontWeight: FontWeight.w800)),
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-        children: [
-          TextField(
-            controller: _name,
-            maxLength: 40,
-            textCapitalization: TextCapitalization.sentences,
-            style: const TextStyle(color: PartyStyle.ink, fontSize: 16),
-            decoration: InputDecoration(
-              labelText: 'Party name',
-              labelStyle: const TextStyle(color: PartyStyle.muted),
-              filled: true,
-              fillColor: PartyStyle.card,
-              counterText: '',
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide.none,
-              ),
-            ),
-          ),
-          const SizedBox(height: 22),
-          const Text('When', style: PartyStyle.label),
-          const SizedBox(height: 8),
-          _when(
-            'Opens',
-            _startNow ? 'Now' : PartyText.when(_start),
-            () async {
-              final t = await _pick(_start, first: DateTime.now());
-              if (t == null) return;
-              setState(() {
-                final length = _end.difference(_startNow ? DateTime.now() : _start);
-                _start = t;
-                _startNow = !t.isAfter(DateTime.now());
-                if (!_end.isAfter(t)) _end = t.add(length.isNegative ? const Duration(hours: 6) : length);
-              });
-            },
-            trailing: _startNow
-                ? null
-                : IconButton(
-                    tooltip: 'Open now',
-                    icon: const Icon(Icons.close, color: PartyStyle.muted, size: 20),
-                    onPressed: () => setState(() => _startNow = true),
-                  ),
-          ),
-          const SizedBox(height: 8),
-          _when('Closes', PartyText.when(_end), () async {
-            final t = await _pick(_end, first: _startNow ? DateTime.now() : _start);
-            if (t != null) setState(() => _end = t);
-          }),
-          const SizedBox(height: 22),
-          const Text('Photos appear', style: PartyStyle.label),
-          const SizedBox(height: 10),
-          // Two cards, each a picture of what happens: a face-down stack
-          // turned over in the morning, or prints coming out one by one.
-          Row(
-            children: [
-              for (final r in PartyReveal.values) ...[
-                if (r != PartyReveal.values.first) const SizedBox(width: 10),
-                Expanded(
-                  child: _RevealCard(reveal: r, on: _reveal == r, onTap: () => setState(() => _reveal = r)),
+      body: partySides(
+        context,
+        ListView(
+          padding: partyPad(context, const EdgeInsets.fromLTRB(20, 16, 20, 32)),
+          children: [
+            TextField(
+              controller: _name,
+              maxLength: 40,
+              textCapitalization: TextCapitalization.sentences,
+              style: const TextStyle(color: PartyStyle.ink, fontSize: 16),
+              decoration: InputDecoration(
+                labelText: 'Party name',
+                labelStyle: const TextStyle(color: PartyStyle.muted),
+                filled: true,
+                fillColor: PartyStyle.card,
+                counterText: '',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none,
                 ),
-              ],
-            ],
-          ),
-          const SizedBox(height: 22),
-          Text('Cameras (${_rolls.length} of ${PartyEvent.maxRolls})', style: PartyStyle.label),
-          const SizedBox(height: 4),
-          const Text('Everyone shoots with these. Pro ones are fine for guests.', style: PartyStyle.body),
-          const SizedBox(height: 14),
-          const Text('FILM', style: PartyStyle.eyebrow),
-          const SizedBox(height: 8),
-          grid(films),
-          const SizedBox(height: 18),
-          const Text('DIGITAL', style: PartyStyle.eyebrow),
-          const SizedBox(height: 8),
-          grid(digital),
-          if (_error != null) ...[
-            const SizedBox(height: 14),
-            Text(_error!, style: const TextStyle(color: PartyStyle.danger, fontSize: 14)),
-          ],
-          const SizedBox(height: 20),
-          SizedBox(
-            height: 54,
-            child: FilledButton(
-              style: PartyStyle.yellow,
-              onPressed: _create,
-              child: const Text(
-                'Start the party',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
               ),
             ),
-          ),
-        ],
+            const SizedBox(height: 22),
+            const Text('When', style: PartyStyle.label),
+            const SizedBox(height: 8),
+            _when(
+              'Opens',
+              _startNow ? 'Now' : PartyText.when(_start),
+              () async {
+                final t = await _pick(_start, first: DateTime.now());
+                if (t == null) return;
+                setState(() {
+                  final length = _end.difference(_startNow ? DateTime.now() : _start);
+                  _start = t;
+                  _startNow = !t.isAfter(DateTime.now());
+                  if (!_end.isAfter(t)) _end = t.add(length.isNegative ? const Duration(hours: 6) : length);
+                });
+              },
+              trailing: _startNow
+                  ? null
+                  : IconButton(
+                      tooltip: 'Open now',
+                      icon: const Icon(Icons.close, color: PartyStyle.muted, size: 20),
+                      onPressed: () => setState(() => _startNow = true),
+                    ),
+            ),
+            const SizedBox(height: 8),
+            _when('Closes', PartyText.when(_end), () async {
+              final t = await _pick(_end, first: _startNow ? DateTime.now() : _start);
+              if (t != null) setState(() => _end = t);
+            }),
+            const SizedBox(height: 22),
+            const Text('Photos appear', style: PartyStyle.label),
+            const SizedBox(height: 10),
+            // Two cards, each a picture of what happens: a face-down stack
+            // turned over in the morning, or prints coming out one by one.
+            Row(
+              children: [
+                for (final r in PartyReveal.values) ...[
+                  if (r != PartyReveal.values.first) const SizedBox(width: 10),
+                  Expanded(
+                    child: _RevealCard(reveal: r, on: _reveal == r, onTap: () => setState(() => _reveal = r)),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 22),
+            Text('Cameras (${_rolls.length} of ${PartyEvent.maxRolls})', style: PartyStyle.label),
+            const SizedBox(height: 4),
+            const Text('Everyone shoots with these. Pro ones are fine for guests.', style: PartyStyle.body),
+            const SizedBox(height: 14),
+            const Text('FILM', style: PartyStyle.eyebrow),
+            const SizedBox(height: 8),
+            grid(films),
+            const SizedBox(height: 18),
+            const Text('DIGITAL', style: PartyStyle.eyebrow),
+            const SizedBox(height: 8),
+            grid(digital),
+            if (_error != null) ...[
+              const SizedBox(height: 14),
+              Text(_error!, style: const TextStyle(color: PartyStyle.danger, fontSize: 14)),
+            ],
+            const SizedBox(height: 20),
+            SizedBox(
+              height: 54,
+              child: FilledButton(
+                style: PartyStyle.yellow,
+                onPressed: _create,
+                child: const Text(
+                  'Start the party',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

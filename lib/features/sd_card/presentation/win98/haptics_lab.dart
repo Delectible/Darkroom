@@ -18,7 +18,8 @@ import 'win98_widgets.dart';
 Future<void> showHapticsLab(BuildContext context) => showWin98Window<void>(
   context,
   title: 'Haptics Lab',
-  width: 340,
+  // (held sideways: twice as wide, the list beside the controls)
+  width: MediaQuery.sizeOf(context).aspectRatio > 1.2 ? 680 : 340,
   icon: const PixelIconView(PixelIcon.joystick),
   builder: (context) => const _Lab(),
 );
@@ -141,102 +142,122 @@ class _LabState extends State<_Lab> {
       }
     }
 
+    final controls = [
+      Text('Engine: $engine. $source', style: W98.text),
+      if (problems.isNotEmpty)
+        Text('Not used: ${problems.join('; ')}', style: W98.text.copyWith(fontSize: 11)),
+      const SizedBox(height: 4),
+      Row(
+        children: [
+          SizedBox(width: 118, child: Text('Strength ${(_scale * 100).round()}%', style: W98.text)),
+          Expanded(
+            child: Win98Slider(
+              value: (_scale - 0.2) / 0.8,
+              ticks: 8,
+              onChanged: (v) => setState(() => _scale = 0.2 + 0.8 * v),
+            ),
+          ),
+        ],
+      ),
+      Row(
+        children: [
+          SizedBox(width: 118, child: Text('Sound sync $sync ms', style: W98.text)),
+          Expanded(
+            child: Win98Slider(
+              value: sync / 150,
+              ticks: 15,
+              onChanged: (v) => setState(() => Haptics.syncOverride = (v * 150 / 5).round() * 5),
+            ),
+          ),
+        ],
+      ),
+      Text(
+        'How long after a sound starts its haptic lands. Play an event with a sound and move it till '
+        'they hit together; then put the number in "sync" for $platform.',
+        style: W98.text.copyWith(fontSize: 11),
+      ),
+      Win98Checkbox(
+        value: _old,
+        label: 'Patterns: play the old presets (to compare)',
+        onChanged: (v) => setState(() => _old = v),
+      ),
+      Win98Checkbox(
+        value: _keep,
+        label: 'Use GitHub\'s profile in the whole app, after restarts too',
+        onChanged: _text == null && !_keep
+            ? null
+            : (v) async {
+                setState(() => _keep = v);
+                await Haptics.keep(v ? _text : null);
+              },
+      ),
+      const SizedBox(height: 4),
+      Text('Test dial: drag along it. Steps, whole stops every 4, ends.', style: W98.text),
+      const SizedBox(height: 4),
+      _TestDial(scale: _scale),
+      const SizedBox(height: 6),
+      Row(
+        children: [
+          Expanded(
+            child: Win98Button(
+              toggled: _events,
+              onPressed: () => setState(() => _events = true),
+              child: Text('Events (${p.cues.length})'),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Win98Button(
+              toggled: !_events,
+              onPressed: () => setState(() => _events = false),
+              child: Text('Patterns (${p.moments.length})'),
+            ),
+          ),
+        ],
+      ),
+    ];
+    final size = MediaQuery.sizeOf(context);
+    final wide = size.width > 600 && size.width > size.height;
+    final list = ConstrainedBox(
+      // (sideways: as tall as the screen leaves, beside the controls)
+      constraints: BoxConstraints(maxHeight: wide ? (size.height - 80).clamp(160, 360) : 300),
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final MapEntry(key: group, value: list) in groups.entries) ...[
+              Padding(
+                padding: const EdgeInsets.only(top: 4, bottom: 2),
+                child: Text(group, style: W98.text.copyWith(fontWeight: FontWeight.bold)),
+              ),
+              ...list,
+            ],
+          ],
+        ),
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.all(8),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Engine: $engine. $source', style: W98.text),
-          if (problems.isNotEmpty)
-            Text('Not used: ${problems.join('; ')}', style: W98.text.copyWith(fontSize: 11)),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              SizedBox(width: 118, child: Text('Strength ${(_scale * 100).round()}%', style: W98.text)),
-              Expanded(
-                child: Win98Slider(
-                  value: (_scale - 0.2) / 0.8,
-                  ticks: 8,
-                  onChanged: (v) => setState(() => _scale = 0.2 + 0.8 * v),
+          if (wide)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: controls),
                 ),
-              ),
-            ],
-          ),
-          Row(
-            children: [
-              SizedBox(width: 118, child: Text('Sound sync $sync ms', style: W98.text)),
-              Expanded(
-                child: Win98Slider(
-                  value: sync / 150,
-                  ticks: 15,
-                  onChanged: (v) => setState(() => Haptics.syncOverride = (v * 150 / 5).round() * 5),
-                ),
-              ),
-            ],
-          ),
-          Text(
-            'How long after a sound starts its haptic lands. Play an event with a sound and move it till '
-            'they hit together; then put the number in "sync" for $platform.',
-            style: W98.text.copyWith(fontSize: 11),
-          ),
-          Win98Checkbox(
-            value: _old,
-            label: 'Patterns: play the old presets (to compare)',
-            onChanged: (v) => setState(() => _old = v),
-          ),
-          Win98Checkbox(
-            value: _keep,
-            label: 'Use GitHub\'s profile in the whole app, after restarts too',
-            onChanged: _text == null && !_keep
-                ? null
-                : (v) async {
-                    setState(() => _keep = v);
-                    await Haptics.keep(v ? _text : null);
-                  },
-          ),
-          const SizedBox(height: 4),
-          Text('Test dial: drag along it. Steps, whole stops every 4, ends.', style: W98.text),
-          const SizedBox(height: 4),
-          _TestDial(scale: _scale),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Expanded(
-                child: Win98Button(
-                  toggled: _events,
-                  onPressed: () => setState(() => _events = true),
-                  child: Text('Events (${p.cues.length})'),
-                ),
-              ),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Win98Button(
-                  toggled: !_events,
-                  onPressed: () => setState(() => _events = false),
-                  child: Text('Patterns (${p.moments.length})'),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 300),
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final MapEntry(key: group, value: list) in groups.entries) ...[
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4, bottom: 2),
-                      child: Text(group, style: W98.text.copyWith(fontWeight: FontWeight.bold)),
-                    ),
-                    ...list,
-                  ],
-                ],
-              ),
-            ),
-          ),
+                const SizedBox(width: 10),
+                Expanded(child: list),
+              ],
+            )
+          else ...[
+            ...controls,
+            const SizedBox(height: 4),
+            list,
+          ],
           const SizedBox(height: 8),
           Row(
             mainAxisAlignment: MainAxisAlignment.end,

@@ -7,7 +7,6 @@ import '../../../core/diagnostics/perf_recorder.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../../../core/device/upright.dart';
 import '../../cameras/domain/camera_catalog.dart';
 import '../../corkboard/presentation/instant_print.dart';
 import '../../corkboard/presentation/print_frames.dart';
@@ -35,11 +34,8 @@ class PartyPhotoViewer extends ConsumerStatefulWidget {
   final int start;
 
   static Route<void> route(PartyEvent event, List<PartyPhoto> photos, int start) => partyRoute<void>(
-    (_) => UprightPage(
-      child: PartyPhotoViewer(event: event, photos: photos, start: start.clamp(0, photos.length - 1)),
-    ),
+    (_) => PartyPhotoViewer(event: event, photos: photos, start: start.clamp(0, photos.length - 1)),
     opaque: false,
-    settings: UprightApp.landscape,
   );
 
   @override
@@ -146,12 +142,8 @@ class _PartyPhotoViewerState extends ConsumerState<PartyPhotoViewer> {
       margin: landscape ? const EdgeInsets.fromLTRB(4, 12, 12, 12) : const EdgeInsets.fromLTRB(12, 8, 12, 12),
       padding: landscape ? const EdgeInsets.symmetric(vertical: 10) : const EdgeInsets.fromLTRB(4, 12, 4, 10),
       decoration: BoxDecoration(color: const Color(0x14FFFFFF), borderRadius: BorderRadius.circular(22)),
-      child: Flex(
-        direction: landscape ? Axis.vertical : Axis.horizontal,
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        // (every button the same height, room for two lines under each: the
-        // circles in one line however many lines a label has)
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: _Buttons(
+        landscape: landscape,
         children: [
           _Round(
             icon: kept ? Icons.check : Icons.push_pin_outlined,
@@ -236,7 +228,9 @@ class _PartyPhotoViewerState extends ConsumerState<PartyPhotoViewer> {
                                   ),
                                   Text(
                                     '${p.mine ? 'You' : p.guestName} · ${CameraCatalog.byId(p.cameraId).name} · '
-                                    '${PartyText.clock(p.takenAt)}',
+                                    '${PartyText.clock(p.takenAt)}'
+                                    // (held sideways there's no roll underneath to say it)
+                                    '${landscape ? ' · ${_i + 1} of ${widget.photos.length}' : ''}',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(color: Colors.white60, fontSize: 12),
@@ -530,6 +524,33 @@ class _PartyPrintState extends State<PartyPrint> {
       child: FramedPrint(frame: PrintFrames.frameOf(const {}, id), seed: id.hashCode, photo: picture),
     );
   }
+}
+
+/// The viewer's buttons: a row under the print upright; held sideways a
+/// column down the right, wrapping into a second one when the screen is
+/// too short for them all (a small phone, a host's five).
+class _Buttons extends StatelessWidget {
+  const _Buttons({required this.landscape, required this.children});
+
+  final bool landscape;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => landscape
+      ? Wrap(
+          direction: Axis.vertical,
+          alignment: WrapAlignment.spaceEvenly,
+          spacing: 6,
+          runSpacing: 2,
+          children: children,
+        )
+      : Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          // (every button the same height, room for two lines under each:
+          // the circles in one line however many lines a label has)
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: children,
+        );
 }
 
 class _Round extends StatelessWidget {

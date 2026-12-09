@@ -141,53 +141,64 @@ void main() {
     expect(m.problems.single, contains('nope'));
   });
 
-  testWidgets('Haptics Lab lists the moments and plays them', (tester) async {
-    SharedPreferences.setMockInitialValues({});
-    final calls = <MethodCall>[];
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('darkroom/haptics'), (
-      call,
-    ) async {
-      calls.add(call);
-      return call.method == 'caps' ? {'kind': 'core haptics'} : null;
-    });
-    tester.view.physicalSize = const Size(1280, 2856);
-    tester.view.devicePixelRatio = 3.1;
-    addTearDown(tester.view.reset);
-    final boundary = GlobalKey();
-    await tester.pumpWidget(
-      RepaintBoundary(
-        key: boundary,
-        child: MaterialApp(
-          debugShowCheckedModeBanner: false,
-          home: Builder(
-            builder: (context) => Scaffold(
-              body: Center(
-                child: TextButton(onPressed: () => showHapticsLab(context), child: const Text('open')),
+  // Upright, and held sideways on a big and a small phone (Darkroom 98 turns).
+  for (final (tag, size, ratio) in const [
+    ('', Size(1280, 2856), 3.1),
+    ('_land', Size(2856, 1280), 3.0),
+    ('_land_small', Size(1480, 720), 2.0),
+  ]) {
+    testWidgets('Haptics Lab lists the moments and plays them$tag', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final calls = <MethodCall>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('darkroom/haptics'),
+        (call) async {
+          calls.add(call);
+          return call.method == 'caps' ? {'kind': 'core haptics'} : null;
+        },
+      );
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = ratio;
+      addTearDown(tester.view.reset);
+      final boundary = GlobalKey();
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: boundary,
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: TextButton(onPressed: () => showHapticsLab(context), child: const Text('open')),
+                ),
               ),
             ),
           ),
         ),
-      ),
-    );
-    await tester.tap(find.text('open'));
-    await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
-    await tester.pumpAndSettle();
-    expect(find.text('shutter.film'), findsOneWidget);
-    expect(calls.where((c) => c.method == 'define'), isNotEmpty);
+      );
+      await tester.tap(find.text('open'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
+      await tester.pumpAndSettle();
+      expect(find.text('shutter.film'), findsOneWidget);
+      // (the profile's handed over once: the first run)
+      if (tag.isEmpty) expect(calls.where((c) => c.method == 'define'), isNotEmpty);
 
-    await tester.tap(find.text('zoom.button'));
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-    await tester.pump();
-    expect(calls.where((c) => c.method == 'define'), isNotEmpty);
+      await tester.ensureVisible(find.text('zoom.button'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('zoom.button'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+      if (tag.isEmpty) expect(calls.where((c) => c.method == 'define'), isNotEmpty);
 
-    final shots = Platform.environment['SHOTS'];
-    if (shots != null) {
-      await tester.runAsync(() async {
-        final ro = boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-        final image = await ro.toImage(pixelRatio: 1);
-        final png = await image.toByteData(format: ui.ImageByteFormat.png);
-        await File('$shots/haptics_lab.png').writeAsBytes(png!.buffer.asUint8List());
-      });
-    }
-  });
+      final shots = Platform.environment['SHOTS'];
+      if (shots != null) {
+        await tester.runAsync(() async {
+          final ro = boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+          final image = await ro.toImage(pixelRatio: 1);
+          final png = await image.toByteData(format: ui.ImageByteFormat.png);
+          await File('$shots/haptics_lab$tag.png').writeAsBytes(png!.buffer.asUint8List());
+        });
+      }
+    });
+  }
 }

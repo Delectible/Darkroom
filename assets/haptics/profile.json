@@ -296,6 +296,27 @@
       "about": "Scrapbook button.",
       "moment": "selection"
     },
+    "book.lift": {
+      "about": "Studio book: a picture (or a page) picked up to move.",
+      "moment": "medium"
+    },
+    "book.hover": {
+      "about": "Studio book: the picture in hand comes over a new place (a picture to swap, a page, a new page).",
+      "moment": "selection",
+      "gap": 60
+    },
+    "book.drop": {
+      "about": "Studio book: a picture set down in its new place.",
+      "moment": "light"
+    },
+    "book.full": {
+      "about": "Studio book: let go where there's no room; it goes back.",
+      "moment": "heavy"
+    },
+    "book.zoom": {
+      "about": "Studio book: All pages opens.",
+      "moment": "light"
+    },
     "shop.mode": {
       "about": "Camera shop: film / digital switched.",
       "moment": "selection",

@@ -177,84 +177,105 @@ class _PartyJoinScreenState extends ConsumerState<PartyJoinScreen> {
     final already = ref.watch(partyProvider).events.any((x) => x.id == e.id);
     final upcoming = e.upcomingAt(now);
     final open = e.liveAt(now) || upcoming;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(22, 8, 22, 24),
-      children: [
-        _top(),
-        const SizedBox(height: 18),
-        Text(e.name, style: PartyStyle.title.copyWith(fontSize: 32)),
-        const SizedBox(height: 14),
-        Row(
-          children: [
-            PartyChip(open ? (upcoming ? 'Soon' : 'Open') : 'Ended', lit: open),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                upcoming
-                    ? 'Opens in ${PartyText.countdown(e.startsAt.difference(now))}'
-                    : open
-                    ? 'Party open for ${PartyText.countdown(e.endsAt.difference(now))}'
-                    : 'Photos ready in ${PartyText.countdown(e.revealAt.difference(now))}',
-                style: const TextStyle(
-                  color: PartyStyle.ink,
-                  fontSize: 19,
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: [FontFeature.tabularFigures()],
-                ),
+    final about = [
+      _top(),
+      const SizedBox(height: 18),
+      Text(e.name, style: PartyStyle.title.copyWith(fontSize: 32)),
+      const SizedBox(height: 14),
+      Row(
+        children: [
+          PartyChip(open ? (upcoming ? 'Soon' : 'Open') : 'Ended', lit: open),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              upcoming
+                  ? 'Opens in ${PartyText.countdown(e.startsAt.difference(now))}'
+                  : open
+                  ? 'Party open for ${PartyText.countdown(e.endsAt.difference(now))}'
+                  : 'Photos ready in ${PartyText.countdown(e.revealAt.difference(now))}',
+              style: const TextStyle(
+                color: PartyStyle.ink,
+                fontSize: 19,
+                fontWeight: FontWeight.w700,
+                fontFeatures: [FontFeature.tabularFigures()],
               ),
             ),
-          ],
-        ),
-        const SizedBox(height: 22),
-        const Text('Everyone shoots with these:', style: PartyStyle.line16),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            for (final id in e.knownRolls) Expanded(child: PartyRollTile(id: id, boxed: false)),
-            for (var i = e.knownRolls.length; i < PartyEvent.maxRolls; i++) const Expanded(child: SizedBox()),
-          ],
-        ),
-        const SizedBox(height: 20),
-        Text('${PartyText.available(e, now)}.', style: PartyStyle.line16),
-        const SizedBox(height: 6),
-        const Text('For now, enjoy the occasion!', style: PartyStyle.line16),
-        const SizedBox(height: 22),
-        _nameField(),
-        if (_error != null) ...[
-          const SizedBox(height: 10),
-          Text(_error!, style: const TextStyle(color: PartyStyle.danger, fontSize: 14)),
-        ],
-        const SizedBox(height: 16),
-        SizedBox(
-          height: 54,
-          child: FilledButton(
-            style: PartyStyle.yellow,
-            onPressed: _joining || !open ? null : _join,
-            child: _joining
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2.5, color: PartyColors.ink),
-                  )
-                : Text(
-                    already ? 'Back in' : 'Join and start shooting',
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-                  ),
           ),
+        ],
+      ),
+      const SizedBox(height: 22),
+      const Text('Everyone shoots with these:', style: PartyStyle.line16),
+      const SizedBox(height: 12),
+      Row(
+        children: [
+          for (final id in e.knownRolls) Expanded(child: PartyRollTile(id: id, boxed: false)),
+          for (var i = e.knownRolls.length; i < PartyEvent.maxRolls; i++) const Expanded(child: SizedBox()),
+        ],
+      ),
+      const SizedBox(height: 20),
+      Text('${PartyText.available(e, now)}.', style: PartyStyle.line16),
+      const SizedBox(height: 6),
+      const Text('For now, enjoy the occasion!', style: PartyStyle.line16),
+    ];
+    final join = [
+      _nameField(),
+      if (_error != null) ...[
+        const SizedBox(height: 10),
+        Text(_error!, style: const TextStyle(color: PartyStyle.danger, fontSize: 14)),
+      ],
+      const SizedBox(height: 16),
+      SizedBox(
+        height: 54,
+        child: FilledButton(
+          style: PartyStyle.yellow,
+          onPressed: _joining || !open ? null : _join,
+          child: _joining
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2.5, color: PartyColors.ink),
+                )
+              : Text(
+                  already ? 'Back in' : 'Join and start shooting',
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                ),
         ),
-        if (_joining) const PartyWait.note(screen: 'join', kinds: ['join', 'health check']),
-        const SizedBox(height: 14),
-        Center(
-          child: TextButton(
-            style: TextButton.styleFrom(foregroundColor: Colors.white),
-            onPressed: () => Navigator.of(context).push(HowItWorksScreen.route(backTo: e.name)),
-            child: const Text(
-              'New to Darkroom? How it works ›',
-              style: TextStyle(fontWeight: FontWeight.w600),
+      ),
+      if (_joining) const PartyWait.note(screen: 'join', kinds: ['join', 'health check']),
+      const SizedBox(height: 14),
+      Center(
+        child: TextButton(
+          style: TextButton.styleFrom(foregroundColor: Colors.white),
+          onPressed: () => Navigator.of(context).push(HowItWorksScreen.route(backTo: e.name)),
+          child: const Text('New to Darkroom? How it works ›', style: TextStyle(fontWeight: FontWeight.w600)),
+        ),
+      ),
+    ];
+    // Held sideways: the party on the left, the name and Join on the right
+    // (Join in sight without scrolling).
+    if (partyWide(context)) {
+      return Row(
+        children: [
+          Expanded(
+            flex: 11,
+            child: ListView(padding: const EdgeInsets.fromLTRB(22, 8, 14, 24), children: about),
+          ),
+          Expanded(
+            flex: 9,
+            child: Center(
+              child: ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.fromLTRB(14, 24, 22, 24),
+                children: join,
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      );
+    }
+    return ListView(
+      padding: partyPad(context, const EdgeInsets.fromLTRB(22, 8, 22, 24)),
+      children: [...about, const SizedBox(height: 22), ...join],
     );
   }
 

@@ -43,15 +43,14 @@ class PartyEventScreen extends ConsumerStatefulWidget {
   static const _name = 'party-event';
   static int _open = 0;
 
-  static Route<void> route() =>
-      partyRoute<void>((_) => const PartyEventScreen(), settings: const RouteSettings(name: _name));
+  static Route<void> route() => partyRoute<void>((_) => const PartyEventScreen(), name: _name);
 
   /// Opens Party Info: back to the one already under this screen if there
   /// is one (so Info from a photo doesn't stack board, photo, info, board...
   /// that Back has to walk through), else a new one.
   static void open(NavigatorState nav) {
     if (_open > 0) {
-      nav.popUntil((r) => r.settings.name == _name || r.isFirst);
+      nav.popUntil((r) => r.settings.arguments == _name || r.isFirst);
     } else {
       unawaited(nav.push(route()));
     }
@@ -196,19 +195,48 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
           ? const Center(child: Text('No Party Roll here.', style: PartyStyle.body))
           : RefreshIndicator(
               onRefresh: _refresh,
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 40),
-                children: [
-                  ..._top(e, now),
-                  ...switch (e) {
-                    _ when e.endedAt(now) => _over(e, now),
-                    _ => _open(e, s.shooting, now),
-                  },
-                ],
-              ),
+              child: e.endedAt(now)
+                  ? _panes(_top(e, now), _over(e, now), out: partyPhotosOut(e, now))
+                  : _panes(_top(e, now), _open(e, s.shooting, now), out: partyPhotosOut(e, now), lead: 4),
             ),
     );
     return e == null ? page : PartyAlertListener(event: e, child: page);
+  }
+
+  /// One list upright; held sideways, two panes: the party at a glance on
+  /// the left, the rest beside it. With photos out the left is the contact
+  /// sheet, name and See all (the numbers go right); otherwise it also
+  /// takes the first [lead] of [rest] (in or out, the cameras), so the
+  /// right is invite, guests and controls.
+  Widget _panes(List<Widget> top, List<Widget> rest, {required bool out, int lead = 0}) {
+    if (!partyWide(context)) {
+      return partySides(
+        context,
+        ListView(
+          padding: partyPad(context, const EdgeInsets.fromLTRB(20, 4, 20, 40)),
+          children: [...top, ...rest],
+        ),
+      );
+    }
+    // (_top ends with a gap and the numbers)
+    final left = out ? top.sublist(0, top.length - 2) : [...top, ...rest.take(lead)];
+    var right = out ? [top.last, ...rest] : rest.skip(lead).toList();
+    if (right.isNotEmpty && right.first is SizedBox) right = right.sublist(1);
+    final pad = MediaQuery.paddingOf(context);
+    return partySides(
+      context,
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: ListView(padding: EdgeInsets.fromLTRB(20 + pad.left, 4, 12, 32), children: left),
+          ),
+          Expanded(
+            child: ListView(padding: EdgeInsets.fromLTRB(12, 4, 20 + pad.right, 40), children: right),
+          ),
+        ],
+      ),
+    );
   }
 
   // ---- every stage: sheet, name, status, the one action, the numbers -------------
@@ -413,6 +441,7 @@ class _PartyEventScreenState extends ConsumerState<PartyEventScreen> {
       );
     }
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final g in list)
           _GuestRow(guest: g, actions: manage ? _actionsFor(e, g) : const [], onAction: (a) => _act(e, g, a)),
@@ -957,72 +986,85 @@ class _Invite extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final link = event.link;
+    final buttons = [
+      FilledButton.icon(
+        style: PartyStyle.yellow,
+        icon: const Icon(Icons.ios_share, size: 18),
+        label: const Text('Share link'),
+        onPressed: () => unawaited(
+          SharePlus.instance.share(
+            ShareParams(text: 'Join ${event.name} on Darkroom Party Roll: $link', subject: event.name),
+          ),
+        ),
+      ),
+      OutlinedButton.icon(
+        style: PartyStyle.outline,
+        icon: const Icon(Icons.copy, size: 18),
+        label: const Text('Copy'),
+        onPressed: () async {
+          await Clipboard.setData(ClipboardData(text: link));
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Link copied')));
+          }
+        },
+      ),
+    ];
+    final code = Text.rich(
+      TextSpan(
+        text: 'Code ',
+        style: PartyStyle.body,
+        children: [
+          TextSpan(
+            text: PartyInvite.display(event.code),
+            style: const TextStyle(color: PartyStyle.ink, fontWeight: FontWeight.w800, letterSpacing: 1.5),
+          ),
+        ],
+      ),
+    );
+    const closed = Text('Joining is closed. People already in can come back.', style: PartyStyle.body);
+    // Held sideways: the code beside the buttons (the whole card in sight).
+    final wide = partyWide(context);
     return _Section(
       title: 'Invite people',
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(color: PartyStyle.card, borderRadius: BorderRadius.circular(14)),
-        child: Column(
-          children: [
-            PartyQr(data: link, size: 200),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: FilledButton.icon(
-                    style: PartyStyle.yellow,
-                    icon: const Icon(Icons.ios_share, size: 18),
-                    label: const Text('Share link'),
-                    onPressed: () => unawaited(
-                      SharePlus.instance.share(
-                        ShareParams(
-                          text: 'Join ${event.name} on Darkroom Party Roll: $link',
-                          subject: event.name,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    style: PartyStyle.outline,
-                    icon: const Icon(Icons.copy, size: 18),
-                    label: const Text('Copy'),
-                    onPressed: () async {
-                      await Clipboard.setData(ClipboardData(text: link));
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context)
-                            .showSnackBar(const SnackBar(content: Text('Link copied')));
-                      }
-                    },
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Text.rich(
-              TextSpan(
-                text: 'Code ',
-                style: PartyStyle.body,
+        child: wide
+            ? Row(
                 children: [
-                  TextSpan(
-                    text: PartyInvite.display(event.code),
-                    style: const TextStyle(
-                      color: PartyStyle.ink,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.5,
+                  PartyQr(data: link, size: 200),
+                  const SizedBox(width: 20),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        code,
+                        const SizedBox(height: 14),
+                        buttons[0],
+                        const SizedBox(height: 8),
+                        buttons[1],
+                        if (!event.joiningOpen) ...[const SizedBox(height: 10), closed],
+                      ],
                     ),
                   ),
                 ],
+              )
+            : Column(
+                children: [
+                  PartyQr(data: link, size: 200),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(child: buttons[0]),
+                      const SizedBox(width: 8),
+                      Expanded(child: buttons[1]),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  code,
+                  if (!event.joiningOpen) ...[const SizedBox(height: 8), closed],
+                ],
               ),
-            ),
-            if (!event.joiningOpen) ...[
-              const SizedBox(height: 8),
-              const Text('Joining is closed. People already in can come back.', style: PartyStyle.body),
-            ],
-          ],
-        ),
       ),
     );
   }

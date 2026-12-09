@@ -397,9 +397,8 @@ class _ModeratorScreenState extends ConsumerState<ModeratorScreen> {
 
   void _view(ModReport r) => unawaited(
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        fullscreenDialog: true,
-        builder: (c) => Scaffold(
+      partyRoute<void>(
+        (c) => Scaffold(
           backgroundColor: Colors.black,
           appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white, title: Text(r.party)),
           body: InteractiveViewer(
@@ -423,7 +422,7 @@ class _ModeratorScreenState extends ConsumerState<ModeratorScreen> {
           color: _Mod.safe,
           onRefresh: () => _load(check: false),
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(18, 4, 18, 48),
+            padding: partyPad(context, const EdgeInsets.fromLTRB(18, 4, 18, 48), maxWidth: 760),
             children: [
               Row(
                 children: [

@@ -33,8 +33,21 @@ import 'package:shared_preferences_platform_interface/shared_preferences_async_p
 /// Darkroom Party Roll's screens at Pixel 9 Pro size: they lay out without
 /// overflow. `SHOTS=dir` saves a PNG of each.
 void main() {
+  // Upright, then held sideways on a big phone (Pixel 9 Pro) and a small one.
+  // (with the status bar, or the camera cutout at the side, in physical px)
+  for (final (tag, size, ratio, pad) in const [
+    ('', Size(1280, 2856), 3.1, FakeViewPadding(top: 150, bottom: 75)),
+    ('_land', Size(2856, 1280), 3.0, FakeViewPadding(left: 150)),
+    ('_land_small', Size(1480, 720), 2.0, FakeViewPadding(left: 60)),
+  ]) {
+    group('${tag.isEmpty ? 'portrait' : tag.substring(1)}:', () => _screens(tag, size, ratio, pad));
+  }
+}
+
+void _screens(String tag, Size size, double ratio, FakeViewPadding pad) {
   final shots = Platform.environment['SHOTS'];
   final boundary = GlobalKey();
+  final sideways = size.width > size.height;
 
   Future<void> save(WidgetTester tester, String name) async {
     if (shots == null) return;
@@ -42,13 +55,15 @@ void main() {
       final ro = boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
       final image = await ro.toImage(pixelRatio: double.parse(Platform.environment['SHOTS_RATIO'] ?? '1'));
       final png = await image.toByteData(format: ui.ImageByteFormat.png);
-      await File('$shots/party_$name.png').writeAsBytes(png!.buffer.asUint8List());
+      await File('$shots/party_$name$tag.png').writeAsBytes(png!.buffer.asUint8List());
     });
   }
 
   Future<(ProviderContainer, PartyEvent)> setUpEvent(WidgetTester tester, {bool host = true}) async {
-    tester.view.physicalSize = const Size(1280, 2856);
-    tester.view.devicePixelRatio = 3.1;
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = ratio;
+    tester.view.padding = pad;
+    tester.view.viewPadding = pad;
     addTearDown(tester.view.reset);
     SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty();
     final prefs = (await tester.runAsync(
@@ -60,7 +75,7 @@ void main() {
       overrides: [
         sharedPrefsProvider.overrideWithValue(prefs),
         initialGlobalSettingsProvider.overrideWithValue(const GlobalSettings()),
-        physicalOrientationProvider.overrideWith(_Held.new),
+        physicalOrientationProvider.overrideWith(() => _Held(sideways)),
         partyApiProvider.overrideWithValue(FakePartyServer(prefs)),
       ],
     );
@@ -117,9 +132,10 @@ void main() {
     await show(tester, c, const PartyEventScreen());
     expect(find.text('Invite people'), findsOneWidget);
     await save(tester, 'event_top');
-    await tester.drag(find.byType(ListView), const Offset(0, -900));
+    // (held sideways: the right-hand pane)
+    await tester.drag(find.byType(ListView).last, const Offset(0, -900));
     await show(tester, c, const PartyEventScreen());
-    await tester.drag(find.byType(ListView), const Offset(0, -1100));
+    await tester.drag(find.byType(ListView).last, const Offset(0, -1100));
     await tester.pump();
     await save(tester, 'event_guests');
   });
@@ -162,41 +178,44 @@ void main() {
     await save(tester, 'create');
   });
 
-  testWidgets('viewfinder: the yellow edge and chip; stepped out, Rejoin', (tester) async {
-    final (c, e) = await setUpEvent(tester);
-    await tester.runAsync(() => c.read(partyProvider.notifier).joined(e));
-    Widget frame() => Scaffold(
-      backgroundColor: const Color(0xFF1B1B1B),
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 340,
-              height: 450,
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Color(0xFF2A2238), Color(0xFF4A3346), Color(0xFF1D1720)],
+  // (the camera stays upright, so its viewfinder is only checked upright)
+  if (!sideways) {
+    testWidgets('viewfinder: the yellow edge and chip; stepped out, Rejoin', (tester) async {
+      final (c, e) = await setUpEvent(tester);
+      await tester.runAsync(() => c.read(partyProvider.notifier).joined(e));
+      Widget frame() => Scaffold(
+        backgroundColor: const Color(0xFF1B1B1B),
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 340,
+                height: 450,
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0xFF2A2238), Color(0xFF4A3346), Color(0xFF1D1720)],
+                  ),
                 ),
+                child: const PartyViewfinderMark(),
               ),
-              child: const PartyViewfinderMark(),
-            ),
-            const SizedBox(height: 24),
-            SizedBox(width: 340, child: PartyCorkPanel(tray: (m, now) => const SizedBox())),
-          ],
+              const SizedBox(height: 24),
+              SizedBox(width: 340, child: PartyCorkPanel(tray: (m, now) => const SizedBox())),
+            ],
+          ),
         ),
-      ),
-    );
-    await show(tester, c, frame());
-    expect(find.text("Maya & Theo's wedding"), findsNWidgets(2));
-    await save(tester, 'viewfinder_in');
-    await tester.runAsync(() => c.read(partyProvider.notifier).stepOut());
-    await show(tester, c, frame());
-    expect(find.text('Step back in'), findsOneWidget);
-    await save(tester, 'viewfinder_out');
-  });
+      );
+      await show(tester, c, frame());
+      expect(find.text("Maya & Theo's wedding"), findsNWidgets(2));
+      await save(tester, 'viewfinder_in');
+      await tester.runAsync(() => c.read(partyProvider.notifier).stepOut());
+      await show(tester, c, frame());
+      expect(find.text('Step back in'), findsOneWidget);
+      await save(tester, 'viewfinder_out');
+    });
+  }
 
   testWidgets('the shared board after the reveal, and the test lab', (tester) async {
     final (c, _) = await setUpEvent(tester);
@@ -216,7 +235,7 @@ void main() {
     expect(find.textContaining('18 photos'), findsOneWidget);
     await save(tester, 'board');
     // a print held up from the board, with the roll under it
-    await tester.tap(find.byType(PartyPicture).at(4));
+    await tester.tap(find.byType(PartyPicture).hitTestable().at(sideways ? 1 : 4));
     for (var i = 0; i < 6; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
       await tester.pump(const Duration(milliseconds: 100));
@@ -281,6 +300,43 @@ void main() {
     await save(tester, 'win98');
   });
 
+  testWidgets('Corkboard panel across the board, and the invite sheet', (tester) async {
+    final (c, own) = await setUpEvent(tester);
+    final server = c.read(partyApiProvider) as FakePartyServer;
+    await tester.runAsync(() async {
+      final code = await server.inviteFromSomeoneElse();
+      final e = await server.join(code, name: 'Sam');
+      await c.read(partyProvider.notifier).joined(e);
+      await server.revealNow(code);
+      c.read(partyProvider.notifier).update(await server.refresh(e));
+    });
+    await show(
+      tester,
+      c,
+      Scaffold(
+        backgroundColor: const Color(0xFF8A6A4A),
+        body: SafeArea(
+          child: ListView(children: [PartyCorkPanel(tray: (m, now) => const SizedBox())]),
+        ),
+      ),
+    );
+    for (var i = 0; i < 4; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.textContaining('+'), findsOneWidget);
+    await save(tester, 'cork_panel');
+    // your own party: Party Info, then its invite sheet
+    await tester.runAsync(() => c.read(partyProvider.notifier).joined(own));
+    await show(tester, c, const PartyEventScreen());
+    await tester.tap(find.text('Invite people'));
+    for (var i = 0; i < 4; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    await save(tester, 'invite');
+  });
+
   testWidgets('event info: ended (countdown) and developed', (tester) async {
     final (c, _) = await setUpEvent(tester);
     final server = c.read(partyApiProvider) as FakePartyServer;
@@ -308,6 +364,10 @@ void main() {
 }
 
 class _Held extends PhysicalOrientationNotifier {
+  _Held(this.sideways);
+
+  final bool sideways;
+
   @override
-  DeviceOrientation build() => DeviceOrientation.portraitUp;
+  DeviceOrientation build() => sideways ? DeviceOrientation.landscapeLeft : DeviceOrientation.portraitUp;
 }

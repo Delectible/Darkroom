@@ -1,4 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
+
+import '../../../core/device/upright.dart';
 
 import '../../cameras/domain/camera_catalog.dart';
 import 'party_colors.dart';
@@ -135,19 +139,38 @@ class PartyRollTile extends StatelessWidget {
   }
 }
 
-/// Party Roll's screens come and go with a plain crossfade.
-PageRoute<T> partyRoute<T>(
-  Widget Function(BuildContext) builder, {
-  bool opaque = true,
-  RouteSettings? settings,
-}) => PageRouteBuilder<T>(
-  settings: settings,
-  opaque: opaque,
-  transitionDuration: const Duration(milliseconds: 260),
-  reverseTransitionDuration: const Duration(milliseconds: 220),
-  pageBuilder: (context, _, _) => builder(context),
-  transitionsBuilder: (_, a, _, child) => FadeTransition(
-    opacity: CurvedAnimation(parent: a, curve: Curves.easeOut),
-    child: child,
-  ),
-);
+/// Party Roll's screens come and go with a plain crossfade. They turn to
+/// landscape with the phone ([UprightApp.landscape]); [name] tells one
+/// apart in the stack (`settings.arguments`).
+PageRoute<T> partyRoute<T>(Widget Function(BuildContext) builder, {bool opaque = true, String? name}) =>
+    PageRouteBuilder<T>(
+      settings: RouteSettings(name: UprightApp.landscape.name, arguments: name),
+      opaque: opaque,
+      transitionDuration: const Duration(milliseconds: 260),
+      reverseTransitionDuration: const Duration(milliseconds: 220),
+      pageBuilder: (context, _, _) => UprightPage(child: Builder(builder: builder)),
+      transitionsBuilder: (_, a, _, child) => FadeTransition(
+        opacity: CurvedAnimation(parent: a, curve: Curves.easeOut),
+        child: child,
+      ),
+    );
+
+/// Held sideways with room for two panes side by side.
+bool partyWide(BuildContext context) {
+  final s = MediaQuery.sizeOf(context);
+  return s.width > s.height && s.width >= 600;
+}
+
+/// A screen's scroll padding: [base], plus whatever keeps the content in a
+/// readable column on a wide screen and clear of a camera cutout at the
+/// side (landscape). Upright on a phone it's [base] as it is.
+EdgeInsets partyPad(BuildContext context, EdgeInsets base, {double maxWidth = 640}) {
+  final mq = MediaQuery.of(context);
+  final side = math.max(0.0, (mq.size.width - mq.padding.horizontal - base.horizontal - maxWidth) / 2);
+  return base.copyWith(left: base.left + mq.padding.left + side, right: base.right + mq.padding.right + side);
+}
+
+/// [child] told the sides are taken care of (by [partyPad]): a ListTile in
+/// it doesn't step in from the cutout a second time.
+Widget partySides(BuildContext context, Widget child) =>
+    MediaQuery.removePadding(context: context, removeLeft: true, removeRight: true, child: child);

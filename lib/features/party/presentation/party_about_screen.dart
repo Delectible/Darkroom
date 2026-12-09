@@ -44,65 +44,68 @@ class PartyAboutScreen extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: PartyStyle.bg,
     appBar: AppBar(backgroundColor: PartyStyle.bg, foregroundColor: PartyStyle.ink, elevation: 0),
-    body: ListView(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
-      children: [
-        const Text('PARTY ROLL', style: PartyStyle.eyebrow),
-        const Text('What are Party Rolls?', style: PartyStyle.title),
-        const SizedBox(height: 10),
-        const Text(
-          'A shared camera roll for an event, like a disposable camera on every table. '
-          'Everyone shoots with the same cameras, and nobody sees the photos until they all come out together.',
-          style: PartyStyle.line16,
-        ),
-        const SizedBox(height: 24),
-        const Text('How it works', style: PartyStyle.label),
-        const SizedBox(height: 10),
-        for (final (n, (icon, title, body)) in _steps.indexed)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 16),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: PartyStyle.card,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: n == 0 ? PartyColors.safelight : PartyStyle.line),
+    body: partySides(
+      context,
+      ListView(
+        padding: partyPad(context, const EdgeInsets.fromLTRB(20, 0, 20, 32)),
+        children: [
+          const Text('PARTY ROLL', style: PartyStyle.eyebrow),
+          const Text('What are Party Rolls?', style: PartyStyle.title),
+          const SizedBox(height: 10),
+          const Text(
+            'A shared camera roll for an event, like a disposable camera on every table. '
+            'Everyone shoots with the same cameras, and nobody sees the photos until they all come out together.',
+            style: PartyStyle.line16,
+          ),
+          const SizedBox(height: 24),
+          const Text('How it works', style: PartyStyle.label),
+          const SizedBox(height: 10),
+          for (final (n, (icon, title, body)) in _steps.indexed)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: PartyStyle.card,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: n == 0 ? PartyColors.safelight : PartyStyle.line),
+                    ),
+                    child: Icon(icon, size: 18, color: PartyColors.safelight),
                   ),
-                  child: Icon(icon, size: 18, color: PartyColors.safelight),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('${n + 1}. $title', style: PartyStyle.label),
-                      const SizedBox(height: 3),
-                      Text(body, style: PartyStyle.body),
-                    ],
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('${n + 1}. $title', style: PartyStyle.label),
+                        const SizedBox(height: 3),
+                        Text(body, style: PartyStyle.body),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
+            ),
+          const SizedBox(height: 4),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: PartyStyle.card,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: PartyStyle.line),
+            ),
+            child: const Text(
+              'Something not right? Every photo has Report and Block, and hosts can remove photos and people.',
+              style: PartyStyle.body,
             ),
           ),
-        const SizedBox(height: 4),
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: PartyStyle.card,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: PartyStyle.line),
-          ),
-          child: const Text(
-            'Something not right? Every photo has Report and Block, and hosts can remove photos and people.',
-            style: PartyStyle.body,
-          ),
-        ),
-      ],
+        ],
+      ),
     ),
   );
 }

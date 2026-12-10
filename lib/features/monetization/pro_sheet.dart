@@ -242,8 +242,8 @@ class _LimitSheet extends ConsumerWidget {
             FutureBuilder(
               future: ref.read(proStoreProvider).price(),
               builder: (_, price) => Text(
-                'Darkroom Pro removes the daily limits and adds 9 more films and cameras, '
-                'for a one-time ${price.data ?? ProStore.fallbackPrice}.',
+                'Darkroom Pro removes the daily limits, adds 9 more films and cameras '
+                'and lets you host Party Rolls, for a one-time ${price.data ?? ProStore.fallbackPrice}.',
                 style: TextStyle(color: p.textMuted, fontSize: 13, height: 1.35),
               ),
             ),
@@ -368,19 +368,14 @@ class _ProSheetState extends ConsumerState<_ProSheet> {
             ),
             const SizedBox(height: 6),
             Text(
-              'The free version gives you one roll of film and one battery charge for the digital cameras '
-              'each day. Pro takes the limits away and opens the whole cabinet:',
+              'No daily limits, every film and camera, and your own Party Rolls.',
               style: TextStyle(color: p.textMuted, fontSize: 13, height: 1.35),
             ),
             const SizedBox(height: 12),
-            line(
-              '5 more films: Summer 200, Neon 800T, Postcard 50, the Snapshot 27 disposable and Epic 70 movie film',
-            ),
-            line('4 more digital cameras: a 2005 webcam, a starter DSLR, a toy pixel cam and MiniDV'),
-            line('Unlimited film: a new roll whenever you want one'),
-            line('Unlimited battery for the digital cameras'),
-            line('Change film in the middle of a roll'),
-            line('Full-length Super 8 cartridges'),
+            line('Host Party Rolls: one shared roll for a party, wedding or trip. Guests join free.'),
+            line('9 more films and cameras'),
+            line('Unlimited film and battery'),
+            line('Change film mid-roll, full-length Super 8'),
             const SizedBox(height: 10),
             Text('One payment. No subscription, no ads.', style: TextStyle(color: p.textMuted, fontSize: 13)),
             const SizedBox(height: 14),

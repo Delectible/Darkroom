@@ -509,6 +509,18 @@ class _StockSelectorScreenState extends ConsumerState<StockSelectorScreen> {
                                   },
                                   child: Hero(
                                     tag: 'artwork-${_specs[i].id}',
+                                    // A locked one flies in already darkening, so it
+                                    // lands looking as it will stay (and lightens
+                                    // again on the way back).
+                                    flightShuttleBuilder:
+                                        _specs[i].pro && !ref.watch(proProvider) && _party == null
+                                        ? (_, a, _, _, to) => AnimatedBuilder(
+                                            animation: a,
+                                            builder: (_, c) =>
+                                                ColorFiltered(colorFilter: _lockedFilter(a.value), child: c),
+                                            child: (to.widget as Hero).child,
+                                          )
+                                        : null,
                                     child: CameraArtwork(spec: _specs[i]),
                                   ),
                                 ),
@@ -627,6 +639,18 @@ class _Tag extends StatelessWidget {
   }
 }
 
+/// A locked Pro item: darkened and a little desaturated; [t] 0 is untouched.
+ColorFilter _lockedFilter(double t) {
+  const dark = <double>[
+    0.36, 0.06, 0.02, 0, 0, //
+    0.03, 0.38, 0.03, 0, 0, //
+    0.02, 0.06, 0.36, 0, 0, //
+    0, 0, 0, 1, 0,
+  ];
+  const id = <double>[1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0];
+  return ColorFilter.matrix([for (var k = 0; k < 20; k++) id[k] + (dark[k] - id[k]) * t]);
+}
+
 /// One carousel slot: full size and bright in the centre, smaller and dimmer
 /// as it moves away.
 class _Item extends StatelessWidget {
@@ -679,15 +703,7 @@ class _Item extends StatelessWidget {
         Widget art = child!;
         if (locked) {
           // Darkened and a little desaturated until it's unlocked.
-          art = ColorFiltered(
-            colorFilter: const ColorFilter.matrix([
-              0.36, 0.06, 0.02, 0, 0, //
-              0.03, 0.38, 0.03, 0, 0, //
-              0.02, 0.06, 0.36, 0, 0, //
-              0, 0, 0, 1, 0,
-            ]),
-            child: art,
-          );
+          art = ColorFiltered(colorFilter: _lockedFilter(1), child: art);
         }
         return Transform.translate(
           offset: Offset(shift, 0),

@@ -377,7 +377,7 @@ class _ProSheetState extends ConsumerState<_ProSheet> {
             line('Unlimited film and battery'),
             line('Change film mid-roll, full-length Super 8'),
             const SizedBox(height: 10),
-            Text('One payment. No subscription, no ads.', style: TextStyle(color: p.textMuted, fontSize: 13)),
+            Text('One payment. No subscription.', style: TextStyle(color: p.textMuted, fontSize: 13)),
             const SizedBox(height: 14),
             if (pro)
               Text(

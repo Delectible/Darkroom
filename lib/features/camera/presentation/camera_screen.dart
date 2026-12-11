@@ -906,6 +906,9 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
     _earlyCamera?.cancel();
     _earlyCamera = Timer(_earlyCameraAfter, () {
       _earlyCamera = null;
+      // (Speed Test "camera on landing": not mid-toss; its start-up keeps
+      // Android's main thread busy ~0.5-1 s and drops the screen to 60 Hz)
+      if (SpeedTests.lateCamera.value) return;
       if (!mounted || !_committing || !_pausedForSwipe) return;
       _pausedForSwipe = false;
       _cameraEarly = true;

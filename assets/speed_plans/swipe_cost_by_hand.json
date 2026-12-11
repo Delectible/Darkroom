@@ -1,0 +1,14 @@
+{
+  "name": "Swipe cost by hand",
+  "about": "Your swipes, with the 3D cameras drawn cheaper in turn: smaller, cheaper edges, both, and without the parts around them. Which one gets the swipe under budget at 120 Hz.",
+  "steps": [
+    {"name": "as usual", "do": [{"by hand": {"seconds": 10, "say": "Swipe between the cameras, one at a time"}}]},
+    {"name": "3D 75%", "do": [{"by hand": {"seconds": 10, "say": "Swipe again"}}], "set": {"3D scale": 0.75}},
+    {"name": "3D 50%", "do": [{"by hand": {"seconds": 10, "say": "Swipe again"}}], "set": {"3D scale": 0.5}},
+    {"name": "cheap edges", "do": [{"by hand": {"seconds": 10, "say": "Swipe again"}}], "set": {"cheap edges": true}},
+    {"name": "edges + 75%", "do": [{"by hand": {"seconds": 10, "say": "Swipe again"}}], "set": {"cheap edges": true, "3D scale": 0.75}},
+    {"name": "only the 3D", "do": [{"by hand": {"seconds": 10, "say": "Swipe again"}}], "set": {"no face": true, "no desk shadow": true, "no strap": true}},
+    {"name": "no 3D", "do": [{"by hand": {"seconds": 10, "say": "Swipe again"}}], "set": {"no 3D": true}},
+    {"name": "as usual again", "do": [{"by hand": {"seconds": 10, "say": "Swipe again"}}]}
+  ]
+}

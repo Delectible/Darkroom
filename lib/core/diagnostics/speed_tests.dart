@@ -33,6 +33,12 @@ class SpeedTests {
   /// on a slow tablet it cost most frames (30 fps against 84).
   static final liveSwipe = ValueNotifier<bool>(false);
 
+  /// The new body's camera started once it has landed, not 150 ms into
+  /// the toss: the camera's start-up (~0.5-1 s on Android's main thread,
+  /// touches waiting behind it) and the screen's drop to 60 Hz then come
+  /// after the landing instead of during it (Perfetto, Dec 2026).
+  static final lateCamera = ValueNotifier<bool>(false);
+
   /// Swipes without the hanging strap (its rope is simulated every frame).
   static final noStrap = ValueNotifier<bool>(false);
 
@@ -163,6 +169,7 @@ class SpeedTests {
     '3D half rate': half3d,
     'no face': noFace,
     'no desk shadow': noDeskShadow,
+    'camera on landing': lateCamera,
     ..._drawing,
   };
 

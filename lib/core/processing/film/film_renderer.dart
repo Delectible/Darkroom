@@ -90,6 +90,7 @@ class FilmRenderer {
   void render(Uint8List data, int w, int h, {required double flash}) {
     if (!nominal) profile.lens?.apply(data, w, h);
     final pr = profile.process;
+    if (pr.dyeSoftness > 0) _soften(data, w, h, (pr.dyeSoftness * math.max(w, h)).round());
     final rnd = math.Random(seed);
     final drift = (rnd.nextDouble() * 2 - 1) * profile.exposureDrift;
     final light = nominal ? const [1.0, 1.0, 1.0] : pr.lightGain(sceneEv);
@@ -483,5 +484,48 @@ class FilmRenderer {
     final tx = (fx - x0).clamp(0.0, 1.0), ty = (fy - y0).clamp(0.0, 1.0);
     final a = m[y0 * w + x0], b = m[y0 * w + x1], c = m[y1 * w + x0], d = m[y1 * w + x1];
     return (a + (b - a) * tx) * (1 - ty) + (c + (d - c) * tx) * ty;
+  }
+}
+
+/// Two box blurs of half-width [r] each way (close to a gaussian), in
+/// place on packed RGB8 [data]: running sums, a row (or column) at a time.
+void _soften(Uint8List data, int w, int h, int r) {
+  if (r < 1) return;
+  final d = 2 * r + 1, half = d ~/ 2;
+  final line = Uint8List(math.max(w, h) * 3);
+  // One line of [n] pixels starting at [start], [step] bytes apart.
+  void run(int start, int step, int n) {
+    for (var k = 0, q = start; k < n; k++, q += step) {
+      line[k * 3] = data[q];
+      line[k * 3 + 1] = data[q + 1];
+      line[k * 3 + 2] = data[q + 2];
+    }
+    var r0 = 0, g0 = 0, b0 = 0;
+    for (var k = -r; k <= r; k++) {
+      final o = (k < 0 ? 0 : (k >= n ? n - 1 : k)) * 3;
+      r0 += line[o];
+      g0 += line[o + 1];
+      b0 += line[o + 2];
+    }
+    final last = (n - 1) * 3;
+    for (var k = 0, q = start; k < n; k++, q += step) {
+      data[q] = (r0 + half) ~/ d;
+      data[q + 1] = (g0 + half) ~/ d;
+      data[q + 2] = (b0 + half) ~/ d;
+      final a = k + r + 1 < n ? (k + r + 1) * 3 : last;
+      final o = k - r > 0 ? (k - r) * 3 : 0;
+      r0 += line[a] - line[o];
+      g0 += line[a + 1] - line[o + 1];
+      b0 += line[a + 2] - line[o + 2];
+    }
+  }
+
+  for (var t = 0; t < 2; t++) {
+    for (var y = 0; y < h; y++) {
+      run(y * w * 3, 3, w);
+    }
+    for (var x = 0; x < w; x++) {
+      run(x * 3, w * 3, h);
+    }
   }
 }

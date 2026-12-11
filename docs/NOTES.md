@@ -357,6 +357,11 @@ for video. Plus a tileable grain texture, halation and exposure drift.
   the strength in the darks / mid-grey / light tones; Night 800T is the
   grainiest (~28 on `_grain_survey`'s scale) and crystals/tone per stock
   were refit to it (CHANGELOG 262).
+  2.6.4: Instant Square and Snapshot 27 have no clumps (at the instant's
+  low formation size they enlarged into splotches; CHANGELOG 283). The
+  instant is near grainless (`crystals: 400`) and gets `dyeSoftness`, a
+  light two-box blur before the film (stills only): its look is soft dye,
+  not grain over a sharp phone picture. Don't add clumps back to either.
   Film speed (1.9.5): `sceneEvOf` reads the scene's EV from the phone's
   EXIF; `FilmProcess.iso` + `darkLimit` (the camera's widest aperture at
   its slowest shutter) give `underFor` stops under (no flash); formed grain

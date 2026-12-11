@@ -41,6 +41,7 @@ class FilmProcess {
     this.chemistry = 1.0,
     this.halationSpread = 0.45,
     this.bloom = 0,
+    this.dyeSoftness = 0,
     this.formation,
     this.iso = 400,
     this.darkLimit = 7.9,
@@ -117,6 +118,11 @@ class FilmProcess {
   /// Neutral glow round the brightest highlights (0..1): diffusion in a
   /// soft or cheap lens.
   final double bloom;
+
+  /// The dye image's own softness (stills): a light blur before the film,
+  /// its radius this share of the frame's long edge (instant dyes spread a
+  /// little as they diffuse; 0 = as sharp as the lens).
+  final double dyeSoftness;
 
   /// The image is built out of grains (stills): detail stops at the grain.
   /// Null = the grain texture over a sharp image.

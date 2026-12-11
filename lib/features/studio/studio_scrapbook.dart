@@ -736,7 +736,7 @@ class _ScrapbookEditorState extends ConsumerState<ScrapbookEditor> {
                     onPressed: _busy
                         ? null
                         : () {
-                            unawaited(Haptics.selectionClick());
+                            Haptics.cue('studio.button');
                             unawaited(_save());
                           },
                     child: _busy

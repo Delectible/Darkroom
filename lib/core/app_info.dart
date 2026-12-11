@@ -3,16 +3,31 @@ class AppInfo {
   const AppInfo._();
 
   static const name = 'Darkroom';
-  static const version = '2.5.21';
+  static const version = '2.6.3';
   static const build = '1998.10.05';
 
   /// What changed in this build, in plain words: Google Play's "What's new"
   /// (tool/play/whats_new.py). Replace it every build.
   static const latest =
-      'Smoother Corkboard, Darkroom 98, Settings and picker: no more hitch as they open and close.';
+      'Developing notification: the time until the next print now reads in the text ("Next one ready in '
+      '4 min"). Studio book: new pieces fill the first page with room, and pieces on a page step up and '
+      'down instead of lining up. Party Roll screens turn sideways with the phone. '
+      'Rearrange your book: hold a picture to move it, drop it on another to swap, or up to All pages to put it on '
+      'any page. The Pro page is shorter and covers hosting Party Rolls.';
 
   /// Help > About: the main ideas of each version, a few words each.
   static const revisions = <(String, List<String>)>[
+    (
+      '2.6',
+      [
+        'Colour filter lens with a filter wheel',
+        'Clearer film names',
+        'Gentler, more natural grain',
+        'Prints come out on time',
+        'Smoother animations',
+        'Party Roll out of preview',
+      ],
+    ),
     ('2.5', ['Groundwork for shooting together with friends']),
     (
       '2.4',

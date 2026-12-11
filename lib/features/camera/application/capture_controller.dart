@@ -122,6 +122,7 @@ class CaptureController extends Notifier<CaptureState> {
       grain: local.grain,
       exposureComp: spec.exposure == null ? 0 : ref.read(exposureCompProvider),
       lens: ref.read(filmLensProvider),
+      glass: ref.read(filmLensProvider) == LensKind.colorFilter ? ref.read(filterGlassProvider) : null,
       leak: spec.special == CameraSpecial.lightLeak && special > 0,
       colorFx: ref.read(activeColorFxProvider),
       slow: spec.special == CameraSpecial.slow && special > 0,
@@ -173,11 +174,11 @@ class CaptureController extends Notifier<CaptureState> {
     if (spec.special != CameraSpecial.selfTimer || ref.read(activeSpecialModeProvider) == 0) return false;
     if (state.countdown != null) {
       _cancelTimer();
-      unawaited(Haptics.lightImpact());
+      Haptics.cue('timer.cancel');
       return true;
     }
     if (_ready == null || state.busy) return true;
-    unawaited(Haptics.mediumImpact());
+    Haptics.cue('timer.start');
     state = state.copyWith(countdown: selfTimerSeconds);
     _selfTimer = Timer.periodic(const Duration(seconds: 1), (t) {
       final left = (state.countdown ?? 1) - 1;
@@ -187,7 +188,7 @@ class CaptureController extends Notifier<CaptureState> {
         return;
       }
       // (the last three quicker, like the lamp's blink)
-      unawaited(left <= 3 ? Haptics.mediumImpact() : Haptics.selectionClick());
+      Haptics.cue(left <= 3 ? 'timer.tick.last' : 'timer.tick');
       state = state.copyWith(countdown: left);
     });
     return true;
@@ -213,7 +214,8 @@ class CaptureController extends Notifier<CaptureState> {
     if (ref.read(allowanceProvider.notifier).check(ref.read(activeSpecProvider)) != null) return;
     final ctx = _context(c);
     final pressed = Stopwatch()..start();
-    unawaited(Haptics.mediumImpact());
+    // (a press of the button cues the shutter with its sound, ShutterButton)
+    if (fromTimer) Haptics.cue('timer.fire', variant: ref.read(activeSpecProvider).id);
     // The screen's shutter blink at the moment of the photo: at once without
     // flash; with it (or the screen flash) the phone first meters with a
     // pre-flash, up to a second or so, so the blink waits for the capture
@@ -237,7 +239,11 @@ class CaptureController extends Notifier<CaptureState> {
           : (ctx.flash == FlashSetting.off ? 'no flash' : 'flash ${ctx.flash.name}');
       final file = screenFlash ? await ScreenFlash.during(c.takePicture) : await c.takePicture();
       CameraLog.add('photo: ${pressed.elapsedMilliseconds} ms press to capture ($how)');
-      if (later) state = state.copyWith(shutterCount: state.shutterCount + 1);
+      if (later) {
+        // (the blink at the capture, after the pre-flash)
+        state = state.copyWith(shutterCount: state.shutterCount + 1);
+        Haptics.cue('shutter.flash', variant: ctx.spec.id);
+      }
       // Multiple exposure: the first is held (no frame used), the second
       // lands on it and the two go on as one capture.
       final path = file.path;
@@ -292,7 +298,7 @@ class CaptureController extends Notifier<CaptureState> {
       math.min(spec.videoMaxSeconds, allowance.videoSecondsLeft(spec) ?? spec.videoMaxSeconds),
     );
     final ctx = _context(c);
-    unawaited(Haptics.heavyImpact());
+    // (the press cued record.start with its sound, ShutterButton)
     try {
       await c.prepareForVideoRecording();
       if (ctx.flash == FlashSetting.on) {
@@ -303,6 +309,7 @@ class CaptureController extends Notifier<CaptureState> {
         }
       }
       await c.startVideoRecording();
+      Haptics.cue('record.started', variant: spec.id);
       _recordingContext = ctx;
       state = state.copyWith(recordingSince: DateTime.now());
       _zoomTrack = spec.zoom == null ? null : [0, ref.read(zoomProvider).fraction];
@@ -337,7 +344,7 @@ class CaptureController extends Notifier<CaptureState> {
     try {
       final file = await c.stopVideoRecording();
       ref.read(allowanceProvider.notifier).useVideo(ctx.spec, DateTime.now().difference(since));
-      unawaited(Haptics.lightImpact());
+      Haptics.cue('record.saved');
       try {
         await c.setFlashMode(FlashMode.off);
         await c.setFlashMode(switch (ctx.flash) {

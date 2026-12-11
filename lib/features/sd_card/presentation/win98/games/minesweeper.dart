@@ -151,8 +151,7 @@ class _MinesweeperGameState extends State<MinesweeperGame> {
   void _after(bool ok) {
     if (!ok) {
       _clock?.cancel();
-      Sfx.mineBoom.play();
-      unawaited(Haptics.heavyImpact());
+      Haptics.cue('mines.boom', sound: Sfx.mineBoom);
     } else if (_field.won) {
       _clock?.cancel();
       // Flags go on every mine, the way the real one finishes.
@@ -182,7 +181,7 @@ class _MinesweeperGameState extends State<MinesweeperGame> {
 
   void _hold(int i) {
     if (_field.lost || _field.won || _field.open[i]) return;
-    unawaited(Haptics.selectionClick());
+    Haptics.cue('mines.flag');
     Sfx.cardSnap.play();
     setState(() => _field.toggleFlag(i));
   }

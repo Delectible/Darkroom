@@ -7,7 +7,8 @@ Retro bir dijital fotoğraf makinesi seç ve makinenin SD kartındaki dosyaları
 ÖZELLİKLER:
 - Gerçek filme olabildiğince yakın görünmesi için tasarlanmış gelişmiş film simülasyonu.
 - Aslına sadık retro dijital fotoğraf makineleri.
+- Party Roll: etkinlikler için ortak bir kamera, hesap gerekmez.
 - Gerçek fotoğraf çekme deneyimini taklit eden, eğlenceli ve dokunsal bir arayüz.
 - Film yoğunluğunu, makine renklerini, arayüz stillerini ve daha fazlasını özelleştir.
 
-Ücretsiz sürüm her gün bir rulo film ve dijital makineler için bir pil şarjı verir. Darkroom Pro, bu sınırları kaldıran ve ek filmlerle dijital makinelerin kilidini açan tek seferlik bir satın almadır. Hesap gerekmez, hiçbir veri toplanmaz. Pro sürümü almaya asla zorlanmazsın.
+Ücretsiz sürüm her gün bir rulo film ve dijital makineler için bir pil şarjı verir. Darkroom Pro, bu sınırları kaldıran ve ek filmlerle dijital makinelerin kilidini açan tek seferlik bir satın almadır. Hesap gerekmez ve Party Roll kullanmadığın sürece hiçbir şey toplanmaz. Pro sürümü almaya asla zorlanmazsın.

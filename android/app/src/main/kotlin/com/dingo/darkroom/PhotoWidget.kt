@@ -309,7 +309,10 @@ class PhotoWidget : AppWidgetProvider() {
                 if (list.isEmpty()) emptyText(source, all.isNotEmpty()) else null)
 
             // A new photo crossfades in: the flipper's other side gets it and
-            // turns (the last picture kept, for the side going out).
+            // turns (the last picture kept, for the side going out). The same
+            // photo again (the widget is redrawn often): both sides get it and
+            // the flipper isn't touched, as telling it a side, even the one it
+            // shows, replays the fade (the photo blinked on every redraw).
             val views = RemoteViews(context.packageName, R.layout.widget_photo)
             val key = "$style/$showDate/$collage/${wDp}x$hDp/" + (photos.joinToString(",") { it.id }.ifEmpty { "empty:$source" })
             val side = p.getInt("$id.side", 0)
@@ -317,10 +320,15 @@ class PhotoWidget : AppWidgetProvider() {
             val last = File(context.cacheDir, "photo_widget_$id.png")
             val newSide = if (changed) 1 - side else side
             val sides = listOf(R.id.photo_a, R.id.photo_b)
-            if (changed && last.exists()) BitmapFactory.decodeFile(last.path)?.let { views.setImageViewBitmap(sides[side], it) }
-            views.setImageViewBitmap(sides[newSide], picture)
-            views.setDisplayedChild(R.id.photo_flip, newSide)
-            try {
+            if (changed) {
+                val old = if (last.exists()) BitmapFactory.decodeFile(last.path) else null
+                views.setImageViewBitmap(sides[side], old ?: picture)
+                views.setImageViewBitmap(sides[newSide], picture)
+                views.setDisplayedChild(R.id.photo_flip, newSide)
+            } else {
+                for (s in sides) views.setImageViewBitmap(s, picture)
+            }
+            if (changed || !last.exists()) try {
                 last.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
             } catch (e: Exception) {}
             p.edit().putInt("$id.side", newSide).putString("$id.key", key).apply()

@@ -118,7 +118,16 @@ How it works = "First run"; art = "Art"; backlog at the end.
   `ready_at`. Android re-arms notifications with WorkManager; iOS schedules
   them ahead (`scheduleIosBatches`) and holds a ~30 s background task while
   shots are still processing (`BackgroundTime`, channel `darkroom/background`
-  in AppDelegate.swift). No battery-optimisation prompts on either.
+  in AppDelegate.swift). Android freezes a backgrounded app within seconds,
+  so leaving with shots processing starts WorkManager `darkroom.finish`
+  (`keepDeveloping`), which keeps the process awake while the app's
+  `DevelopHeartbeat` file beats (develops film stills itself if the app was
+  killed). With "Alarms & reminders" (SCHEDULE_EXACT_ALARM, optional:
+  onboarding + Settings, `exactAlarmsProvider`) the next developed card is
+  also an exact alarm (`scheduleNextDeveloped`, id 4101) and the Live Update
+  ticks are exact (`DarkroomWidget.tickLive`, rationed by standby bucket).
+  flutter_local_notifications' scheduled receivers must stay in the
+  manifest. No battery-optimisation prompts on either.
 - `android/` and `ios/` only contain the files we customised. CI runs
   `flutter create --org com.dingo --project-name darkroom --platforms android .`
   to fill in the rest (it never overwrites existing files, but it does
@@ -342,6 +351,12 @@ for video. Plus a tileable grain texture, halation and exposure drift.
   165 crystals (fine, ~0.0078), Velvia 4600 / 330 (finest), Gold 2800 / 36 (scans ~0.020 bright),
   Night 800T 2400 / 12 (scans ~0.025 bright), Single-Use 2200 / 10, HP5 mono 2600 / 11 with
   `speed: 3` (grain heaviest in the highlights), Epic 70 video plates 3200 / 24.
+  Since 2.5.22 crystals come in two sizes (`clumps`: big fast ones with
+  bigger clouds and clumpSize² the dye, so shadows clump and light tones
+  stay fine; `clumpTint` a faint two-tone colour per stock) and `tone` sets
+  the strength in the darks / mid-grey / light tones; Night 800T is the
+  grainiest (~28 on `_grain_survey`'s scale) and crystals/tone per stock
+  were refit to it (CHANGELOG 262).
   Film speed (1.9.5): `sceneEvOf` reads the scene's EV from the phone's
   EXIF; `FilmProcess.iso` + `darkLimit` (the camera's widest aperture at
   its slowest shutter) give `underFor` stops under (no flash); formed grain
@@ -622,6 +637,30 @@ Digital Mode (1999 Floppy Cam, 2003 CCD Compact, Y2K Flip Phone, 90s Camcorder)
   dragged page is let go over) and the Studio snapshot (`Sfx.studioSnap`,
   started with `popWithFlash`'s white), and `flip_riffle.wav` (baked from
   the takes). Everything else is synthesized.
+- Studio book pages (`studio_layout.dart`, worked out afresh from the
+  pieces each time, so a rule change repacks old books): a scrapbook takes
+  a page alone; anything else goes on the first page with room (still lays
+  out with nothing under `_minSide`, score not lower). A page tries every
+  split of its pieces into rows or columns; the score is coverage + 0.2 a
+  piece, less for same-shaped pieces at different sizes and for one
+  dwarfed by another; strips never end to end in a column. Spare room
+  steps a row (`_steps`: 3 a triangle with the middle raised, 2 a step
+  mirrored on odd pages, more an arch; ≤ `_stepMax`). Everything sits above
+  `bookFootLine` (the page number), turned and nudged (`placeOnPage`).
+- Rearranging the book (`studio_book_arrange.dart`, a part of the book
+  screen; moves in `studio_book_order.dart`): pages arranged by hand are
+  kept as ids in prefs (`StudioPages`, `studio.pages`) and passed to
+  `layBook(kept:)`; anything in no kept page is placed first-fit. A piece
+  lifts on a 320 ms long press (`_Hold`); from then on the finger is
+  followed by a `Listener` round the whole screen (the piece's own widget
+  becomes a dashed hole and the page may turn away). `_Arranger` hit-tests
+  the open pages from their RepaintBoundary boxes plus `_placement` (the
+  same math the page draws with), previews the target page with the
+  pieces' `AnimatedPositioned`, and glides drops in with `_Flight`s
+  (destination read a frame later, the piece hidden until it lands). All
+  pages is an overlay over the scaled-back book; its thumbnails are
+  `_AlbumPage(thumb: true)`. The two pills share a spot, so each only
+  works once the finger has left it.
 - Stapled flip book (`studio_flip_stapled.dart`, `FlipStyle.standard`):
   each page bent in its own plane (corner curl, nothing at the spine), then
   turned about the spine, drawn as a mesh with a cached page picture (front:
@@ -976,6 +1015,44 @@ UI
   (shape, sensor mode) holds the old layout while it shuts
   (`heldLayoutProvider`) and opens on the new. `_checkStuck` puts right a
   stopped camera or a held still left behind at rest (logged "unstuck").
+- Colour filter lens (2.5.22, `LensKind.colorFilter`, after tele so no
+  uLens moves; on every camera's list): five glasses (`FilterGlass`, per
+  camera in `filterGlassProvider`, kept with the lens as `remember.glass`).
+  Coloured glass in front of the film (the owner: not a flat tint; colours
+  shifting through the frame, mostly in the light tones; real filters as
+  the model). `FilterGlass`: each glass a transmission curve 400-700 nm;
+  RGB split Smits-style into white + cyan/magenta/yellow + red/green/blue
+  smooth spectra, and each film layer (Gaussian sensitivities) takes what
+  the glass passes of each: 12 log transmissions, worked out once
+  (`middle`; `edge` = the curve moved `shift` nm along the spectrum and
+  x1.3 denser, like a coated filter at an angle). Per pixel: density by
+  lightness (`lightFrom`..`lightTo`: shadows untouched), greys keep about
+  their brightness (`keep`, the meter through the glass), the middle's and
+  the edge's glass mixed by radius (`edgeMix`), then a glow of what's above
+  `glowFrom` in the glass's colour (`tint`), screen. Same everywhere:
+  viewfinder `lens.frag` branch 11 (uniforms 7-34 = `FilterGlass.uniforms`,
+  `GLASS_*` defines = the Dart constants; a 17-tap glow) drawn by
+  `GlassPreview` UNDER the look shader (LensPreview passes it); photo
+  `FilterGlass.apply` in `_exposures` right after the lens, before the film
+  (33³ tables mixed by radius, a blur on a ~200 px map; ~1.4 s for 12 MP);
+  video `VideoLens` with `front` (two lut3d + a radial mask PNG via
+  alphamerge/overlay (maskedmerge can't stop on a looped input), lutrgb +
+  gblur + colorchannelmixer glow, screen), put by `VideoFilters._head`
+  between the crop and the look. Tests: cube = grade, shadows clean, edge
+  differs, viewfinder shader = photo (`glass_viewfinder_test`, < 3 levels),
+  video = photo checked at < 1 level when made. Skia fallback: `colorMatrix`.
+  `LensRenderer` does nothing for it. Film: the filter wheel down the left
+  edge (`FilmDials._wheel`: drag up/down, one filter per 54 px, drawn with
+  detents (`_detents`), a click and the change as each passes halfway,
+  settles with a spring into the filter a flick carries it to; each glass
+  a screw-in filter, `glassSwatch`; at rest it dims and the names fade
+  out completely, the rim and glasses stay). Digital:
+  the OSD colour menu (`_FilterReel`: a pixel-font reel, jumps a filter per
+  30 px swipe or tap above / below, opens to show the list, folds after
+  1.4 s). Tuned with the owner on sample sheets (option G of several:
+  real glass on the highlights + glow; then starker, plus the centre-out
+  turn): Honey amber, Sunset orange with pink-lavender skies, Rose pink,
+  Lilac lavender to magenta corners, Lagoon aqua to teal.
 - Specials (`CameraSpecial`): one per camera, the film viewfinder's
   top-right chip / the digital OSD's key (`CameraSpecials.press/chip`).
   ME has its own controller (the first exposure is held with its lens and
@@ -1087,12 +1164,47 @@ UI
   `darkroom_widget` prefs + `files/widget/<id>.png`, written by MainActivity
   `darkroom/widgets` from `WidgetBridge`. An inexact alarm at the next ready
   time redraws it; the "Next ready in" line is a counting-down Chronometer.
+- Flippers (the count's roll, the photo widget's crossfade): a ViewFlipper
+  replays its in-animation whenever `setDisplayedChild` is sent, even for
+  the side it already shows, and the widgets redraw often. So
+  `setDisplayedChild` only goes out when the number or photo changed; an
+  unchanged redraw puts the same content on both sides and leaves the
+  flipper alone (`animateFirstView="false"` too, for a launcher re-inflate).
+- Party Roll on the widget: big number, "photos · N yours", the party's name
+  and hours (one line each). `Fit` measures the fonts against the widget's
+  real height and drops the name, then the hours, rather than running off
+  the bottom.
 - `DarkroomTile.kt`: TileService; locked: `unlockAndRun`.
 - Camera app: the camera intents on all four launcher entries (only the
   enabled one resolves). Secure (lock screen): `setShowWhenLocked` +
   `requestDismissKeyguard`, closed if not unlocked: prints stay private.
   IMAGE_CAPTURE (returning a photo to another app) left out: it would skip
   developing. The Pixel's double-press-power always opens Google Camera.
+
+## Haptics (2.6.2)
+
+The profile and how to tune it: **docs/HAPTICS.md**. Code:
+
+- `Haptics.cue(name, sound:, variant:, scale:)` (lib/core/device/haptics.dart) is the only way
+  the app asks for a haptic. The profile (`assets/haptics/profile.json`, `HapticProfile`) maps
+  the cue to a moment, a preset or nothing. With a sound, `Sfx.play(started:)` says when the
+  player really started (after its seek and play calls), then `sync` (per phone) + the cue's
+  delay. A cue's `gap` drops repeats closer than that.
+- iPhone: `DarkroomHaptics` in AppDelegate.swift, Core Haptics; each play builds its pattern
+  (so `scale` works); hums ramp intensity and sharpness by control curves. Auto-shutdown
+  engine, `warm()` from the camera screen.
+- Android: `DarkroomHaptics.kt`. Android 12+ with the primitives: a composition (each primitive
+  at its time or right after the previous ends, real durations from the phone). Else a waveform
+  (taps 10/18 ms pulses, hums 20 ms steps), else predefined clicks. USAGE_TOUCH, so the phone's
+  touch feedback setting applies (as with the presets).
+- The shutter press's haptic used to play twice (the controller and the button); now only the
+  button's cue (the self-timer's shot has `timer.fire`). Recording likewise (`record.start`
+  at the press; `record.started` / `record.saved` when the phone confirms, off by default).
+- Debug > Haptics Lab: events (with their sounds) and patterns; strength and sync sliders; old
+  presets to compare; test dial; loads the `speed-plan` branch's profile over the app's and can
+  keep it for the whole app (SharedPreferences `haptics.profile`).
+- Possible next: Android 16 envelope effects (`BasicEnvelopeBuilder`, real hums on Pixels),
+  random jitter per play, Settings > Haptics Off / Subtle / Full (a global scale).
 
 ## Art
 

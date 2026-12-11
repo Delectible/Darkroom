@@ -118,7 +118,7 @@ class _Win98MediaPlayerState extends State<Win98MediaPlayer> {
   void _press(_Transport t) {
     final c = _c;
     if (c == null) return;
-    unawaited(Haptics.selectionClick());
+    Haptics.cue('w98.media');
     switch (t) {
       case _Transport.play:
         if (_atEnd(c.value)) {

@@ -300,8 +300,7 @@ class _PinballGameState extends State<PinballGame> with SingleTickerProviderStat
     _rank = math.min(_ranks.length - 1, _rank + 1);
     _mission++;
     _progress = 0;
-    Sfx.gameWin.play();
-    unawaited(Haptics.mediumImpact());
+    Haptics.cue('pinball.mission', sound: Sfx.gameWin);
     _say('Mission complete! Promoted to ${_ranks[_rank]}', 3);
     awardSkins(context, SkinStats.pinballRank, atLeast: _rank);
     HighScores.bestRank(context, HighScores.pinballRank, _rank, _ranks[_rank]);
@@ -328,7 +327,7 @@ class _PinballGameState extends State<PinballGame> with SingleTickerProviderStat
       _vel = Offset(0, -(680 + 340 * _pull));
       _pull = 0;
       if (!_saveUsed) _save = 6;
-      Sfx.pinLaunch.play();
+      Haptics.cue('pinball.launch', sound: Sfx.pinLaunch);
     }
     _touches.remove(e.pointer);
     _setFlippers();
@@ -336,7 +335,7 @@ class _PinballGameState extends State<PinballGame> with SingleTickerProviderStat
 
   void _setFlippers() {
     final l = _touches.values.any((v) => v), r = _touches.values.any((v) => !v);
-    if (l && !_left.held || r && !_right.held) Sfx.pinFlipper.play();
+    if (l && !_left.held || r && !_right.held) Haptics.cue('pinball.flipper', sound: Sfx.pinFlipper);
     _left.held = l;
     _right.held = r;
   }
@@ -434,7 +433,7 @@ class _PinballGameState extends State<PinballGame> with SingleTickerProviderStat
     for (final s in _walls) {
       if (collide(s.a, s.b, s.thick, kick: s.kick) && s.kick > 0) {
         _score += 50;
-        Sfx.pinSling.play();
+        Haptics.cue('pinball.sling', sound: Sfx.pinSling);
       }
     }
     for (final t in _fuel) {
@@ -475,7 +474,7 @@ class _PinballGameState extends State<PinballGame> with SingleTickerProviderStat
         if (vn < 0) {
           v = v - n * (1.6 * vn) + n * kick * 0.4;
           _score += 20;
-          Sfx.pinSling.play();
+          Haptics.cue('pinball.sling', sound: Sfx.pinSling);
         }
       }
     }
@@ -501,7 +500,7 @@ class _PinballGameState extends State<PinballGame> with SingleTickerProviderStat
         v = v - n * vn + n * math.max(340, -vn * 1.1);
         b.flash = 1;
         _score += 100;
-        Sfx.pinBumper.play();
+        Haptics.cue('pinball.bumper', sound: Sfx.pinBumper);
         _progressOn('bumper');
       }
     }
@@ -514,7 +513,7 @@ class _PinballGameState extends State<PinballGame> with SingleTickerProviderStat
           _score += 5000;
           _lit.fillRange(0, 6, false);
           _say('R-A-B-B-I-T! +5000');
-          unawaited(Haptics.mediumImpact());
+          Haptics.cue('pinball.rabbit');
           _progressOn('rabbit');
         }
       }
@@ -552,7 +551,7 @@ class _PinballGameState extends State<PinballGame> with SingleTickerProviderStat
     }
     if (p.dy > _tableH + 20) {
       _balls--;
-      Sfx.pinDrain.play();
+      Haptics.cue('pinball.drain', sound: Sfx.pinDrain);
       if (_balls > 0) {
         _say('$_balls balls left', 2);
         _newBall();

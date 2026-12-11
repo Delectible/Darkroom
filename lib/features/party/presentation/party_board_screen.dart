@@ -174,15 +174,19 @@ class _PartyBoardScreenState extends ConsumerState<PartyBoardScreen> {
                     ),
                   ],
                 ),
-                SliverToBoxAdapter(
-                  child: _Filters(
-                    rolls: e.knownRolls,
-                    counts: counts,
-                    stock: _stock,
-                    person: _person,
-                    people: people,
-                    onStock: (s) => setState(() => _stock = s),
-                    onPerson: (p) => setState(() => _person = p),
+                SliverSafeArea(
+                  top: false,
+                  bottom: false,
+                  sliver: SliverToBoxAdapter(
+                    child: _Filters(
+                      rolls: e.knownRolls,
+                      counts: counts,
+                      stock: _stock,
+                      person: _person,
+                      people: people,
+                      onStock: (s) => setState(() => _stock = s),
+                      onPerson: (p) => setState(() => _person = p),
+                    ),
                   ),
                 ),
                 // (a spinner only before the first answer: a refresh keeps what's
@@ -219,7 +223,12 @@ class _PartyBoardScreenState extends ConsumerState<PartyBoardScreen> {
                   )
                 else
                   SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(18, 10, 18, 40),
+                    // (clear of the camera cutout held sideways)
+                    padding: partyPad(
+                      context,
+                      const EdgeInsets.fromLTRB(18, 10, 18, 40),
+                      maxWidth: double.infinity,
+                    ),
                     sliver: SliverAnimatedSwitch(
                       key: ValueKey('$_stock|$_person'),
                       sliver: SliverGrid(
@@ -317,7 +326,7 @@ class _Filters extends StatelessWidget {
       padding: const EdgeInsets.only(right: 6),
       child: GestureDetector(
         onTap: () {
-          unawaited(Haptics.selectionClick());
+          Haptics.cue('party.tap');
           tap();
         },
         child: AnimatedContainer(
@@ -354,35 +363,38 @@ class _Filters extends StatelessWidget {
         context: context,
         backgroundColor: PartyStyle.card,
         shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+        // (scrolls: held sideways there's room for about three rows)
         builder: (c) => SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
-                child: Text(
-                  'Film',
-                  style: TextStyle(color: PartyStyle.ink, fontSize: 18, fontWeight: FontWeight.w800),
-                ),
-              ),
-              for (final (value, label) in [
-                if (stock != null) ('', 'All films'),
-                for (final r in rolls) (r, '${CameraCatalog.byId(r).name} (${counts[r] ?? 0})'),
-              ])
-                ListTile(
-                  title: Text(
-                    label,
-                    style: TextStyle(
-                      color: value.isEmpty ? PartyColors.safelight : PartyStyle.ink,
-                      fontWeight: value == stock ? FontWeight.w800 : FontWeight.w500,
-                    ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
+                  child: Text(
+                    'Film',
+                    style: TextStyle(color: PartyStyle.ink, fontSize: 18, fontWeight: FontWeight.w800),
                   ),
-                  trailing: value == stock ? const Icon(Icons.check, color: PartyColors.safelight) : null,
-                  onTap: () => Navigator.of(c).pop(value),
                 ),
-              const SizedBox(height: 8),
-            ],
+                for (final (value, label) in [
+                  if (stock != null) ('', 'All films'),
+                  for (final r in rolls) (r, '${CameraCatalog.byId(r).name} (${counts[r] ?? 0})'),
+                ])
+                  ListTile(
+                    title: Text(
+                      label,
+                      style: TextStyle(
+                        color: value.isEmpty ? PartyColors.safelight : PartyStyle.ink,
+                        fontWeight: value == stock ? FontWeight.w800 : FontWeight.w500,
+                      ),
+                    ),
+                    trailing: value == stock ? const Icon(Icons.check, color: PartyColors.safelight) : null,
+                    onTap: () => Navigator.of(c).pop(value),
+                  ),
+                const SizedBox(height: 8),
+              ],
+            ),
           ),
         ),
       );
@@ -472,10 +484,13 @@ class _PersonSheetState extends State<_PersonSheet> {
         ),
       );
     }
+    final h = MediaQuery.sizeOf(context).height;
+    final keys = MediaQuery.viewInsetsOf(context).bottom;
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      padding: EdgeInsets.only(bottom: keys),
+      // (held sideways with the keyboard up, what's left above it)
       child: SizedBox(
-        height: MediaQuery.sizeOf(context).height * .72,
+        height: math.max(140.0, math.min(h * .72, h - keys - 24)),
         child: Column(
           children: [
             const SizedBox(height: 10),

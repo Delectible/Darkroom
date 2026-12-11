@@ -249,11 +249,12 @@ void main() {
         );
         final works = [
           w('s1', StudioKind.strip, pic('s1', 240, 800, 10)),
+          // (the rest, made after the scrapbook, go back on page 1: it has room)
+          w('sb', StudioKind.scrapbook, pic('sb', 900, 1200, 90)),
           w('c1', StudioKind.collage, pic('c1', 800, 800, 60)),
           w('s2', StudioKind.strip, pic('s2', 260, 700, 120)),
           w('c2', StudioKind.collage, pic('c2', 900, 640, 170)),
           w('f1', StudioKind.flipbook, '/none.mp4', pages: [for (final m in prints) m.outputPath!]),
-          w('sb', StudioKind.scrapbook, pic('sb', 900, 1200, 90)),
         ];
         await tester.runAsync(() async {
           await tester.pumpWidget(
@@ -333,7 +334,10 @@ void main() {
             ],
             child: RepaintBoundary(
               key: boundary,
-              child: MaterialApp(debugShowCheckedModeBanner: false, home: FlipBookViewer(work: works[4])),
+              child: MaterialApp(
+                debugShowCheckedModeBanner: false,
+                home: FlipBookViewer(work: works.firstWhere((w) => w.kind == StudioKind.flipbook)),
+              ),
             ),
           ),
         );
@@ -345,6 +349,174 @@ void main() {
         await tester.pump(const Duration(milliseconds: 360 + 90));
         expect(find.text('Save video'), findsOneWidget);
         await shoot(tester, 'flipbook_viewer');
+        await tester.pumpWidget(const SizedBox());
+      });
+
+      testWidgets('the book rearranged by hand: hold, swap, All pages, a new page', (tester) async {
+        await phone(tester);
+        final dir = Directory.systemTemp.createTempSync('arrange');
+        String pic(String name, int w, int h, int tone) {
+          final im = img.Image(width: w, height: h);
+          for (final p in im) {
+            p
+              ..r = 30 + (p.x * 2 + tone) % 200
+              ..g = 50 + (p.y + tone) % 150
+              ..b = 80 + tone % 120;
+          }
+          final path = '${dir.path}/$name.jpg';
+          File(path).writeAsBytesSync(img.encodeJpg(im));
+          return path;
+        }
+
+        StudioWork w(String id, StudioKind k, String path) =>
+            StudioWork(id: id, kind: k, path: path, paper: 'cream', createdAt: DateTime(2026, 11, 13));
+        final works = [
+          w('s1', StudioKind.strip, pic('s1', 240, 800, 10)),
+          w('sb', StudioKind.scrapbook, pic('sb', 900, 1200, 90)),
+          w('c1', StudioKind.collage, pic('c1', 800, 800, 60)),
+          w('s2', StudioKind.strip, pic('s2', 260, 700, 120)),
+          w('c2', StudioKind.collage, pic('c2', 900, 640, 170)),
+        ];
+        await tester.runAsync(() async {
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                initialGlobalSettingsProvider.overrideWithValue(const GlobalSettings()),
+                studioBookProvider.overrideWith(() => _Book(works)),
+                userNameProvider.overrideWith(() => _Name('Luca')),
+              ],
+              child: RepaintBoundary(
+                key: boundary,
+                child: const MaterialApp(debugShowCheckedModeBanner: false, home: StudioBookScreen()),
+              ),
+            ),
+          );
+          for (var i = 0; i < 20; i++) {
+            await Future<void>.delayed(const Duration(milliseconds: 100));
+            await tester.pump();
+          }
+        });
+        await tester.pump(const Duration(milliseconds: 1600));
+        expect(find.text('page 1 of 2'), findsOneWidget);
+        final pieces = find.byWidgetPredicate((x) => x.runtimeType.toString() == '_StuckDown');
+        expect(pieces, findsNWidgets(4));
+        // hold the first strip: it lifts, the buttons give way to words
+        final from = tester.getCenter(pieces.first);
+        final g = await tester.startGesture(from);
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(find.text('Let go to put it back'), findsOneWidget);
+        // over another picture: they'd swap
+        final to = tester.getCenter(pieces.at(1));
+        for (var i = 1; i <= 6; i++) {
+          await g.moveTo(Offset.lerp(from, to, i / 6)!);
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.text('Let go to swap these two'), findsOneWidget);
+        await shoot(tester, 'book_hold_swap');
+        // up to the pill: every page, the strip still in hand
+        final pill = tester.getCenter(
+          find.descendant(of: find.byType(AnimatedSlide), matching: find.text('All pages')),
+        );
+        for (var i = 1; i <= 6; i++) {
+          await g.moveTo(Offset.lerp(to, pill, i / 6)!);
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(find.text('New page'), findsOneWidget);
+        await shoot(tester, 'book_allpages_hold');
+        // onto a new page of its own
+        final tile = tester.getCenter(find.text('New page'));
+        for (var i = 1; i <= 8; i++) {
+          await g.moveTo(Offset.lerp(pill, tile, i / 8)!);
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await tester.pump(const Duration(milliseconds: 300));
+        await shoot(tester, 'book_allpages_newpage');
+        await g.up();
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(find.text('New page'), findsNothing);
+        expect(find.text('— 3 —'), findsOneWidget);
+        await shoot(tester, 'book_allpages');
+        // Done: back in the book, now three pages
+        await tester.tap(find.text('Done'));
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(find.text('page 1 of 3'), findsOneWidget);
+        // the two collages left on page 1: dropped one on the other, they swap
+        // (the ones on the open page: the next page's lie beneath it)
+        final turnBox = tester.getRect(find.byType(PageTurn));
+        final onPage = [
+          for (var i = 0; i < pieces.evaluate().length; i++)
+            if (tester.getCenter(pieces.at(i)) case final c
+                when c.dx > turnBox.center.dx &&
+                    tester.hitTestOnBinding(c).path.any((e) => e.target == tester.renderObject(pieces.at(i))))
+              c,
+        ]..sort((x, y) => x.dy.compareTo(y.dy));
+        final a = onPage.first, b = onPage.last;
+        final g2 = await tester.startGesture(a);
+        await tester.pump(const Duration(milliseconds: 400));
+        for (var i = 1; i <= 6; i++) {
+          await g2.moveTo(Offset.lerp(a, b, i / 6)!);
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(find.text('Let go to swap these two'), findsOneWidget);
+        await g2.up();
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pump(const Duration(milliseconds: 500));
+        // (the one that was on top now lies at the bottom)
+        expect(find.text('Let go to swap these two'), findsNothing);
+        await tester.pump(const Duration(milliseconds: 1500));
+        await shoot(tester, 'book_swapped');
+        // held at the book's edge, the page turns (and let go off any page, it goes home)
+        final g3 = await tester.startGesture(a);
+        await tester.pump(const Duration(milliseconds: 400));
+        final edge = Offset(turnBox.right - 6, turnBox.center.dy);
+        for (var i = 1; i <= 6; i++) {
+          await g3.moveTo(Offset.lerp(a, edge, i / 6)!);
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.text('Hold to turn the page'), findsOneWidget);
+        expect(find.byWidgetPredicate((x) => x.runtimeType.toString() == '_EdgeGlow'), findsOneWidget);
+        await shoot(tester, 'book_edge');
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pump(const Duration(milliseconds: 700));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(find.textContaining('of 3'), findsOneWidget);
+        expect(find.text('page 1 of 3'), findsNothing);
+        await g3.up();
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pump(const Duration(milliseconds: 600));
+        // All pages from its button: hold a page and move it to the end
+        await tester.tap(find.byIcon(Icons.grid_view_rounded).first);
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(find.text('ALL PAGES'), findsOneWidget);
+        final thumbs = find.byWidgetPredicate(
+          (x) => x.runtimeType.toString() == '_AlbumPage' && (x as dynamic).thumb == true,
+        );
+        expect(thumbs, findsNWidgets(3));
+        final first = tester.getCenter(thumbs.at(0)), last = tester.getCenter(thumbs.at(2));
+        final g4 = await tester.startGesture(first);
+        await tester.pump(const Duration(milliseconds: 400));
+        for (var i = 1; i <= 6; i++) {
+          await g4.moveTo(Offset.lerp(first, last, i / 6)!);
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.text('Let go to move the page here'), findsOneWidget);
+        await shoot(tester, 'book_allpages_page');
+        await g4.up();
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pump(const Duration(milliseconds: 600));
+        // (page 1 is now the scrapbook)
+        await tester.tap(find.text('Done'));
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(find.text('page 1 of 3'), findsNothing);
         await tester.pumpWidget(const SizedBox());
       });
     });

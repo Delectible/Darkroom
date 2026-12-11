@@ -30,6 +30,22 @@ void main() {
     expect(TimestampFormat.camcorder(t), ['PM  2:32:07', 'OCT 05 2026']);
   });
 
+  test('prints within a minute of each other share one notification', () {
+    final t = DateTime(2026, 12, 7, 10);
+    final b = NotificationService.batches([
+      (readyAt: t, isVideo: false),
+      (readyAt: t.add(const Duration(seconds: 40)), isVideo: true),
+      (readyAt: t.add(const Duration(seconds: 61)), isVideo: false),
+      (readyAt: t.add(const Duration(minutes: 5)), isVideo: false),
+    ]);
+    expect(b.length, 3);
+    expect(b[0].at, t.add(const Duration(seconds: 40)));
+    expect((b[0].photos, b[0].videos), (1, 1));
+    expect(b[1].at, t.add(const Duration(seconds: 61)));
+    expect(b[2].photos, 1);
+    expect(NotificationService.batches([(readyAt: t, isVideo: false)], max: 1).single.at, t);
+  });
+
   test('pixel sprites are 16x16', () {
     expect(spritesAreValid(), isTrue);
   });

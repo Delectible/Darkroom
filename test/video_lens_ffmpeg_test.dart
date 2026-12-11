@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:darkroom/core/processing/filter_glass.dart';
 import 'package:darkroom/core/processing/video_plan.dart';
 import 'package:darkroom/features/cameras/domain/camera_catalog.dart';
 import 'package:darkroom/features/cameras/domain/camera_spec.dart';
@@ -32,7 +33,13 @@ void main() {
     CameraCatalog.camcorder,
     CameraCatalog.miniDv,
   ]) {
-    for (final lens in [LensKind.standard, LensKind.fisheye, LensKind.mist, LensKind.anamorphic]) {
+    for (final lens in [
+      LensKind.standard,
+      LensKind.fisheye,
+      LensKind.mist,
+      LensKind.anamorphic,
+      LensKind.colorFilter,
+    ]) {
       final slow = lens == LensKind.standard;
       test(
         slow ? '${camera.id}: SLOW runs twice as long' : '${camera.id} through the ${lens.name} lens',
@@ -57,6 +64,7 @@ void main() {
             capturedAtMs: 0,
             durationMs: 2000,
             lens: lens,
+            glass: lens == LensKind.colorFilter ? FilterGlass.sunset : null,
             slow: slow,
           );
           final plan = VideoPlanner.prepare(job, probeWidth: 480, probeHeight: 640);

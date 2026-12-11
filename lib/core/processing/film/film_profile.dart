@@ -188,7 +188,14 @@ class FilmProfile {
       defects: 0.6,
       // Little latitude below box speed: shadows block up and go cold.
       process: FilmProcess(
-        formation: GrainFormation(frameHeight: 4200, crystals: 165),
+        formation: GrainFormation(
+          frameHeight: 4200,
+          crystals: 115,
+          clumps: 0.15,
+          clumpSize: 1.6,
+          clumpTint: [0.1, -0.1, 0.05],
+          tone: [1, 0.89, 0.84],
+        ),
         iso: 100,
         meter: 0.5,
         scanFix: 0.7,
@@ -225,7 +232,7 @@ class FilmProfile {
       shadowTint: [-0.032, 0.015, -0.004],
       shadowMud: 0.25,
       highlightTint: [0.012, 0.0, -0.022],
-      grainAmount: 0.030,
+      grainAmount: 0.022,
       grainChroma: 0.4,
       grainResolution: 2250,
       halation: 0.20,
@@ -252,7 +259,14 @@ class FilmProfile {
         halationSpread: 0.5,
         // 1.9.5: scaled back (was 6 crystals: too grainy even in good
         // light); same grain size and colour, ~0.63x the strength.
-        formation: GrainFormation(crystals: 15),
+        formation: GrainFormation(
+          shared: 0.95,
+          crystals: 12.5,
+          clumps: 0.25,
+          clumpSize: 1.8,
+          clumpTint: [0.25, -0.2, 0.05],
+          tone: [1, 0.74, 0.62],
+        ),
       ),
     ),
     // Tuned against the owner's HP5 scans: strictly neutral, deep blacks, strong
@@ -283,6 +297,9 @@ class FilmProfile {
           crystals: 11,
           shared: 1.0,
           speed: 3.0,
+          clumps: 0.2,
+          clumpSize: 1.7,
+          tone: [1, 0.62, 0.39],
         ),
         iso: 400,
         meter: 0.55,
@@ -322,7 +339,7 @@ class FilmProfile {
       highlightCap: 0.895,
       shadowTint: [-0.035, 0.002, 0.05],
       highlightTint: [0.012, 0.004, -0.05],
-      grainAmount: 0.018,
+      grainAmount: 0.016,
       grainChroma: 0.25,
       grainResolution: 1875,
       halation: 0.06,
@@ -352,18 +369,27 @@ class FilmProfile {
         chemistry: 1.5,
         // Instant dyes are soft and smooth: formed at a low resolution
         // (fast enough for the 40 s develop), many small clouds.
-        formation: GrainFormation(frameHeight: 1800, clouds: [1.5, 1.4, 1.8], crystals: 60, shared: 0.95),
+        formation: GrainFormation(
+          frameHeight: 1800,
+          clouds: [1.5, 1.4, 1.8],
+          crystals: 35,
+          shared: 0.95,
+          clumps: 0.3,
+          clumpSize: 2.2,
+          clumpTint: [0.15, 0.0, -0.15],
+          tone: [1, 0.88, 0.63],
+        ),
       ),
       instant: true,
     ),
     // --- Pro stocks (1.9): first passes, to tune on the phone ------------
-    // Golden 200: the warm consumer film from every drugstore shelf. Golden
-    // cast, yellows and skin pushed, saturated reds, slightly cool lifted
-    // shadows, medium grain.
+    // Summer 200 (gold200): the warm consumer film from every drugstore
+    // shelf. Golden cast and light, yellows and skin pushed, olive-gold
+    // greens, saturated reds, slightly cool lifted shadows, medium grain.
     'gold200': FilmProfile(
       id: 'gold200',
       exposureEv: 0.1,
-      balance: [1.04, 1.0, 0.935],
+      balance: [1.05, 1.0, 0.92],
       contrast: [1.18, 1.14, 1.08],
       white: 1.02,
       saturation: 1.16,
@@ -371,22 +397,30 @@ class FilmProfile {
         HueTweak(27, 24, shift: 3, chroma: 1.1),
         HueTweak(60, 30, shift: 4, chroma: 1.12, light: 0.02),
         HueTweak(100, 30, shift: -6, chroma: 1.15, light: 0.02),
-        HueTweak(142, 40, shift: -6, chroma: 0.95),
-        HueTweak(235, 40, shift: -4, chroma: 0.9),
+        HueTweak(142, 40, shift: -14, chroma: 0.85),
+        HueTweak(235, 40, shift: -8, chroma: 0.85),
       ],
       shadowLift: 0.01,
       highlightCap: 0.98,
       shadowTint: [-0.016, 0.013, -0.004],
       shadowMud: 0.5,
-      highlightTint: [0.012, 0.01, -0.012],
-      grainAmount: 0.034,
+      highlightTint: [0.024, 0.016, -0.026],
+      grainAmount: 0.030,
       grainChroma: 0.4,
       grainResolution: 2125,
       halation: 0.12,
       vignette: 0.2,
       defects: 1.0,
       process: FilmProcess(
-        formation: GrainFormation(frameHeight: 2800, crystals: 36, shared: 0.95),
+        formation: GrainFormation(
+          frameHeight: 2800,
+          crystals: 20,
+          shared: 0.95,
+          clumps: 0.25,
+          clumpSize: 1.8,
+          clumpTint: [0.2, 0.05, -0.25],
+          tone: [1, 0.69, 0.57],
+        ),
         iso: 200,
         meter: 0.5,
         crystal: 0.5,
@@ -399,9 +433,10 @@ class FilmProfile {
         overWarmth: 0.015,
       ),
     ),
-    // Night 800T: cinema stock balanced for tungsten light, with the
-    // anti-halation layer removed: cool daylight, warm lamps, glowing red
-    // halos round every light, teal shadows, visible grain.
+    // Neon 800T (cinestill800t): cinema stock balanced for tungsten light,
+    // with the anti-halation layer removed: cool daylight with teal-leaning
+    // greens, warm lamps and highlights, glowing red halos round every
+    // light, teal shadows, visible grain.
     'cinestill800t': FilmProfile(
       id: 'cinestill800t',
       exposureEv: 0.1,
@@ -412,15 +447,16 @@ class FilmProfile {
       hues: [
         HueTweak(27, 24, shift: 2, chroma: 1.15),
         HueTweak(55, 28, shift: -6, chroma: 1.12),
+        HueTweak(142, 40, shift: 12, chroma: 0.85),
         HueTweak(195, 40, shift: 6, chroma: 1.1),
         HueTweak(235, 40, shift: -8, chroma: 1.05),
       ],
       shadowLift: 0.005,
       highlightCap: 0.97,
-      shadowTint: [-0.024, 0.014, 0.01],
+      shadowTint: [-0.026, 0.014, 0.014],
       shadowMud: 0.45,
-      highlightTint: [0.02, 0.008, -0.02],
-      grainAmount: 0.040,
+      highlightTint: [0.026, 0.01, -0.024],
+      grainAmount: 0.036,
       grainChroma: 0.45,
       grainResolution: 1812.5,
       halation: 0.95,
@@ -429,8 +465,19 @@ class FilmProfile {
       defects: 1.0,
       // No anti-halation backing: a wide red skirt and a glow on every lamp.
       process: FilmProcess(
-        formation: GrainFormation(frameHeight: 2400, crystals: 12, shared: 0.94),
+        formation: GrainFormation(
+          frameHeight: 2400,
+          crystals: 6,
+          shared: 0.96,
+          clumps: 0.3,
+          clumpSize: 2.0,
+          clumpTint: [0.3, -0.12, -0.18],
+          tone: [1, 0.76, 0.61],
+        ),
         iso: 800,
+        // Shot on a fast lens (f/2 at 1/30 s): night streets expose fully,
+        // only near-darkness comes out thin.
+        darkLimit: 6.9,
         meter: 0.5,
         crystal: 0.6,
         shadowCoarse: 1.0,
@@ -444,9 +491,10 @@ class FilmProfile {
         bloom: 0.06,
       ),
     ),
-    // Chrome 50: saturated slide film, the landscape photographer's
-    // favourite. Deep blacks, vivid greens and blues, warm tight
-    // highlights, almost no grain. Slides are positives (no lift, dark dust).
+    // Postcard 50 (velvia50): saturated slide film, the landscape
+    // photographer's favourite. Deep blacks, emerald greens, deep blue skies,
+    // a touch of magenta in the shadows, warm tight highlights, almost no
+    // grain. Slides are positives (no lift, dark dust).
     'velvia50': FilmProfile(
       id: 'velvia50',
       exposureEv: -0.15,
@@ -457,11 +505,11 @@ class FilmProfile {
       hues: [
         HueTweak(27, 24, shift: 2, chroma: 1.15),
         HueTweak(55, 26, shift: 2, chroma: 1.05),
-        HueTweak(142, 40, shift: 4, chroma: 1.25, light: -0.03),
-        HueTweak(235, 34, shift: 2, chroma: 1.2, light: -0.03),
-        HueTweak(300, 40, shift: 0, chroma: 1.2),
+        HueTweak(142, 40, shift: 10, chroma: 1.22, light: -0.035),
+        HueTweak(235, 34, shift: 8, chroma: 1.25, light: -0.05),
+        HueTweak(300, 40, shift: 0, chroma: 1.25),
       ],
-      shadowTint: [0.0, -0.004, 0.01],
+      shadowTint: [0.004, -0.006, 0.014],
       highlightTint: [0.006, 0.0, -0.012],
       grainAmount: 0.012,
       grainChroma: 0.15,
@@ -473,7 +521,14 @@ class FilmProfile {
       // Slide film: what you shoot is what you get (no scan rescue), dense
       // black when under, washed out when over; E-6 labs are tightly run.
       process: FilmProcess(
-        formation: GrainFormation(frameHeight: 4600, crystals: 330),
+        formation: GrainFormation(
+          frameHeight: 4600,
+          crystals: 235,
+          clumps: 0.15,
+          clumpSize: 1.6,
+          clumpTint: [0.05, -0.05, 0.05],
+          tone: [1, 0.89, 0.85],
+        ),
         iso: 50,
         meter: 0.5,
         scanFix: 0.15,
@@ -488,7 +543,7 @@ class FilmProfile {
         chemistry: 0.6,
       ),
     ),
-    // Single-Use 27 (tuned 1.9.6 against the owner's disposable samples:
+    // Snapshot 27 (superia400; tuned 1.9.6 against the owner's disposable samples:
     // deep blacks, near-white highlights, green shadows, cyan skies, modest
     // grain): the cardboard camera from every wedding table and holiday. A 400 consumer film with a green cast, punchy but cheap
     // colour, a soft plastic lens with heavy vignetting, harsh flash.
@@ -509,7 +564,7 @@ class FilmProfile {
       shadowTint: [-0.02, 0.024, 0.0],
       shadowMud: 0.6,
       highlightTint: [0.008, 0.006, -0.012],
-      grainAmount: 0.034,
+      grainAmount: 0.040,
       grainChroma: 0.45,
       grainResolution: 1875,
       halation: 0.15,
@@ -523,7 +578,15 @@ class FilmProfile {
       // Fixed shutter and aperture: it exposes by the scene, not the phone.
       // The minilab rescues most of it, with green mud in the shadows.
       process: FilmProcess(
-        formation: GrainFormation(frameHeight: 2200, crystals: 40, shared: 0.95),
+        formation: GrainFormation(
+          frameHeight: 2200,
+          crystals: 10,
+          shared: 0.95,
+          clumps: 0.3,
+          clumpSize: 1.9,
+          clumpTint: [-0.15, 0.25, -0.1],
+          tone: [1, 0.66, 0.58],
+        ),
         iso: 400,
         // Fixed f/8 at 1/100 s: needs daylight (or the flash).
         darkLimit: 12.6,
@@ -568,7 +631,16 @@ class FilmProfile {
       vignette: 0.12,
       exposureDrift: 0,
       // 65 mm frames: very fine grain plates.
-      process: FilmProcess(formation: GrainFormation(frameHeight: 3200, crystals: 24)),
+      process: FilmProcess(
+        formation: GrainFormation(
+          frameHeight: 3200,
+          crystals: 110,
+          clumps: 0.15,
+          clumpSize: 1.6,
+          clumpTint: [0.1, -0.05, -0.05],
+          tone: [1, 0.95, 0.8],
+        ),
+      ),
     ),
     // Tuned against the owner's Super 8 scans: faded home-movie colour, lifted
     // blacks, soft highlights that rarely reach white, very muted colour

@@ -219,7 +219,7 @@ class _InChip extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () {
-          unawaited(Haptics.selectionClick());
+          Haptics.cue('party.tap');
           unawaited(showPartyShootingSheet(context, event));
         },
         child: Container(
@@ -272,7 +272,7 @@ class _RejoinChip extends ConsumerWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () {
-          unawaited(Haptics.selectionClick());
+          Haptics.cue('party.tap');
           unawaited(ref.read(partyProvider.notifier).shootIn());
         },
         child: CustomPaint(

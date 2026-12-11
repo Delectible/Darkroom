@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatf
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/app_info.dart';
+import '../../../core/notifications/exact_alarms.dart';
 import '../../../core/audio/sfx.dart';
 import '../../../core/device/camera_control.dart';
 import '../../../core/device/device_memory.dart';
@@ -80,7 +81,7 @@ mixin _CameraPick<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   void stepCamera(AppMode mode, int by) {
     final all = CameraCatalog.forMode(mode);
     final i = all.indexWhere((s) => s.id == pickedSpec(mode).id);
-    unawaited(Haptics.selectionClick());
+    Haptics.cue('settings.camera');
     setState(() => _picked = all[(i + by) % all.length].id);
   }
 }
@@ -306,6 +307,15 @@ class _ManualState extends ConsumerState<_Manual> with _CameraPick<_Manual> {
                     value: ref.watch(liveUpdateProvider),
                     onChanged: (v) => unawaited(ref.read(liveUpdateProvider.notifier).set(v)),
                   ),
+                if (ExactAlarmsNotifier.offered)
+                  _ManualTick(
+                    label: 'Exact developing times',
+                    note:
+                        "Android's 'Alarms & reminders': the countdown stays exact and the nudge comes on "
+                        'the minute while the phone sleeps. Opens a settings page.',
+                    value: ref.watch(exactAlarmsProvider) ?? false,
+                    onChanged: (_) => unawaited(ref.read(exactAlarmsProvider.notifier).openPage()),
+                  ),
                 _ManualTick(
                   label: 'Save developed prints to Photos automatically',
                   note: "Into the 'Darkroom Film' album, from now on.",
@@ -468,7 +478,7 @@ class _ManualBoxes extends StatelessWidget {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () {
-              unawaited(Haptics.selectionClick());
+              Haptics.cue('settings.tap');
               onSelected(i);
             },
             child: Padding(
@@ -523,7 +533,7 @@ class _ManualTick extends StatelessWidget {
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () {
-        unawaited(Haptics.selectionClick());
+        Haptics.cue('settings.tap');
         onChanged(!value);
       },
       child: Container(
@@ -723,7 +733,7 @@ class _MenuState extends ConsumerState<_Menu> with _CameraPick<_Menu> {
   String? _cursor;
 
   void _touch(String row) {
-    unawaited(Haptics.selectionClick());
+    Haptics.cue('settings.row');
     setState(() => _cursor = row);
   }
 
@@ -819,7 +829,7 @@ class _MenuState extends ConsumerState<_Menu> with _CameraPick<_Menu> {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () {
-          unawaited(Haptics.selectionClick());
+          Haptics.cue('settings.tap');
           setState(() {
             _tab = t;
             _cursor = null;
@@ -1005,7 +1015,7 @@ class _MenuState extends ConsumerState<_Menu> with _CameraPick<_Menu> {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () {
-            unawaited(Haptics.selectionClick());
+            Haptics.cue('settings.tap');
             onTap();
           },
           child: Container(
@@ -1081,7 +1091,7 @@ class _SwipeDownState extends State<_SwipeDown> with SingleTickerProviderStateMi
     if (_closing) return;
     if (_dy.value > 110 || (_dy.value > 8 && velocity > 700)) {
       _closing = true;
-      unawaited(Haptics.selectionClick());
+      Haptics.cue('settings.close');
       Navigator.of(context).maybePop();
       return;
     }

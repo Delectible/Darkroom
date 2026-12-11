@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:darkroom/features/studio/studio_book_order.dart';
 import 'package:darkroom/features/studio/studio_layout.dart';
 import 'package:darkroom/features/studio/studio_render.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,6 +27,94 @@ void main() {
         expect(r.bottom, lessThanOrEqualTo(4 / 3 + 1e-9));
       }
     }
+  });
+
+  test('book layout: a piece made after a scrapbook fills the page before it; rows step', () {
+    BookPiece p(double a, [bool full = false]) => (aspect: a, fullPage: full);
+    // a strip, a scrapbook, then two more strips: all three strips on page 1
+    final pages = layBook([p(0.43), p(0.75, true), p(0.43), p(0.43)]);
+    expect(
+      [for (final pg in pages) pg.pieces],
+      [
+        [0, 2, 3],
+        [1],
+      ],
+    );
+    // three strips alone: a low triangle, the middle one raised
+    final r = pages.first.rects;
+    expect(r[1].top, lessThan(r[0].top - 0.03));
+    expect(r[1].top, lessThan(r[2].top - 0.03));
+    expect((r[0].top - r[2].top).abs(), lessThan(1e-9));
+    // every mix of up to three pieces: one page, nothing over another or
+    // over the page number, however it's turned
+    const shapes = [0.434, 0.334, 1.95, 1.0, 1.48, 0.8];
+    for (final a in shapes) {
+      for (final b in shapes) {
+        for (final c in shapes) {
+          final pg = layBook([p(a), p(b), p(c)]);
+          expect(pg.length, 1, reason: '$a $b $c');
+          final placed = [for (var i = 0; i < 3; i++) placeOnPage(pg.first.rects[i], i * 7919 + 13)];
+          for (final at in placed) {
+            final c = math.cos(at.turn).abs(), s = math.sin(at.turn).abs();
+            final reach = (at.rect.width * s + at.rect.height * c) / 2;
+            expect(at.rect.center.dy + reach, lessThanOrEqualTo(bookFootLine + 1e-9));
+          }
+        }
+      }
+    }
+  });
+
+  test('book moved by hand: pages kept as arranged; swap, move, new page, page order', () {
+    BookPiece p(double a, [bool full = false]) => (aspect: a, fullPage: full);
+    final pieces = [p(0.43), p(0.43), p(1.0), p(0.75, true), p(1.4)];
+    // kept pages stay as they are; a piece in none is placed on the first with room
+    final pages = layBook(
+      pieces,
+      kept: [
+        [2],
+        [3],
+        [0],
+      ],
+    );
+    expect(
+      [for (final pg in pages) pg.pieces],
+      [
+        [2, 1, 4],
+        [3],
+        [0],
+      ],
+    );
+    bool fits(List<String> ids) =>
+        !ids.contains('sb') && bookPageFits([for (final id in ids) id.startsWith('s') ? 0.43 : 1.0]) ||
+        ids.length == 1;
+    final book = [
+      ['s1', 'c1'],
+      ['sb'],
+      ['s2'],
+    ];
+    expect(swapInBook(book, 's1', 's2', fits), [
+      ['s2', 'c1'],
+      ['sb'],
+      ['s1'],
+    ]);
+    // (a scrapbook never shares a page)
+    expect(swapInBook(book, 's1', 'sb', fits), isNull);
+    expect(moveToPage(book, 's2', 0, fits), [
+      ['s1', 'c1', 's2'],
+      ['sb'],
+    ]);
+    expect(moveToPage(book, 's1', 1, fits), isNull);
+    expect(moveToNewPage(book, 'c1', 3), [
+      ['s1'],
+      ['sb'],
+      ['s2'],
+      ['c1'],
+    ]);
+    expect(movePage(book, 2, 0), [
+      ['s2'],
+      ['s1', 'c1'],
+      ['sb'],
+    ]);
   });
 
   test('noise read back from the GPU is told from a picture', () {

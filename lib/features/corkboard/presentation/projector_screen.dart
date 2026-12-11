@@ -306,7 +306,7 @@ class _ProjectorScreenState extends ConsumerState<ProjectorScreen> with SingleTi
   void _togglePlay() {
     final c = _c;
     if (c == null) return;
-    unawaited(Haptics.mediumImpact());
+    Haptics.cue('projector.play');
     if (c.value.isPlaying && _shuttle == ReelShuttle.none) {
       _watch?.cancel();
       _end.cancel();
@@ -335,7 +335,7 @@ class _ProjectorScreenState extends ConsumerState<ProjectorScreen> with SingleTi
   /// START: one press spools back to the beginning (press again to stop).
   void _toStart() {
     if (_shuttle == ReelShuttle.toStart) {
-      unawaited(Haptics.mediumImpact());
+      Haptics.cue('projector.stop');
       _stopShuttle(seekTo: _shuttlePos);
       return;
     }
@@ -346,7 +346,7 @@ class _ProjectorScreenState extends ConsumerState<ProjectorScreen> with SingleTi
   void _engage(ReelShuttle mode) {
     final c = _c;
     if (c == null || _shuttle == mode) return;
-    unawaited(Haptics.mediumImpact());
+    Haptics.cue('projector.shuttle');
     _watch?.cancel();
     _end.cancel();
     _scrubPos = null;
@@ -386,7 +386,7 @@ class _ProjectorScreenState extends ConsumerState<ProjectorScreen> with SingleTi
     _shuttlePos = next;
     _seek(next);
     if (done) {
-      unawaited(Haptics.heavyImpact()); // the reel runs out / bottoms
+      Haptics.cue('projector.end'); // the reel runs out / bottoms
       _stopShuttle(seekTo: next);
     }
     if (mounted) setState(() {});
@@ -411,7 +411,7 @@ class _ProjectorScreenState extends ConsumerState<ProjectorScreen> with SingleTi
   void _step(int d) {
     final next = _index + d;
     if (next < 0 || next >= _ids.length) return;
-    unawaited(Haptics.selectionClick());
+    Haptics.cue('projector.step');
     setState(() => _index = next);
     unawaited(_load());
   }
@@ -640,7 +640,7 @@ class _ProjectorScreenState extends ConsumerState<ProjectorScreen> with SingleTi
               final on = ref.watch(favouritesProvider).contains(item.id);
               return TextButton.icon(
                 onPressed: () {
-                  unawaited(Haptics.selectionClick());
+                  Haptics.cue('projector.favourite');
                   ref.read(favouritesProvider.notifier).toggle(item.id);
                 },
                 icon: Icon(on ? Icons.star : Icons.star_border, size: 18),
@@ -1254,7 +1254,7 @@ class _PianoKeyState extends State<_PianoKey> {
 
   void _release() {
     if (!_down) return;
-    Sfx.keyUp.play();
+    Haptics.cue('projector.keyUp', sound: Sfx.keyUp);
     setState(() => _down = false);
     widget.onHold?.call(false);
   }
@@ -1274,7 +1274,7 @@ class _PianoKeyState extends State<_PianoKey> {
       return Listener(
         onPointerDown: (_) {
           if (_down) return;
-          Sfx.keyDown.play();
+          Haptics.cue('projector.keyDown', sound: Sfx.keyDown);
           setState(() => _down = true);
           hold(true);
         },
@@ -1285,15 +1285,15 @@ class _PianoKeyState extends State<_PianoKey> {
     }
     return GestureDetector(
       onTapDown: (_) {
-        Sfx.keyDown.play();
+        Haptics.cue('projector.keyDown', sound: Sfx.keyDown);
         setState(() => _down = true);
       },
       onTapCancel: () {
-        Sfx.keyUp.play();
+        Haptics.cue('projector.keyUp', sound: Sfx.keyUp);
         setState(() => _down = false);
       },
       onTapUp: (_) {
-        Sfx.keyUp.play();
+        Haptics.cue('projector.keyUp', sound: Sfx.keyUp);
         setState(() => _down = false);
         widget.onTap!();
       },

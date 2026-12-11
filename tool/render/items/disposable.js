@@ -25,8 +25,8 @@ export async function build(THREE) {
     c.beginPath(); c.arc(w * 0.28, h * 0.38, h * 0.2, 0, Math.PI * 2); c.fill();
     roundRect(c, w * 0.66, h * 0.08, w * 0.3, h * 0.2, h * 0.03); c.fill();
     c.fillStyle = '#ffffff'; c.textBaseline = 'alphabetic';
-    c.font = `900 ${h * 0.115}px "Inter Display"`; c.fillText('SINGLE-USE', w * 0.43, h * 0.45);
-    c.font = `700 ${h * 0.068}px "DejaVu Sans Condensed"`; c.fillText('CAMERA  ·  WITH FLASH', w * 0.43, h * 0.54);
+    c.font = `900 ${h * 0.115}px "Inter Display"`; c.fillText('SNAPSHOT', w * 0.43, h * 0.45);
+    c.font = `700 ${h * 0.05}px "DejaVu Sans Condensed"`; c.fillText('SINGLE-USE CAMERA  ·  WITH FLASH', w * 0.43, h * 0.54);
     c.fillStyle = '#0a6a39'; c.font = `900 ${h * 0.13}px "Inter Display"`; c.fillText('27', w * 0.30, h * 0.78);
     c.font = `700 ${h * 0.06}px "DejaVu Sans Condensed"`; c.fillText('EXP  ·  ISO 400', w * 0.39, h * 0.77);
     c.fillStyle = '#ffffff'; c.font = `700 ${h * 0.06}px "Inter Display"`; c.fillText('D A R K R O O M', w * 0.66, h * 0.97 - h * 0.11 + h * 0.07);

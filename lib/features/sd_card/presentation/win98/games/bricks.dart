@@ -248,8 +248,7 @@ class _BricksGameState extends State<BricksGame> with SingleTickerProviderStateM
   void _power(_Power p) {
     _caught = p.what.split(':').first;
     _caughtFor = 1.6;
-    Sfx.gameBlip.play();
-    unawaited(Haptics.selectionClick());
+    Haptics.cue('bricks.catch', sound: Sfx.gameBlip);
     switch (p) {
       case _Power.wide:
         _wide = 14;
@@ -305,14 +304,14 @@ class _BricksGameState extends State<BricksGame> with SingleTickerProviderStateM
           _stuckAt = p.dx - bat.center.dx;
           ball.p = Offset(p.dx, bat.top - _ballR);
           ball.v = Offset.zero;
-          Sfx.gameBop.play();
+          Haptics.cue('bricks.hit', sound: Sfx.gameBop);
           continue;
         }
         final a = -math.pi / 2 + hit * 1.05;
         final speed = math.min(v.distance * 1.01, _speed * 1.6);
         v = Offset(math.cos(a), math.sin(a)) * speed;
         p = Offset(p.dx, bat.top - _ballR);
-        Sfx.gameBop.play();
+        Haptics.cue('bricks.hit', sound: Sfx.gameBop);
       }
       for (final b in _bricks) {
         if (!b.alive || !b.rect.inflate(_ballR).contains(p)) continue;
@@ -330,7 +329,7 @@ class _BricksGameState extends State<BricksGame> with SingleTickerProviderStateM
           HighScores.best(context, HighScores.bricks, _score);
           Sfx.gameWin.play();
           awardSkins(context, SkinStats.bricksWalls);
-          unawaited(Haptics.mediumImpact());
+          Haptics.cue('bricks.win');
           return;
         }
         break;
@@ -342,7 +341,7 @@ class _BricksGameState extends State<BricksGame> with SingleTickerProviderStateM
     // the last ball gone: one life
     if (_balls.isEmpty) {
       _lives--;
-      Sfx.gameLose.play();
+      Haptics.cue('bricks.lose', sound: Sfx.gameLose);
       _banner = _lives > 0 ? '$_lives left. Tap to serve' : 'Game over: $_score points. Tap to play again';
       if (_lives <= 0) HighScores.best(context, HighScores.bricks, _score);
       _reset();

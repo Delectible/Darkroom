@@ -356,7 +356,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> with SingleTickerPr
     final box = anchor.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;
     final rect = box.localToGlobal(Offset.zero) & box.size;
-    unawaited(Haptics.selectionClick());
+    Haptics.cue('studio.tap');
     final back = await showGeneralDialog<bool>(
       context: context,
       barrierDismissible: true,
@@ -404,6 +404,16 @@ class _StudioScreenState extends ConsumerState<StudioScreen> with SingleTickerPr
     await showSnapshotDrop(context, made);
     // (the prints stay on the table for something else; Return all sends them back)
   }
+
+  Widget _returnAllButton(List<MediaItem> prints) => TextButton.icon(
+    onPressed: () => _returnAll(prints),
+    style: TextButton.styleFrom(
+      foregroundColor: StudioInk.label,
+      textStyle: const TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1.2, fontSize: 12),
+    ),
+    icon: const Icon(Icons.push_pin_outlined, size: 15),
+    label: const Text('RETURN ALL TO THE BOARD'),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -485,7 +495,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen> with SingleTickerPr
                               buildDefaultDragHandles: false,
                               itemCount: prints.length,
                               onReorderItem: (from, to) {
-                                unawaited(Haptics.selectionClick());
+                                Haptics.cue('studio.reorder');
                                 unawaited(ref.read(studioProvider.notifier).move(from, to));
                               },
                               proxyDecorator: (child, _, a) => AnimatedBuilder(
@@ -516,8 +526,27 @@ class _StudioScreenState extends ConsumerState<StudioScreen> with SingleTickerPr
                   ),
                 ),
               ),
+              // Sideways: the hint and Return all on one line, so the cards
+              // under them are in sight without scrolling.
+              if (sideways && prints.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 2, 14, 0),
+                    child: Row(
+                      children: [
+                        if (prints.length > 1)
+                          const Text(
+                            'Hold a print to move it along',
+                            style: TextStyle(color: StudioInk.muted, fontSize: 11),
+                          ),
+                        const Spacer(),
+                        _returnAllButton(prints),
+                      ],
+                    ),
+                  ),
+                ),
               // (reordering by holding isn't obvious)
-              if (prints.length > 1)
+              if (!sideways && prints.length > 1)
                 const SliverToBoxAdapter(
                   child: Padding(
                     padding: EdgeInsets.only(top: 12),
@@ -528,26 +557,10 @@ class _StudioScreenState extends ConsumerState<StudioScreen> with SingleTickerPr
                     ),
                   ),
                 ),
-              if (prints.isNotEmpty)
-                SliverToBoxAdapter(
-                  child: Center(
-                    child: TextButton.icon(
-                      onPressed: () => _returnAll(prints),
-                      style: TextButton.styleFrom(
-                        foregroundColor: StudioInk.label,
-                        textStyle: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1.2,
-                          fontSize: 12,
-                        ),
-                      ),
-                      icon: const Icon(Icons.push_pin_outlined, size: 15),
-                      label: const Text('RETURN ALL TO THE BOARD'),
-                    ),
-                  ),
-                ),
+              if (!sideways && prints.isNotEmpty)
+                SliverToBoxAdapter(child: Center(child: _returnAllButton(prints))),
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(14, 18, 14, 24),
+                padding: EdgeInsets.fromLTRB(14, sideways ? 8 : 18, 14, 24),
                 // (sideways: the four cards in one row, under the tray)
                 sliver: SliverGrid(
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(

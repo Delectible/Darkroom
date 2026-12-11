@@ -21,7 +21,6 @@ import '../../../../core/support/support.dart';
 import '../../../viewer/presentation/media_actions.dart';
 import '../../application/sd_card_controller.dart';
 import '../../../camera/application/camera_ui_state.dart' show PrefKeys, win98ThemeProvider;
-import '../../../onboarding/onboarding_screen.dart';
 import '../../../help/how_it_works_screen.dart';
 import '../../../settings/application/settings_controllers.dart' show globalSettingsProvider;
 import 'debug_menu.dart';
@@ -1081,16 +1080,6 @@ class _ExplorerScreenState extends ConsumerState<ExplorerScreen> with SingleTick
                                                   Navigator.of(context).push(HowItWorksScreen.route()),
                                             ),
                                             Win98MenuItem(
-                                              'Welcome Tour...',
-                                              onSelected: () => Navigator.of(context).push(
-                                                MaterialPageRoute<void>(
-                                                  builder: (context) => OnboardingScreen(
-                                                    onDone: () => Navigator.of(context).pop(),
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                            Win98MenuItem(
                                               'How Do I...',
                                               onSelected: () => _box(
                                                 'Darkroom Help',
@@ -1104,6 +1093,7 @@ class _ExplorerScreenState extends ConsumerState<ExplorerScreen> with SingleTick
                                                     "you haven't opened yet.",
                                               ),
                                             ),
+                                            const Win98MenuItem.separator(),
                                             Win98MenuItem(
                                               'Contact Us...',
                                               onSelected: () async {
@@ -1145,6 +1135,11 @@ class _ExplorerScreenState extends ConsumerState<ExplorerScreen> with SingleTick
                                             Win98MenuItem(
                                               'Privacy Policy',
                                               onSelected: () => Support.openPrivacy(),
+                                            ),
+                                            const Win98MenuItem.separator(),
+                                            Win98MenuItem(
+                                              'Crash Reports...',
+                                              onSelected: () => showCrashReports(context),
                                             ),
                                             Win98MenuItem(
                                               'Debug...',

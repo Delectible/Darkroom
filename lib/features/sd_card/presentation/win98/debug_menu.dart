@@ -46,6 +46,7 @@ import '../../../onboarding/onboarding_screen.dart';
 import '../../application/sd_card_controller.dart';
 import 'win98_display.dart';
 import 'explorer_dialogs.dart';
+import 'haptics_lab.dart';
 import 'pixel_icons.dart';
 import 'win98_widgets.dart';
 
@@ -364,6 +365,13 @@ final _tools = <_Tool>[
       ref.read(unlockedSkinsProvider).isEmpty ? await n.unlockAll() : await n.lockAll();
     },
     on: (ref) => ref.watch(unlockedSkinsProvider).isNotEmpty,
+  ),
+  _Tool(
+    PixelIcon.joystick,
+    'Haptics Lab',
+    'Every haptic moment (shutters, dials, film advance...) with a play button, and a test dial. The '
+        'patterns load from the internet, so they can be tuned without an update.',
+    (context, _) => showHapticsLab(context),
   ),
   _Tool(PixelIcon.warning, 'Test Crash', 'Throws a harmless error, to check that Crash Reports catches it.', (
     context,
@@ -841,7 +849,7 @@ final _groups = <(String, List<String>)>[
   ('Pro & Unlocks', ['Darkroom Pro', 'Refill Film & Battery', 'Unlock All Skins']),
   ('Party Roll', ['Network Report', 'Party Roll Moderator']),
   ('Speed Test Switches', [for (final (name, _, _) in _speedTests) name]),
-  ('Diagnostics', ['Camera Log', 'Picture Readback Test', 'Crash Reports', 'Test Crash']),
+  ('Diagnostics', ['Camera Log', 'Picture Readback Test', 'Crash Reports', 'Test Crash', 'Haptics Lab']),
   ('Marketing', ['Sample Viewfinder', 'Hide Photos']),
   ('First Run & Prompts', ['Welcome Tour', 'Tour On Next Start', 'Rating Prompt', 'Lag Prompt']),
 ];

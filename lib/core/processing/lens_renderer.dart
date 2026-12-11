@@ -15,7 +15,9 @@ class LensRenderer {
   final LensKind lens;
 
   void render(Uint8List data, int w, int h) {
-    if (lens.plain) return;
+    // (the colour filter bends nothing: its glass is FilterGlass.apply,
+    // right after)
+    if (lens.plain || lens == LensKind.colorFilter) return;
     final src = Uint8List.fromList(data);
     final small = _Small.of(src, w, h);
     final aspect = w / h;
@@ -132,6 +134,7 @@ class LensRenderer {
             _scale(out, 1 - 0.3 * math.pow((ov - 0.5).clamp(0.0, 1.0), 1.5));
           case LensKind.tele:
           case LensKind.standard:
+          case LensKind.colorFilter:
             _read(src, i, out);
         }
         for (var c = 0; c < 3; c++) {

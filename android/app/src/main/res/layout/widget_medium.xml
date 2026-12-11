@@ -55,19 +55,11 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical">
-            <TextView
-                android:id="@+id/partyLabel"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textColor="#F2C14E"
-                android:textSize="10sp"
-                android:letterSpacing="0.14"
-                android:visibility="gone"
-                android:text="PARTY PHOTOS" />
             <ViewFlipper
                 android:id="@+id/countFlip"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:animateFirstView="false"
                 android:inAnimation="@anim/widget_count_in"
                 android:outAnimation="@anim/widget_count_out">
                 <TextView
@@ -118,6 +110,26 @@
                 android:ellipsize="end"
                 android:visibility="gone"
                 android:text="Nothing taken yet. Start shooting now!" />
+            <TextView
+                android:id="@+id/partyName"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="#D9F3EEE6"
+                android:textSize="13sp"
+                android:layout_marginTop="6dp"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:visibility="gone" />
+            <TextView
+                android:id="@+id/hours"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="#9C978F"
+                android:textSize="12sp"
+                android:layout_marginTop="2dp"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:visibility="gone" />
         </LinearLayout>
         <LinearLayout
             android:id="@+id/printBox"

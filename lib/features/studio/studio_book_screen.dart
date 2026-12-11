@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gal/gal.dart';
@@ -11,9 +12,11 @@ import 'package:share_plus/share_plus.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../core/audio/sfx.dart';
+import '../../core/device/haptics.dart';
 import '../../core/device/upright.dart';
 import '../../core/diagnostics/perf_recorder.dart';
 import '../camera/application/camera_ui_state.dart' show userNameProvider;
+import 'studio_book_order.dart';
 import 'studio_flip_booklet.dart';
 import 'studio_layout.dart';
 import 'studio_make.dart';
@@ -22,6 +25,8 @@ import 'studio_render.dart';
 import 'studio_screen.dart';
 import 'studio_store.dart';
 import 'studio_ui.dart';
+
+part 'studio_book_arrange.dart';
 
 /// The photo-library album Studio pieces are saved to.
 const studioAlbum = 'Darkroom Studio';
@@ -79,8 +84,42 @@ class StudioBookScreen extends ConsumerStatefulWidget {
   ConsumerState<StudioBookScreen> createState() => _StudioBookScreenState();
 }
 
-class _StudioBookScreenState extends ConsumerState<StudioBookScreen> with SingleTickerProviderStateMixin {
+class _StudioBookScreenState extends ConsumerState<StudioBookScreen> with TickerProviderStateMixin {
   final _turn = GlobalKey<PageTurnState>();
+  late final _arr = _Arranger(this)..addListener(_changed);
+  final _overlay = GlobalKey();
+  bool _disposed = false;
+
+  /// "Hold a picture to move it", for a few seconds after the book opens,
+  /// until something's been moved.
+  bool _hint = false;
+  bool _hinted = false;
+  Timer? _hintTimer;
+
+  void _changed() {
+    if (!_disposed) setState(() {});
+  }
+
+  void _scheduleFrame() => WidgetsBinding.instance.scheduleFrame();
+
+  /// The page the book is open at (the right-hand one, sideways the left
+  /// when it has one).
+  int get _atPage => _at;
+
+  /// Open at page [p] (straight there, no turning).
+  void _goTo(int p) => setState(() => _at = p);
+
+  /// The book's pages: as arranged by hand ([kept], ids), the rest placed
+  /// by `layBook`.
+  List<BookPageLayout> _lay(List<StudioWork> works, BookPages kept) {
+    final index = {for (var i = 0; i < works.length; i++) works[i].id: i};
+    return layBook(
+      [for (final w in works) (aspect: _aspects[w.id]!, fullPage: w.kind == StudioKind.scrapbook)],
+      kept: [
+        for (final p in kept) [for (final id in p) ?index[id]],
+      ],
+    );
+  }
 
   /// Each page's own boundary (what Save takes), kept as the page moves so
   /// nothing on it is built again when a turn ends (a flip book on it
@@ -122,7 +161,10 @@ class _StudioBookScreenState extends ConsumerState<StudioBookScreen> with Single
 
   @override
   void dispose() {
+    _disposed = true;
+    _hintTimer?.cancel();
     PerfRecorder.screen = _wasScreen;
+    _arr.dispose();
     _open.dispose();
     super.dispose();
   }
@@ -134,7 +176,19 @@ class _StudioBookScreenState extends ConsumerState<StudioBookScreen> with Single
       Future<void>.delayed(const Duration(milliseconds: 280), () {
         if (!mounted) return;
         PerfRecorder.mark('book opening', hold: const Duration(milliseconds: 1200));
-        unawaited(_open.forward());
+        unawaited(
+          _open.forward().whenComplete(() {
+            if (!mounted) return;
+            final moved = ref.read(studioPagesProvider).isNotEmpty;
+            final pieces = ref.read(studioBookProvider).value?.length ?? 0;
+            if (!mounted || moved || pieces < 2 || _hinted) return;
+            _hinted = true;
+            setState(() => _hint = true);
+            _hintTimer = Timer(const Duration(seconds: 5), () {
+              if (mounted) setState(() => _hint = false);
+            });
+          }),
+        );
       }),
     );
   }
@@ -204,11 +258,15 @@ class _StudioBookScreenState extends ConsumerState<StudioBookScreen> with Single
     final works = ref.watch(studioBookProvider).value ?? const <StudioWork>[];
     _measure(works);
     final ready = works.every((w) => _aspects.containsKey(w.id));
-    final pages = ready
-        ? layBook([
-            for (final w in works) (aspect: _aspects[w.id]!, fullPage: w.kind == StudioKind.scrapbook),
-          ])
-        : const <BookPageLayout>[];
+    final kept = ref.watch(studioPagesProvider);
+    final pages = ready ? _lay(works, kept) : const <BookPageLayout>[];
+    _arr
+      ..works = works
+      ..aspects = [for (final w in works) _aspects[w.id] ?? 1]
+      ..layout = pages
+      ..pages = [
+        for (final pg in pages) [for (final k in pg.pieces) works[k].id],
+      ];
     final n = pages.length;
     final at = n == 0 ? 0 : _at.clamp(0, n - 1);
     // Leaving: the book itself goes at once (only the table fades), so no
@@ -222,7 +280,7 @@ class _StudioBookScreenState extends ConsumerState<StudioBookScreen> with Single
         body: StudioTable(child: SizedBox.expand()),
       );
     }
-    return Scaffold(
+    final scaffold = Scaffold(
       // (text boxes move up out of the keyboard's way; the screen stays put)
 
       resizeToAvoidBottomInset: false,
@@ -280,6 +338,13 @@ class _StudioBookScreenState extends ConsumerState<StudioBookScreen> with Single
                         );
                         final ph = pw / bookPageAspect;
                         final opened = _open.isCompleted;
+                        _arr
+                          ..sideways = sideways
+                          ..open = open
+                          ..turns = turns
+                          ..pageWidth = pw;
+                        bool full(int c) =>
+                            _arr.aim.kind == _AimKind.page && _arr.aim.page == c && !_arr.aim.ok;
                         final book = Expanded(
                           // (upright the book runs off the left of the screen)
                           child: Align(
@@ -320,11 +385,15 @@ class _StudioBookScreenState extends ConsumerState<StudioBookScreen> with Single
                                             );
                                           }
                                           final c = 2 * i - 1;
+                                          final pg = _arr.layoutOf(c);
                                           final page = _AlbumPage(
                                             number: c + 1,
                                             left: true,
-                                            works: [for (final k in pages[c].pieces) works[k]],
-                                            rects: pages[c].rects,
+                                            works: [for (final k in pg.pieces) works[k]],
+                                            rects: pg.rects,
+                                            page: c,
+                                            arr: _arr,
+                                            full: full(c),
                                           );
                                           return ClipPath(
                                             clipper: const _PageShape(left: true),
@@ -340,10 +409,14 @@ class _StudioBookScreenState extends ConsumerState<StudioBookScreen> with Single
                                           if (c >= n) {
                                             return const ClipPath(clipper: _PageShape(), child: _PaperPage());
                                           }
+                                          final pg = _arr.layoutOf(c);
                                           final page = _AlbumPage(
                                             number: c + 1,
-                                            works: [for (final k in pages[c].pieces) works[k]],
-                                            rects: pages[c].rects,
+                                            works: [for (final k in pg.pieces) works[k]],
+                                            rects: pg.rects,
+                                            page: c,
+                                            arr: _arr,
+                                            full: full(c),
                                           );
                                           return ClipPath(
                                             clipper: const _PageShape(),
@@ -401,22 +474,52 @@ class _StudioBookScreenState extends ConsumerState<StudioBookScreen> with Single
                             overflow: TextOverflow.ellipsis,
                           ),
                         );
+                        // While something's in hand the buttons give way to what
+                        // letting go will do.
+                        Widget orCaption(Widget buttons, double height) => SizedBox(
+                          height: height,
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 180),
+                            child: _arr.held == null || _arr.overviewWanted
+                                ? buttons
+                                : Center(
+                                    key: ValueKey(_arr.caption),
+                                    child: Text(
+                                      _arr.caption,
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        color: _arr.aim.ok ? StudioInk.label : const Color(0xFFE59A80),
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 15,
+                                      ),
+                                    ),
+                                  ),
+                          ),
+                        );
                         if (sideways) {
                           return Row(
                             children: [
                               book,
                               SizedBox(
                                 width: side,
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Row(
+                                child: Center(
+                                  child: orCaption(
+                                    Column(
                                       mainAxisAlignment: MainAxisAlignment.center,
-                                      children: [prev, const SizedBox(width: 12), next],
+                                      children: [
+                                        Row(
+                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          children: [prev, const SizedBox(width: 12), next],
+                                        ),
+                                        const SizedBox(height: 12),
+                                        Padding(
+                                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                                          child: save,
+                                        ),
+                                      ],
                                     ),
-                                    const SizedBox(height: 12),
-                                    Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: save),
-                                  ],
+                                    120,
+                                  ),
                                 ),
                               ),
                             ],
@@ -427,15 +530,18 @@ class _StudioBookScreenState extends ConsumerState<StudioBookScreen> with Single
                             book,
                             Padding(
                               padding: const EdgeInsets.fromLTRB(0, 6, 0, 14),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  prev,
-                                  const SizedBox(width: 12),
-                                  Flexible(child: save),
-                                  const SizedBox(width: 12),
-                                  next,
-                                ],
+                              child: orCaption(
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    prev,
+                                    const SizedBox(width: 12),
+                                    Flexible(child: save),
+                                    const SizedBox(width: 12),
+                                    next,
+                                  ],
+                                ),
+                                44,
                               ),
                             ),
                           ],
@@ -460,6 +566,18 @@ class _StudioBookScreenState extends ConsumerState<StudioBookScreen> with Single
                             const Padding(padding: EdgeInsets.only(left: 12, top: 4), child: title),
                             if (count != null)
                               Padding(padding: const EdgeInsets.only(left: 12, top: 4), child: count),
+                            if (pages.length > 1)
+                              Padding(
+                                padding: const EdgeInsets.only(left: 2, top: 10),
+                                child: TextButton.icon(
+                                  onPressed: _arr.openOverview,
+                                  icon: const Icon(Icons.grid_view_rounded, size: 18, color: StudioInk.brass),
+                                  label: const Text(
+                                    'All pages',
+                                    style: TextStyle(color: StudioInk.brass, fontWeight: FontWeight.w700),
+                                  ),
+                                ),
+                              ),
                           ],
                         ),
                       ),
@@ -470,14 +588,24 @@ class _StudioBookScreenState extends ConsumerState<StudioBookScreen> with Single
               }
               return Column(
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(6, 6, 18, 0),
-                    child: Row(
-                      children: [
-                        back,
-                        const Expanded(child: title),
-                        ?count,
-                      ],
+                  AnimatedOpacity(
+                    opacity: _arr.held != null ? 0.15 : 1,
+                    duration: const Duration(milliseconds: 180),
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(6, 6, pages.length > 1 ? 4 : 18, 0),
+                      child: Row(
+                        children: [
+                          back,
+                          const Expanded(child: title),
+                          ?count,
+                          if (pages.length > 1)
+                            IconButton(
+                              tooltip: 'All pages',
+                              onPressed: _arr.openOverview,
+                              icon: const Icon(Icons.grid_view_rounded, color: StudioInk.brass, size: 22),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                   Expanded(child: content),
@@ -485,6 +613,141 @@ class _StudioBookScreenState extends ConsumerState<StudioBookScreen> with Single
               );
             },
           ),
+        ),
+      ),
+    );
+    final z = Curves.easeInOutCubic.transform(_arr.zoom.value);
+    final held = _arr.held;
+    final overlayBox = _overlay.currentContext?.findRenderObject();
+    final origin = overlayBox is RenderBox && overlayBox.hasSize
+        ? overlayBox.localToGlobal(Offset.zero)
+        : Offset.zero;
+    Widget? edgeGlow;
+    if (held != null && (_arr.aim.kind == _AimKind.next || _arr.aim.kind == _AimKind.previous)) {
+      final forward = _arr.aim.kind == _AimKind.next;
+      final shownPages = _arr.shownPages;
+      final box = shownPages.isEmpty ? null : _arr.pageBox(forward ? shownPages.last : shownPages.first);
+      if (box != null) {
+        final w = box.width * 0.22;
+        final r =
+            (forward
+                    ? Rect.fromLTWH(box.right - w, box.top, w, box.height)
+                    : Rect.fromLTWH(box.left, box.top, w, box.height))
+                .shift(-origin);
+        edgeGlow = Positioned.fromRect(
+          rect: r,
+          // (the ring well above the finger, where the piece in hand doesn't hide it)
+          child: _EdgeGlow(
+            forward: forward,
+            progress: _arr.edge.value,
+            ringY: held.point.dy - origin.dy - r.top - held.rect.height * 0.5 - 40,
+          ),
+        );
+      }
+    }
+    return PopScope(
+      canPop: !_arr.overviewWanted,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _arr.closeOverview();
+      },
+      // (the finger, followed here once a piece is up: wherever it goes, and
+      // whatever happens to the page it was lifted from)
+      child: Listener(
+        onPointerMove: (e) {
+          if (_arr.held != null) _arr.move(e.position);
+        },
+        onPointerUp: (_) => _arr.drop(),
+        onPointerCancel: (_) => _arr.cancel(),
+        child: Stack(
+          key: _overlay,
+          children: [
+            // the book, stepping back as All pages comes up
+            Positioned.fill(
+              child: Transform.scale(scale: 1 - 0.1 * z, child: scaffold),
+            ),
+            if (_arr.overview)
+              Positioned.fill(
+                child: Opacity(
+                  opacity: z,
+                  child: Transform.scale(
+                    scale: 1.06 - 0.06 * z,
+                    child: IgnorePointer(
+                      ignoring: !_arr.overviewWanted,
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: StudioTable(child: _AllPages(arr: _arr)),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ?edgeGlow,
+            // hold a piece here to see every page
+            Positioned(
+              top: MediaQuery.paddingOf(context).top + 10,
+              left: 0,
+              right: 0,
+              child: IgnorePointer(
+                child: Center(
+                  child: AnimatedSlide(
+                    offset: held != null && !_arr.overviewWanted ? Offset.zero : const Offset(0, -2.2),
+                    duration: const Duration(milliseconds: 240),
+                    curve: Curves.easeOutCubic,
+                    child: _DropPill(
+                      key: _arr.pill,
+                      icon: Icons.grid_view_rounded,
+                      label: 'All pages',
+                      hot: _arr.aim.kind == _AimKind.allPages,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            // the first times: how to move things
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom:
+                  MediaQuery.paddingOf(context).bottom +
+                  (MediaQuery.sizeOf(context).width > MediaQuery.sizeOf(context).height * 1.2 ? 14 : 84),
+              child: IgnorePointer(
+                child: AnimatedOpacity(
+                  opacity: _hint && held == null && !_arr.overviewWanted ? 1 : 0,
+                  duration: const Duration(milliseconds: 400),
+                  child: Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xE62A1A10),
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.pan_tool_alt_outlined, size: 16, color: StudioInk.label),
+                          SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              'Hold a picture to move it',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: StudioInk.label,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            for (final f in _arr.flights) _Flying(f: f, origin: origin),
+            if (held != null) _Hand(arr: _arr, origin: origin),
+          ],
         ),
       ),
     );
@@ -1289,13 +1552,32 @@ class _SpinePainter extends CustomPainter {
 /// little turned and off true, as if stuck down by hand (the same each
 /// time). A scrapbook is the page.
 class _AlbumPage extends StatelessWidget {
-  const _AlbumPage({required this.number, required this.works, required this.rects, this.left = false});
+  const _AlbumPage({
+    required this.number,
+    required this.works,
+    required this.rects,
+    this.left = false,
+    this.thumb = false,
+    this.page = -1,
+    this.arr,
+    this.full = false,
+  });
 
   /// A left-hand page: the spine on its right.
   final bool left;
   final int number;
   final List<StudioWork> works;
   final List<Rect> rects;
+
+  /// Small, in All pages: nothing on it opens or lifts.
+  final bool thumb;
+
+  /// Which page of the book it is, and the hand that moves its pieces.
+  final int page;
+  final _Arranger? arr;
+
+  /// A piece in hand is over it and it has no room: it says so.
+  final bool full;
 
   @override
   Widget build(BuildContext context) {
@@ -1305,44 +1587,80 @@ class _AlbumPage extends StatelessWidget {
         final u = box.maxWidth;
         if (scrapbook) {
           final w = works.first;
-          return GestureDetector(
-            onTap: () => _open(context, w),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                const ColoredBox(color: _Album.page),
+          final pageKey = 'page:${w.id}';
+          if (arr != null && !thumb && (arr!.held?.work?.id == w.id || arr!.hidden.contains(pageKey))) {
+            return const _PaperPage();
+          }
+          final picture = Stack(
+            fit: StackFit.expand,
+            children: [
+              const ColoredBox(color: _Album.page),
+              Image.file(
+                File(w.path),
+                fit: BoxFit.cover,
+                cacheWidth: _decodeWidths[w.id] ?? 1000,
+                gaplessPlayback: true,
+                frameBuilder: studioFadeIn,
+              ),
+              // its page number, faint on the paper; its pieces over it
+              // (pages from before: the number lies on top)
+              _number(u, faint: true),
+              if (w.layer != null)
                 Image.file(
-                  File(w.path),
+                  File(w.layer!),
                   fit: BoxFit.cover,
-                  cacheWidth: _decodeWidths[w.id] ?? 1000,
+                  cacheWidth: 700,
                   gaplessPlayback: true,
-                  frameBuilder: studioFadeIn,
+                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
                 ),
-                // its page number, faint on the paper; its pieces over it
-                // (pages from before: the number lies on top)
-                _number(u, faint: true),
-                if (w.layer != null)
-                  Image.file(
-                    File(w.layer!),
-                    fit: BoxFit.cover,
-                    cacheWidth: 700,
-                    gaplessPlayback: true,
-                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                  ),
-                IgnorePointer(child: CustomPaint(painter: left ? const _LeftSpine() : const _SpinePainter())),
-              ],
-            ),
+              IgnorePointer(child: CustomPaint(painter: left ? const _LeftSpine() : const _SpinePainter())),
+            ],
+          );
+          if (thumb) return IgnorePointer(child: picture);
+          return _Hold(
+            onTap: () => _open(context, w),
+            onStart: arr == null
+                ? null
+                : (g) {
+                    final r = context.findRenderObject();
+                    if (r is RenderBox) arr!.liftPiece(w, page, r.localToGlobal(Offset.zero) & r.size, 0, g);
+                  },
+            child: picture,
           );
         }
-        return Stack(
+        final page0 = Stack(
           fit: StackFit.expand,
           clipBehavior: Clip.none,
           children: [
             _PaperPage(left: left),
-            for (var i = 0; i < works.length; i++) _placed(context, works[i], rects[i], u, i, works.length),
+            for (var i = 0; i < works.length; i++) _placed(context, works[i], rects[i], u),
             _number(u),
+            if (full)
+              Positioned(
+                left: 0,
+                right: 0,
+                top: u * 0.04,
+                child: Center(
+                  child: Container(
+                    padding: EdgeInsets.symmetric(horizontal: u * 0.035, vertical: u * 0.015),
+                    decoration: BoxDecoration(
+                      color: const Color(0xEE3A2418),
+                      borderRadius: BorderRadius.circular(u * 0.05),
+                    ),
+                    child: Text(
+                      'No room on this page',
+                      style: TextStyle(
+                        color: StudioInk.label,
+                        fontWeight: FontWeight.w700,
+                        fontSize: math.max(9, u * 0.04),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
           ],
         );
+        return thumb ? IgnorePointer(child: page0) : page0;
       },
     );
   }
@@ -1361,54 +1679,87 @@ class _AlbumPage extends StatelessWidget {
           fontFamilyFallback: const ['serif', 'Times New Roman'],
           fontStyle: FontStyle.italic,
           color: faint ? _Album.number.withValues(alpha: 0.45) : _Album.number,
-          fontSize: math.max(11, u * 0.034),
+          fontSize: math.max(thumb ? 6 : 11, u * 0.034),
         ),
       ),
     ),
   );
 
-  Widget _placed(BuildContext context, StudioWork w, Rect unit, double u, int index, int count) {
-    final rnd = math.Random(w.id.hashCode);
-    final turn = (rnd.nextDouble() - 0.5) * 0.13;
-    // Stuck down by hand, not lined up: the first piece drifts towards the
-    // top left, the last towards the bottom right, a little at random too.
-    final along = count == 1 ? 0.0 : index / (count - 1) - 0.5;
-    final drift = Offset(along * 0.1 * u, along * 0.05 * u);
-    final nudge = Offset((rnd.nextDouble() - 0.5) * 0.03 * u, (rnd.nextDouble() - 0.5) * 0.03 * u);
-    final r = Rect.fromLTWH(unit.left * u, unit.top * u, unit.width * u, unit.height * u);
-    // (a touch smaller than its spot: room to turn without touching)
-    var wide = r.width * 0.93, tall = r.height * 0.93;
-    // Never off the page, and well clear of the page number at its foot:
-    // measured as it lies, turned (its corners reach further than its box).
-    final page = Rect.fromLTRB(0.04 * u, 0.04 * u, 0.96 * u, u / bookPageAspect - 0.125 * u);
-    final c = math.cos(turn).abs(), s = math.sin(turn).abs();
-    final fit = math.min(
-      1.0,
-      math.min(page.width / (wide * c + tall * s), page.height / (wide * s + tall * c)),
-    );
-    wide *= fit;
-    tall *= fit;
-    final reachX = (wide * c + tall * s) / 2, reachY = (wide * s + tall * c) / 2;
-    final centre = r.center + drift + nudge;
-    final shown = Rect.fromCenter(
-      center: Offset(
-        centre.dx.clamp(page.left + reachX, page.right - reachX),
-        centre.dy.clamp(page.top + reachY, page.bottom - reachY),
-      ),
-      width: wide,
-      height: tall,
-    );
-    return Positioned.fromRect(
-      rect: shown,
-      child: Transform.rotate(
-        angle: turn,
-        child: GestureDetector(
-          onTap: () => _open(context, w),
-          child: _StuckDown(work: w, unit: u, seed: rnd.nextInt(1 << 30)),
+  Widget _placed(BuildContext context, StudioWork w, Rect unit, double u) {
+    final at = _placement(w, unit);
+    final shown = Rect.fromLTWH(at.rect.left * u, at.rect.top * u, at.rect.width * u, at.rect.height * u);
+    final a = arr;
+    final hole = a?.holeAt(page, w.id);
+    final hidden = a != null && a.hidden.contains(w.id);
+    final hot = a != null && a.aim.kind == _AimKind.swap && a.aim.work == w.id;
+    Widget child;
+    if (hole != null) {
+      // where it came from (faint), or where it will go (the page making room)
+      child = CustomPaint(
+        painter: _Dashes(
+          color: hole == _Hole.slot ? StudioInk.brass : _Album.number.withValues(alpha: 0.6),
+          width: math.max(1.2, u * 0.005),
         ),
-      ),
+        child: ColoredBox(color: hole == _Hole.slot ? const Color(0x22D9A35B) : const Color(0x0F5B3520)),
+      );
+    } else if (hidden) {
+      child = const SizedBox.expand();
+    } else {
+      child = _StuckDown(work: w, unit: u, seed: at.seed);
+      if (a != null) {
+        // over it with a piece in hand: it leans aside, outlined, to swap
+        child = AnimatedScale(
+          scale: hot ? 0.94 : 1,
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOutBack,
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              border: hot
+                  ? Border.all(
+                      color: a.aim.ok ? StudioInk.brass : const Color(0xFFD9785B),
+                      width: math.max(2, u * 0.008),
+                    )
+                  : null,
+            ),
+            child: child,
+          ),
+        );
+      }
+      if (!thumb) {
+        child = _Hold(
+          onTap: () => _open(context, w),
+          onStart: a == null
+              ? null
+              : (g) {
+                  final r = context.findRenderObject();
+                  if (r is! RenderBox) return;
+                  final o = r.localToGlobal(Offset.zero);
+                  a.liftPiece(w, page, (o + shown.topLeft) & shown.size, at.turn, g);
+                },
+          child: child,
+        );
+      }
+    }
+    return AnimatedPositioned(
+      key: ValueKey(w.id),
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOutCubic,
+      left: shown.left,
+      top: shown.top,
+      width: shown.width,
+      height: shown.height,
+      child: Transform.rotate(angle: at.turn, child: child),
     );
   }
+}
+
+/// Where a piece lies on its page (its spot [unit]): stuck down a little
+/// turned and nudged, the same every time ([seed]: for its tape).
+({Rect rect, double turn, int seed}) _placement(StudioWork w, Rect unit) {
+  final rnd = math.Random(w.id.hashCode);
+  final at = placeOnPage(unit, rnd.nextInt(1 << 30));
+  return (rect: at.rect, turn: at.turn, seed: rnd.nextInt(1 << 30));
 }
 
 void _open(BuildContext context, StudioWork w) => Navigator.of(context).push(

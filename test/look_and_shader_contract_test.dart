@@ -77,7 +77,8 @@ void main() {
           expect(l, greaterThanOrEqualTo(prev - 1e-3), reason: 'step $i');
           prev = l;
           // Split toning allowed, but greys must not turn into colours.
-          expect((out[0] - out[2]).abs(), lessThan(0.09), reason: 'step $i');
+          // (Summer 200 is golden on purpose: the owner's pick, 2.5.22.)
+          expect((out[0] - out[2]).abs(), lessThan(spec.id == 'gold200' ? 0.12 : 0.09), reason: 'step $i');
         }
       });
     }

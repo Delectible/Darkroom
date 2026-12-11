@@ -10,6 +10,23 @@ import 'package:video_player/video_player.dart';
 class Sfx {
   Sfx._(this._asset, {this.loop = false});
 
+  /// The file's name without folder or extension ("shutter_film").
+  String get name => _asset.split('/').last.split('.').first;
+
+  /// The sound with file name [name] (the haptics profile's "sound"), if
+  /// it has been made yet.
+  static Sfx? named(String name) {
+    for (final s in [
+      cameraSwap, corkSwoosh, corkThud, keyDown, keyUp, shutterDigital, shutterFilm, shutterRun, //
+      flipRiffle, studioSnap, ...windows98, w98Shutdown, crtOff, gameBop, gameBlip, gameLose, gameWin,
+      cardSnap, cardRiffle, mineBoom, pinFlipper, pinBumper, pinChime, pinSling, pinDrop, pinWarp,
+      pinLaunch, pinDrain, pinStart, zoomMotor,
+    ]) {
+      if (s.name == name) return s;
+    }
+    return null;
+  }
+
   /// The two camera bodies changing places (mode switch). Kept quiet.
   static final cameraSwap = Sfx._('assets/sfx/camera_swap.wav');
 
@@ -126,20 +143,34 @@ class Sfx {
   /// still loading wins.
   int _gen = 0;
 
-  void play() {
-    if (level <= 0) return;
+  /// Plays it. [started] is told when it really starts (true), or that it
+  /// won't be heard (false: sounds off, unavailable, or a newer play of it
+  /// came first), so a haptic can land with it (Haptics.cue).
+  void play({void Function(bool audible)? started}) {
+    if (level <= 0) {
+      started?.call(false);
+      return;
+    }
     final gen = ++_gen;
     unawaited(() async {
       await preload();
       final c = _c;
-      if (c == null || gen != _gen) return;
+      if (c == null || gen != _gen) {
+        started?.call(false);
+        return;
+      }
       try {
         await c.setVolume(level * level); // the slider may have moved
         await c.seekTo(Duration.zero);
-        if (gen != _gen) return;
+        if (gen != _gen) {
+          started?.call(false);
+          return;
+        }
         await c.play();
+        started?.call(true);
       } catch (_) {
         // A missed click is never worth an error.
+        started?.call(false);
       }
     }());
   }

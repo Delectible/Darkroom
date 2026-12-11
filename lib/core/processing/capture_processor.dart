@@ -17,7 +17,9 @@ import '../db/party_shots.dart';
 import '../paths/app_paths.dart';
 import '../settings/settings_repository.dart';
 import 'crop_math.dart';
+import 'develop_heartbeat.dart';
 import 'film/film_profile.dart';
+import 'filter_glass.dart';
 import 'isolate_jobs.dart';
 import 'photo_pipeline.dart';
 import 'video_pipeline.dart';
@@ -35,6 +37,7 @@ class CaptureContext {
     this.grain = GrainStrength.normal,
     this.exposureComp = 0,
     this.lens = LensKind.standard,
+    this.glass,
     this.leak = false,
     this.colorFx = ColorFx.none,
     this.slow = false,
@@ -56,6 +59,9 @@ class CaptureContext {
 
   /// The lens on the camera (film).
   final LensKind lens;
+
+  /// The Colour filter lens's glass (only with that lens).
+  final FilterGlass? glass;
 
   final CameraSpec spec;
   final AspectRatioOption aspect;
@@ -119,6 +125,7 @@ class CaptureProcessor {
   final _queue = <(DateTime, Future<void> Function())>[];
   final _inFlightRaw = <String>{};
   int _workers = 0;
+  Timer? _beat;
 
   /// Shots developed side by side: half the phone's cores (at most 4, for
   /// memory: each full-size print holds a few hundred MB while it forms),
@@ -241,6 +248,7 @@ class CaptureProcessor {
       grain: ctx.grain,
       exposureComp: ctx.exposureComp,
       lens: ctx.lens,
+      glass: ctx.glass,
       leak: ctx.leak,
       colorFx: ctx.colorFx,
       firstPath: first,
@@ -314,6 +322,7 @@ class CaptureProcessor {
       batteryBars: batteryBars,
       slow: ctx.slow,
       lens: ctx.lens,
+      glass: ctx.glass,
     );
     final repo = _repoFor(ctx);
     await repo.insertProcessing(
@@ -337,6 +346,21 @@ class CaptureProcessor {
     _queue.add((due, task));
     if (_workers < maxWorkers) unawaited(_drain());
     pending.value = _queue.length + _workers;
+    _syncBeat();
+  }
+
+  /// Tells the Android background worker the app is developing (and when it
+  /// stops), DevelopHeartbeat.
+  void _syncBeat() {
+    final busy = _workers > 0 || _queue.isNotEmpty;
+    if (busy && _beat == null) {
+      DevelopHeartbeat.beat(paths);
+      _beat = Timer.periodic(DevelopHeartbeat.every, (_) => DevelopHeartbeat.beat(paths));
+    } else if (!busy && _beat != null) {
+      _beat!.cancel();
+      _beat = null;
+      DevelopHeartbeat.stop(paths);
+    }
   }
 
   Future<void> _drain() async {
@@ -360,6 +384,7 @@ class CaptureProcessor {
     } finally {
       _workers--;
       pending.value = _queue.length + _workers;
+      _syncBeat();
     }
   }
 

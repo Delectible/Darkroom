@@ -61,122 +61,133 @@ class _PartyRulesScreenState extends State<PartyRulesScreen> {
         elevation: 0,
         scrolledUnderElevation: 0,
       ),
-      body: SafeArea(
-        top: false,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(22, 0, 22, 28),
-          children: [
-            const Text('PARTY ROLL', style: PartyStyle.eyebrow),
-            const SizedBox(height: 6),
-            const Text('Before you join', style: PartyStyle.title),
-            const SizedBox(height: 6),
-            const Text(
-              'Everyone at the party sees what you shoot. Keep it fun for all of them.',
-              style: PartyStyle.body,
-            ),
-            const SizedBox(height: 14),
-            for (final (i, r) in _rules.indexed)
+      body: SafeArea(top: false, child: _body(context)),
+    );
+  }
+
+  Widget _body(BuildContext context) {
+    final head = [
+      const Text('PARTY ROLL', style: PartyStyle.eyebrow),
+      const SizedBox(height: 6),
+      const Text('Before you join', style: PartyStyle.title),
+      const SizedBox(height: 6),
+      const Text(
+        'Everyone at the party sees what you shoot. Keep it fun for all of them.',
+        style: PartyStyle.body,
+      ),
+    ];
+    final rules = [
+      for (final (i, r) in _rules.indexed)
+        Container(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          decoration: BoxDecoration(
+            border: i == _rules.length - 1 ? null : const Border(bottom: BorderSide(color: PartyStyle.line)),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
               Container(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                decoration: BoxDecoration(
-                  border: i == _rules.length - 1
-                      ? null
-                      : const Border(bottom: BorderSide(color: PartyStyle.line)),
-                ),
-                child: Row(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(color: PartyStyle.card, borderRadius: BorderRadius.circular(10)),
+                child: Icon(r.$1, size: 18, color: PartyColors.safelight),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: PartyStyle.card,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Icon(r.$1, size: 18, color: PartyColors.safelight),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(r.$2, style: PartyStyle.label),
-                          const SizedBox(height: 2),
-                          Text(r.$3, style: PartyStyle.body),
-                        ],
-                      ),
-                    ),
+                    Text(r.$2, style: PartyStyle.label),
+                    const SizedBox(height: 2),
+                    Text(r.$3, style: PartyStyle.body),
                   ],
                 ),
               ),
-            const SizedBox(height: 10),
-            Semantics(
-              checked: _agreed,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(10),
-                onTap: () => setState(() => _agreed = !_agreed),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Row(
-                    children: [
-                      AnimatedContainer(
-                        duration: const Duration(milliseconds: 150),
-                        width: 22,
-                        height: 22,
-                        decoration: BoxDecoration(
-                          color: _agreed ? PartyColors.safelight : Colors.transparent,
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(
-                            color: _agreed ? PartyColors.safelight : PartyStyle.muted,
-                            width: 1.6,
-                          ),
-                        ),
-                        child: _agreed ? const Icon(Icons.check, size: 16, color: PartyColors.ink) : null,
-                      ),
-                      const SizedBox(width: 12),
-                      const Text(
-                        'I agree to these rules',
-                        style: TextStyle(color: PartyStyle.ink, fontSize: 15),
-                      ),
-                    ],
+            ],
+          ),
+        ),
+    ];
+    final agree = [
+      Semantics(
+        checked: _agreed,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: () => setState(() => _agreed = !_agreed),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Row(
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: _agreed ? PartyColors.safelight : Colors.transparent,
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: _agreed ? PartyColors.safelight : PartyStyle.muted, width: 1.6),
                   ),
+                  child: _agreed ? const Icon(Icons.check, size: 16, color: PartyColors.ink) : null,
                 ),
-              ),
+                const SizedBox(width: 12),
+                const Text('I agree to these rules', style: TextStyle(color: PartyStyle.ink, fontSize: 15)),
+              ],
             ),
-            const SizedBox(height: 8),
-            AnimatedOpacity(
-              opacity: _agreed ? 1 : 0.35,
-              duration: const Duration(milliseconds: 150),
-              child: SizedBox(
-                height: 54,
-                child: FilledButton(
-                  style: PartyStyle.yellow,
-                  onPressed: _agreed ? () => Navigator.of(context).pop(true) : null,
-                  child: const Text(
-                    "Let's party",
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Center(
-              child: TextButton(
-                onPressed: () => unawaited(
-                  launchUrl(
-                    Uri.parse('https://darkroomcamera.app/privacy/#party-roll'),
-                    mode: LaunchMode.externalApplication,
-                  ),
-                ),
-                child: const Text(
-                  'Terms and privacy',
-                  style: TextStyle(color: PartyStyle.muted, decoration: TextDecoration.underline),
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
+      const SizedBox(height: 8),
+      AnimatedOpacity(
+        opacity: _agreed ? 1 : 0.35,
+        duration: const Duration(milliseconds: 150),
+        child: SizedBox(
+          height: 54,
+          child: FilledButton(
+            style: PartyStyle.yellow,
+            onPressed: _agreed ? () => Navigator.of(context).pop(true) : null,
+            child: const Text("Let's party", style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          ),
+        ),
+      ),
+      const SizedBox(height: 8),
+      Center(
+        child: TextButton(
+          onPressed: () => unawaited(
+            launchUrl(
+              Uri.parse('https://darkroomcamera.app/privacy/#party-roll'),
+              mode: LaunchMode.externalApplication,
+            ),
+          ),
+          child: const Text(
+            'Terms and privacy',
+            style: TextStyle(color: PartyStyle.muted, decoration: TextDecoration.underline),
+          ),
+        ),
+      ),
+    ];
+    // Held sideways: the rules down the left, what they're agreeing to
+    // and the button on the right, in sight without scrolling.
+    if (partyWide(context)) {
+      return Row(
+        children: [
+          Expanded(
+            child: ListView(padding: const EdgeInsets.fromLTRB(22, 0, 12, 28), children: rules),
+          ),
+          SizedBox(
+            width: 320,
+            child: Center(
+              child: ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.fromLTRB(12, 0, 22, 20),
+                children: [...head, const SizedBox(height: 16), ...agree],
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    return ListView(
+      padding: partyPad(context, const EdgeInsets.fromLTRB(22, 0, 22, 28)),
+      children: [...head, const SizedBox(height: 14), ...rules, const SizedBox(height: 10), ...agree],
     );
   }
 }

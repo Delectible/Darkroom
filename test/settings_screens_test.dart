@@ -101,10 +101,10 @@ void main() {
         expect(tester.takeException(), isNull);
         if (mode == AppMode.film) {
           expect(find.text('FILM SETTINGS'), findsOneWidget);
-          expect(find.text('GOLDEN 200'), findsOneWidget);
+          expect(find.text('SUMMER 200'), findsOneWidget);
           await tester.tap(find.bySemanticsLabel('Next film'));
           await tester.pumpAndSettle();
-          expect(find.text('GOLDEN 200'), findsNothing);
+          expect(find.text('SUMMER 200'), findsNothing);
           await tester.tap(find.bySemanticsLabel('Previous film'));
           await tester.pumpAndSettle();
         } else {

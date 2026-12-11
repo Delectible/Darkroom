@@ -1,6 +1,6 @@
-Baru di 2.5:
-• Party Roll (pratinjau): berbagi kamera dengan teman di sebuah acara. Semua orang memotret, dan fotonya dicuci keesokan paginya.
-• Widget untuk layar utama dan layar kunci, termasuk satu yang menampilkan fotomu sendiri.
-• Tombol di layar kunci dan Pusat Kontrol untuk membuka Darkroom.
-• Pilih ikon aplikasi lain.
-• Penjelajahan lebih mulus, dan tidak ada lagi jepretan yang hilang.
+Baru di 2.6:
+• Lensa filter warna di setiap kamera: lima filter kaca berwarna pada sebuah roda.
+• Nama film yang lebih jelas, agar mudah memilih rol yang tepat.
+• Grain yang lebih lembut dan alami, dan Neon 800T siap untuk jalanan malam.
+• Cetakan jadi tepat waktu, bahkan setelah kamu keluar dari aplikasi.
+• Animasi lebih mulus, dan Party Roll bukan pratinjau lagi.

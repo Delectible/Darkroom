@@ -8,7 +8,7 @@ Most camera apps give you the picture instantly and a hundred filters to pick fr
 
 ## Film Mode
 
-- **Five films:** Vivid 100 (clean, punchy colour), Portrait 400 (soft, warm, visible grain), Classic 400 (black & white), Instant 600 (square instant prints in 8-shot packs) and a Super 8 movie camera.
+- **Five films:** Sunny 100 (clean, punchy colour), Soft 400 (warm, flattering skin, visible grain), Noir 400 (black & white), Instant Square (instant prints in 8-shot packs) and a Super 8 movie camera; Pro adds Summer 200, Neon 800T, Postcard 50, Snapshot 27 and Epic 70.
 - Every shot goes to the **darkroom** and takes about 5 minutes to develop (instant prints fade in over 20 seconds). You get a quiet notification when it's ready.
 - Developed prints get pinned to a **corkboard**. Each frame has real grain and the odd speck of dust or light leak, tuned against scans of the real films. You can write a note on an instant print's border.
 - Super 8 reels play on a **projector** with tape-deck keys, fast forward and rewind that actually spool, and a label you can rename.

@@ -7,7 +7,8 @@ Pilih kamera digital retro, lalu pindahkan file dari kartu SD kamera ke perangka
 FITUR:
 - Algoritme simulasi film canggih, dibuat semirip mungkin dengan film sungguhan.
 - Kamera digital retro yang setia pada aslinya.
+- Party Roll: kamera bersama untuk acara, tanpa perlu akun.
 - Antarmuka yang seru dan terasa nyata, meniru pengalaman memotret yang sebenarnya.
 - Atur intensitas film, warna kamera, gaya antarmuka, dan lainnya.
 
-Versi gratis memberimu satu rol film dan satu kali isi baterai kamera digital setiap hari. Darkroom Pro adalah pembelian sekali bayar yang menghapus batas itu dan membuka film serta kamera digital tambahan. Tanpa akun, data tidak pernah dikumpulkan. Kamu tidak akan pernah didesak untuk membeli versi Pro.
+Versi gratis memberimu satu rol film dan satu kali isi baterai kamera digital setiap hari. Darkroom Pro adalah pembelian sekali bayar yang menghapus batas itu dan membuka film serta kamera digital tambahan. Tanpa akun, dan tidak ada yang dikumpulkan kecuali kamu memakai Party Roll. Kamu tidak akan pernah didesak untuk membeli versi Pro.

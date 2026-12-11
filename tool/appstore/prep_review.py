@@ -20,7 +20,7 @@ DRY = os.environ.get('DRY') == '1'
 
 NOTES = """No account or sign-in is needed anywhere in Darkroom.
 
-NEW: Party Roll (preview), a shared event camera. From the camera, open the Corkboard and tap Party Roll. A host starts a party (needs Darkroom Pro, the in-app purchase; a sandbox purchase works) and invites guests with a QR code, link or code; guests join free, with no account. Everyone shoots with the party's cameras; photos are shared only with that party's guests and develop the morning after (or at once, if the host picks instant). Party photos are deleted from our server 30 days after the reveal.
+Party Roll, a shared event camera. From the camera, open the Corkboard and tap Party Roll. A host starts a party (needs Darkroom Pro, the in-app purchase; a sandbox purchase works) and invites guests with a QR code, link or code; guests join free, with no account. Everyone shoots with the party's cameras; photos are shared only with that party's guests and develop the morning after (or at once, if the host picks instant). Party photos are deleted from our server 30 days after the reveal.
 
 What's sent: only for people who join or start a party: the party photos, the name they type and a random key made on the phone (no email, phone number or account). Nothing is sent for anyone who never uses Party Roll.
 
@@ -31,7 +31,7 @@ User-generated content safeguards (Guideline 1.2):
 - Every report reaches our moderators, who remove the photo or the person.
 - Contact: darkroomphotoapp@gmail.com
 
-Also new: home and lock screen widgets, and a lock screen / Control Center button (Open Darkroom)."""
+New in 2.6: a Colour filter lens on every camera (five coloured glass filters on a wheel at the left of the viewfinder), clearer film names, gentler grain, and prints that develop on time. Nothing new is sent or collected."""
 
 now = int(time.time())
 TOKEN = jwt.encode({'iss': os.environ['ASC_ISSUER'], 'iat': now, 'exp': now + 1100, 'aud': 'appstoreconnect-v1'},

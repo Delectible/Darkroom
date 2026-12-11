@@ -6,25 +6,33 @@ import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 
 import '../../features/cameras/domain/camera_spec.dart';
+import 'filter_glass.dart';
 import 'lens_renderer.dart';
 
 /// A movie camera's lens in the FFmpeg graph: the same lenses the viewfinder
 /// shows (shaders/lens.frag), on the [w]x[h] picture before the strip / OSD.
-/// LGPL filters only (remap, overlay, split, gblur, blend, lut, vignette).
+/// LGPL filters only (remap, overlay, split, gblur, blend, lut, lut3d,
+/// alphamerge, vignette).
 class VideoLens {
-  VideoLens._(this.inputArgs, this._chain);
+  VideoLens._(this.inputArgs, this._chain, {this.front = false});
 
   /// Extra inputs it needs (appended after the graph's own).
   final List<String> inputArgs;
   final String Function(String from, String to, int firstInput) _chain;
+
+  /// In front of the film (the Colour filter's glass): on the picture
+  /// before the look, not after it.
+  final bool front;
 
   /// The filters from label [from] to label [to]; its inputs start at
   /// [firstInput] (the number of inputs before them).
   String chain(String from, String to, int firstInput) => _chain(from, to, firstInput);
 
   /// What [lens] needs at [w]x[h] (files written to [dir]); null: nothing.
-  static VideoLens? prepare(LensKind lens, int w, int h, String dir) => switch (lens) {
+  /// The Colour filter lens: its [glass].
+  static VideoLens? prepare(LensKind lens, int w, int h, String dir, {FilterGlass? glass}) => switch (lens) {
     LensKind.fisheye => _fisheye(w, h, dir),
+    LensKind.colorFilter when glass != null => _glass(glass, w, h, dir),
     LensKind.mist => VideoLens._(
       const [],
       (from, to, _) =>
@@ -108,6 +116,47 @@ class VideoLens {
           '[$from]scale=${w * 2}:${h * 2}:flags=bilinear[fishup];'
           '[fishup][$n:v][${n + 1}:v]remap[fishr];'
           '[fishr][${n + 2}:v]overlay=0:0:shortest=1:format=auto[$to]',
+    );
+  }
+
+  /// The coloured glass (FilterGlass, as in the photo): the middle's glass
+  /// and the corners' as LUTs, mixed by a radial mask, and the bright parts
+  /// glowing in its colour.
+  static VideoLens _glass(FilterGlass glass, int w, int h, String dir) {
+    final mid = p.join(dir, 'glass_mid.cube'), rim = p.join(dir, 'glass_edge.cube');
+    File(mid).writeAsStringSync(glass.cube());
+    File(rim).writeAsStringSync(glass.cube(atEdge: true));
+    final mask = img.Image(width: w, height: h, numChannels: 1);
+    final aspect = w / h, norm = math.sqrt(0.25 * aspect * aspect + 0.25);
+    for (var y = 0; y < h; y++) {
+      final dy = (y + 0.5) / h - 0.5;
+      for (var x = 0; x < w; x++) {
+        final dx = ((x + 0.5) / w - 0.5) * aspect;
+        final v = (FilterGlass.edgeMix(math.sqrt(dx * dx + dy * dy) / norm) * 255).round();
+        mask.setPixelRgb(x, y, v, v, v);
+      }
+    }
+    final mp = p.join(dir, 'glass_mask.png');
+    File(mp).writeAsBytesSync(img.encodePng(mask, level: 1));
+    final (tr, tg, tb) = glass.tint;
+    // each channel above the glow's level, stretched to 0-255
+    final lift = "clip((val-${_f(FilterGlass.glowFrom * 255)})*${_f(1 / (1 - FilterGlass.glowFrom))},0,255)";
+    return VideoLens._(
+      ['-loop', '1', '-i', mp],
+      (from, to, n) =>
+          '[$from]format=gbrp,split=3[glassa][glassb][glassh];'
+          "[glassa]lut3d=file='$mid':interp=tetrahedral[glassm];"
+          "[glassb]lut3d=file='$rim':interp=tetrahedral[glasse];"
+          // (the corners' picture over the middle's, the mask its alpha:
+          // overlay stops with the take, the looped mask never ends)
+          '[$n:v]format=gray[glassk];'
+          '[glasse][glassk]alphamerge[glassea];'
+          '[glassm][glassea]overlay=0:0:shortest=1:format=gbrp[glassx];'
+          "[glassh]lutrgb=r='$lift':g='$lift':b='$lift',"
+          'gblur=sigma=${_f(math.max(1.0, FilterGlass.glowSize * math.min(w, h)))},'
+          'colorchannelmixer=rr=${_f(tr)}:gg=${_f(tg)}:bb=${_f(tb)}[glassg];'
+          '[glassx][glassg]blend=all_mode=screen:all_opacity=${_f(FilterGlass.glow)}[$to]',
+      front: true,
     );
   }
 

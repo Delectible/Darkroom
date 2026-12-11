@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart' show immutable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/processing/filter_glass.dart';
 import '../../../core/providers.dart';
 import '../../settings/application/settings_controllers.dart';
 
@@ -61,6 +62,40 @@ class FilmLensController extends Notifier<LensKind> {
     _byCamera[spec.id] = lens;
     state = lens;
     Remembered.write(ref, Remembered.lensKey, {for (final e in _byCamera.entries) e.key: e.value.name});
+  }
+}
+
+/// The glass in the Colour filter lens (the filter wheel), kept per camera
+/// like the lens (and between launches with it).
+final filterGlassProvider = NotifierProvider<FilterGlassController, FilterGlass>(FilterGlassController.new);
+
+class FilterGlassController extends Notifier<FilterGlass> {
+  final Map<String, FilterGlass> _byCamera = {};
+
+  @override
+  FilterGlass build() {
+    ref.listen(activeSpecProvider, (_, spec) => state = _for(spec));
+    unawaited(_restore());
+    return _for(ref.read(activeSpecProvider));
+  }
+
+  Future<void> _restore() async {
+    final kept = await Remembered.read(ref, Remembered.glassKey);
+    if (kept.isEmpty || !ref.mounted) return;
+    for (final MapEntry(:key, :value) in kept.entries) {
+      final g = FilterGlass.values.asNameMap()[value];
+      if (g != null) _byCamera[key] = g;
+    }
+    state = _for(ref.read(activeSpecProvider));
+  }
+
+  FilterGlass _for(CameraSpec spec) => _byCamera[spec.id] ?? FilterGlass.values.first;
+
+  void set(FilterGlass glass) {
+    if (glass == state) return;
+    _byCamera[ref.read(activeSpecProvider).id] = glass;
+    state = glass;
+    Remembered.write(ref, Remembered.glassKey, {for (final e in _byCamera.entries) e.key: e.value.name});
   }
 }
 
@@ -180,6 +215,7 @@ class Remembered {
 
   static const lensKey = 'remember.lenses';
   static const specialKey = 'remember.specials';
+  static const glassKey = 'remember.glass';
 
   static Future<Map<String, Object?>> read(Ref ref, String key) async {
     try {

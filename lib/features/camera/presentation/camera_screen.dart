@@ -504,6 +504,8 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
         if (mounted) ref.invalidate(printFramesProvider);
       }),
     );
+    // The haptics engine started ahead of the first shutter.
+    unawaited(LaunchCurtain.gone.then((_) => Haptics.warm()));
     ViewfinderShutter.noteOff = _noteCamera;
     LensChange.handler = _changeLens;
     CameraFlip.handler = _flipHandler;
@@ -709,7 +711,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
     final now = DateTime.now();
     if (now.difference(_notedLoading) > const Duration(milliseconds: 1500)) {
       _notedLoading = now;
-      unawaited(Haptics.selectionClick());
+      Haptics.cue('camera.loading');
     }
     CameraNote.show(loading == AppMode.digital ? 'Putting in SD card…' : 'Loading film…');
     // (gone the moment that side is in, not left up for its full time)
@@ -775,7 +777,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
     if (d.globalPosition.dy > media.size.height - SystemGestureZones.bottom(media)) return;
     if (grab) {
       _swap.stop();
-      unawaited(Haptics.lightImpact());
+      Haptics.cue('swipe.grab');
       _land(_landingFrom!, grabbed: true);
     }
     // Catch it mid-spring: carry on from where it is.
@@ -810,7 +812,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
     if (was == 0 && _raw > 0) {
       _startMoving();
       _snapBody();
-      unawaited(Haptics.selectionClick());
+      Haptics.cue('swipe.start');
     }
     _swap.value = math.max(0.0, _raw);
   }
@@ -883,8 +885,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
       still?.dispose();
       return;
     }
-    Sfx.cameraSwap.play();
-    unawaited(Haptics.mediumImpact());
+    Haptics.cue('swipe.commit', sound: Sfx.cameraSwap);
     setState(() {
       _outgoing?.dispose();
       _outgoing = still;
@@ -913,7 +914,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
     await _swap.animateWith(SpringSimulation(_spring, _swap.value, 1, velocity));
     // (grabbed again just before it landed: already landed, see _onDragStart)
     if (!mounted || !_committing || _landingFrom != from) return;
-    unawaited(Haptics.lightImpact()); // it lands in your hands
+    Haptics.cue('swipe.land'); // it lands in your hands
     _land(from);
   }
 
@@ -1211,7 +1212,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
     if (!mounted) return;
     _releaseEdges();
     if (slides) {
-      Sfx.corkSwoosh.play();
+      Haptics.cue('board.slideIn', sound: Sfx.corkSwoosh);
       unawaited(Sfx.corkThud.preload());
     }
     final ModalRoute<void> route = cork
@@ -1229,8 +1230,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
       void landed() {
         if (slide.status == AnimationStatus.forward && slide.value >= 0.93) {
           slide.removeListener(landed);
-          Sfx.corkThud.play();
-          unawaited(Haptics.lightImpact());
+          Haptics.cue('board.arrive', sound: Sfx.corkThud);
         }
       }
 
@@ -1242,7 +1242,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen> with TickerProvider
     // Taken away under another screen (backToCamera): no slide of its own,
     // so no whoosh; the screen on top goes in about 300 ms.
     final removed = RouteStack.observer.takeQuiet(route);
-    if (slides && !removed) Sfx.corkSwoosh.play();
+    if (slides && !removed) Haptics.cue('board.slideOut', sound: Sfx.corkSwoosh);
     _claimEdges();
     // Reopen the camera once the panel has finished sliding away: starting
     // it mid-slide made the animation stutter on slower phones.

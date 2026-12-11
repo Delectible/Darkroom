@@ -376,7 +376,7 @@ export async function build(THREE_, item) {
       g.fillStyle = '#d99a3e'; g.fillRect(0, 300, 1880, 160);
       g.fillStyle = '#b8583a'; g.fillRect(0, 282, 1880, 12); g.fillRect(0, 440, 1880, 8);
       g.fillStyle = '#3b2a20'; g.textBaseline = 'alphabetic';
-      g.font = '900 150px "Inter Display"'; g.fillText('PORTRAIT', 60, 190);
+      g.font = '900 150px "Inter Display"'; g.fillText('SOFT', 60, 190);
       g.font = '600 46px "DejaVu Sans Condensed"'; g.fillStyle = '#6b5040'; g.fillText('COLOR NEGATIVE FILM  ·  36 EXP  ·  C-41', 64, 258);
       g.fillStyle = '#b8583a'; roundRect(g, 1560, 40, 260, 200, 18); g.fill();
       g.fillStyle = '#fff7ea'; g.font = '900 150px "Inter Display"'; g.textAlign = 'center'; g.fillText('400', 1690, 200);
@@ -432,7 +432,7 @@ export async function build(THREE_, item) {
     g.fillStyle = '#d99a3e'; g.fillRect(0, 300, 640, 180);
     g.fillStyle = '#b8583a'; g.fillRect(0, 286, 640, 10);
     g.fillStyle = '#3b2a20'; g.font = '900 96px "Inter Display"'; g.fillText('400', 30, 140);
-    g.font = '800 44px "Inter Display"'; g.fillText('PORTRAIT', 30, 214);
+    g.font = '800 44px "Inter Display"'; g.fillText('SOFT', 30, 214);
     g.font = '600 26px "DejaVu Sans Condensed"'; g.fillStyle = '#6b5040'; g.fillText('35mm · 36 EXP', 30, 258);
     g.fillStyle = '#fff7ea'; g.font = '800 40px "Inter Display"'; g.fillText('DARKROOM', 30, 410);
     drawRabbit(g, 560, 390, 70, '#fff7ea');

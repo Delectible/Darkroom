@@ -62,7 +62,7 @@ class _Win98ViewerScreenState extends ConsumerState<Win98ViewerScreen> {
   void _go(int delta) {
     final next = _index + delta;
     if (next < 0 || next >= _items.length) {
-      unawaited(Haptics.selectionClick());
+      Haptics.cue('w98.viewer.end');
       return;
     }
     setState(() {

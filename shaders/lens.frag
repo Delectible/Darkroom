@@ -2,9 +2,11 @@
 // The lens on the film camera, over the live viewfinder (ImageFilter.shader;
 // the photo gets the same in Dart, lens_renderer.dart). One lens at a time
 // by uLens: 1 wide adapter, 2 fish-eye, 3 plastic, 4 soft focus, 5 swirl,
-// 6 tilt-shift, 7 pinhole, 8 mist, 9 anamorphic (0 and 10, the tele converter:
-// none, the plain picture). uCrop is the
-// frame that's seen (the photo) in the picture, so the lens sits on it.
+// 6 tilt-shift, 7 pinhole, 8 mist, 9 anamorphic, 11 colour filter (0 and
+// 10, the tele converter: none, the plain picture). The colour filter goes
+// on the camera's picture under the film's look (GlassPreview), the others
+// over it. uCrop is the frame that's seen (the photo) in the picture, so
+// the lens sits on it.
 // No y-flip: see the contract test.
 #include <flutter/runtime_effect.glsl>
 
@@ -13,6 +15,17 @@ precision mediump float;
 uniform vec2 uSize;          // 0-1 (the engine's: the picture in pixels)
 uniform float uLens;         // 2
 uniform vec4 uCrop;          // 3-6: left, top, width, height (0-1)
+// The colour filter's glass (filter_glass.dart, FilterGlass.uniforms): what
+// the middle's glass and the corners' let through of each colour, as logs
+// (white r g b, cyan g | cyan b, magenta r b, yellow r | yellow g, red r,
+// green g, blue b), and the glow's colour.
+uniform vec4 uGlassA;        // 7-10
+uniform vec4 uGlassB;        // 11-14
+uniform vec4 uGlassC;        // 15-18
+uniform vec4 uEdgeA;         // 19-22
+uniform vec4 uEdgeB;         // 23-26
+uniform vec4 uEdgeC;         // 27-30
+uniform vec4 uTint;          // 31-34
 uniform sampler2D uTexture;
 
 out vec4 fragColor;
@@ -29,6 +42,18 @@ out vec4 fragColor;
 #define FISH_BEVEL 0.93
 #define FISH_JOG 0.55
 #define FISH_RAINBOW 0.035
+
+// The colour filter (FilterGlass): where the glass starts working and has
+// its full density (lightness), how much of each colour's own brightness it
+// keeps, where the corners' glass takes over, and the glow (strength, from
+// what level, how wide: of the short side).
+#define GLASS_LIGHT_FROM 0.28
+#define GLASS_LIGHT_TO 0.82
+#define GLASS_KEEP 0.35
+#define GLASS_EDGE_FROM 0.2
+#define GLASS_GLOW 0.7
+#define GLASS_GLOW_FROM 0.55
+#define GLASS_GLOW_SIZE 0.035
 
 vec3 tex(vec2 uv) { return texture(uTexture, uCrop.xy + clamp(uv, 0.0, 1.0) * uCrop.zw).rgb; }
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
@@ -53,6 +78,57 @@ vec3 disc(vec2 uv, float rad) {
     s += tex(uv + vec2(cos(a + 0.39), sin(a + 0.39)) * k * 0.5);
   }
   return s / 17.0;
+}
+
+vec3 toLinear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
+vec3 toSrgb(vec3 c) {
+  c = clamp(c, 0.0, 1.0);
+  return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+}
+
+// The colour filter's glass on one colour (the same as FilterGlass._through):
+// the colour as white + one of cyan/magenta/yellow + one of red/green/blue,
+// each through the glass by its own transmission; the density by lightness
+// (the shadows untouched); greys keep their brightness.
+vec3 glassCore(vec3 s, vec4 A, vec4 B, vec4 C) {
+  vec3 l = toLinear(s);
+  float y = luma(l);
+  float d = smoothstep(GLASS_LIGHT_FROM, GLASS_LIGHT_TO, pow(max(y, 0.0), 1.0 / 2.2));
+  vec3 tw = exp(d * A.xyz);
+  vec3 o = min(min(l.r, l.g), l.b) * tw;
+  if (l.r <= l.g && l.r <= l.b) {
+    float k = min(l.g, l.b) - l.r;
+    o.gb += k * exp(d * vec2(A.w, B.x));
+    if (l.g <= l.b) o.b += (l.b - l.g) * exp(d * C.w);
+    else o.g += (l.g - l.b) * exp(d * C.z);
+  } else if (l.g <= l.r && l.g <= l.b) {
+    float k = min(l.r, l.b) - l.g;
+    o.rb += k * exp(d * vec2(B.y, B.z));
+    if (l.r <= l.b) o.b += (l.b - l.r) * exp(d * C.w);
+    else o.r += (l.r - l.b) * exp(d * C.y);
+  } else {
+    float k = min(l.r, l.g) - l.b;
+    o.rg += k * exp(d * vec2(B.w, C.x));
+    if (l.r <= l.g) o.g += (l.g - l.r) * exp(d * C.z);
+    else o.r += (l.r - l.g) * exp(d * C.y);
+  }
+  float g = pow(clamp(y / max(luma(o), 1e-4), 0.4, 2.5), GLASS_KEEP) * pow(luma(tw), GLASS_KEEP - 1.0);
+  return toSrgb(o * g);
+}
+
+// The glow's light at uv: what's above GLASS_GLOW_FROM, spread round like a
+// Gaussian of GLASS_GLOW_SIZE (the middle, a ring at one width, one at 2.24).
+vec3 bright(vec2 uv) { return clamp((tex(uv) - GLASS_GLOW_FROM) / (1.0 - GLASS_GLOW_FROM), 0.0, 1.0); }
+vec3 glassGlow(vec2 uv) {
+  vec2 fs = frameSize();
+  vec2 k = vec2(min(fs.x, fs.y)) / fs * GLASS_GLOW_SIZE;
+  vec3 s = bright(uv) * 0.2;
+  for (int i = 0; i < 8; i++) {
+    float a = float(i) * 0.785398;
+    s += bright(uv + vec2(cos(a), sin(a)) * k) * 0.0625;
+    s += bright(uv + vec2(cos(a + 0.3927), sin(a + 0.3927)) * k * 2.24) * 0.0375;
+  }
+  return s;
 }
 
 void main() {
@@ -161,6 +237,13 @@ void main() {
     c = 1.0 - (1.0 - c) * (1.0 - clamp(streak, 0.0, 1.0) * vec3(0.35, 0.6, 1.0));
     float ov = length(vec2(d.x * 2.0, d.y * 3.0));
     c *= 1.0 - 0.3 * pow(clamp(ov - 0.5, 0.0, 1.0), 1.5);
+  } else if (lens == 11) {
+    // the colour filter: the middle's glass turning into the corners', and
+    // the bright parts glowing in its colour
+    vec3 s = tex(uv);
+    vec3 g = mix(glassCore(s, uGlassA, uGlassB, uGlassC), glassCore(s, uEdgeA, uEdgeB, uEdgeC),
+                 smoothstep(GLASS_EDGE_FROM, 1.0, r));
+    c = 1.0 - (1.0 - g) * (1.0 - GLASS_GLOW * glassGlow(uv) * uTint.rgb);
   } else {
     c = tex(uv);
   }

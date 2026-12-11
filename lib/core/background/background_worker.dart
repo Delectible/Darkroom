@@ -14,6 +14,8 @@ import '../processing/isolate_jobs.dart';
 import '../processing/photo_pipeline.dart';
 import '../settings/settings_repository.dart';
 import '../brand/app_look.dart';
+import '../device/device_memory.dart';
+import '../processing/develop_heartbeat.dart';
 
 /// WorkManager wiring for the Darkroom on Android.
 ///
@@ -28,6 +30,9 @@ class WorkmanagerDevelopScheduler implements DevelopWakeScheduler {
 
   static const taskName = 'darkroom.develop';
   static const _uniquePrefix = 'darkroom.develop.';
+
+  /// See [keepDeveloping].
+  static const finishTask = 'darkroom.finish';
 
   /// The slot this scheduler writes to ('a' from the UI, the other slot from
   /// inside a running worker).
@@ -60,10 +65,39 @@ class WorkmanagerDevelopScheduler implements DevelopWakeScheduler {
   }
 }
 
+/// Android freezes an app a few seconds after it leaves the screen, which
+/// stopped a shot mid-development until its ready time (and it then came
+/// out late). Called as the app goes to the background with shots still
+/// developing: while a WorkManager task runs, Android keeps the process
+/// awake, so the app finishes them now ([BackgroundDarkroom.finish]).
+/// Expedited, so it starts at once even in doze (Android 12+; older Android
+/// runs expedited work as a foreground service the plugin can't describe).
+Future<void> keepDeveloping() async {
+  if (!Platform.isAndroid) return;
+  await WorkmanagerDevelopScheduler.ready;
+  final expedited = (DeviceMemory.androidSdk ?? 0) >= 31;
+  await Workmanager().registerOneOffTask(
+    WorkmanagerDevelopScheduler.finishTask,
+    WorkmanagerDevelopScheduler.finishTask,
+    existingWorkPolicy: ExistingWorkPolicy.keep,
+    expedited: expedited,
+    outOfQuotaPolicy: expedited ? OutOfQuotaPolicy.runAsNonExpeditedWorkRequest : null,
+  );
+}
+
 /// Entry point of the background isolate WorkManager spins up.
 @pragma('vm:entry-point')
 void backgroundDispatcher() {
   Workmanager().executeTask((task, inputData) async {
+    if (task == WorkmanagerDevelopScheduler.finishTask) {
+      try {
+        WidgetsFlutterBinding.ensureInitialized();
+        await BackgroundDarkroom.finish();
+      } catch (e, st) {
+        debugPrint('Darkroom finish failed: $e\n$st');
+      }
+      return true;
+    }
     if (task != WorkmanagerDevelopScheduler.taskName) return true;
     try {
       WidgetsFlutterBinding.ensureInitialized();
@@ -79,6 +113,23 @@ void backgroundDispatcher() {
 
 class BackgroundDarkroom {
   const BackgroundDarkroom._();
+
+  /// The app left the screen with shots developing ([keepDeveloping]): this
+  /// task running keeps the process awake while the app develops them (and
+  /// announces them itself). Only if the app is gone (killed, swiped away)
+  /// with shots left are the film stills developed here, then announced and
+  /// re-armed.
+  static Future<void> finish() async {
+    final paths = await AppPaths.resolve();
+    // (WorkManager stops a task at 10 minutes)
+    final until = DateTime.now().add(const Duration(minutes: 8));
+    var app = await DevelopHeartbeat.check(paths);
+    while (app == AppDeveloping.yes && DateTime.now().isBefore(until)) {
+      await Future<void>.delayed(DevelopHeartbeat.every);
+      app = await DevelopHeartbeat.check(paths);
+    }
+    if (app == AppDeveloping.gone) await run(nextSlot: 'a');
+  }
 
   static Future<void> run({required String nextSlot}) async {
     final db = await AppDatabase.open();
@@ -97,8 +148,10 @@ class BackgroundDarkroom {
 
     // Finish any still that was interrupted mid-processing (app killed right
     // after the shutter). Videos are left for the next app launch: FFmpeg
-    // transcodes can outlive a worker's execution window.
-    for (final item in await film.processing()) {
+    // transcodes can outlive a worker's execution window. Not while the app
+    // is developing them itself (same process, thawed by this worker).
+    final appWorking = await DevelopHeartbeat.appWorking(paths);
+    for (final item in appWorking ? const <MediaItem>[] : await film.processing()) {
       if (item.isVideo || item.job == null) continue;
       final raw = item.rawPath;
       if (raw == null || !File(raw).existsSync()) {

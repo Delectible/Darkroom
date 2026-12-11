@@ -11,6 +11,7 @@ import '../../../../core/device/widgets.dart';
 import '../../../../core/audio/sfx.dart';
 
 import '../../../../core/app_info.dart';
+import '../../../../core/notifications/exact_alarms.dart';
 import '../../../../core/brand/app_look.dart';
 import '../../../../core/db/media_repository.dart';
 import '../../../../core/diagnostics/crash_log.dart';
@@ -385,6 +386,14 @@ class _OptionsBodyState extends ConsumerState<_OptionsBody> {
                             value: ref.watch(liveUpdateProvider),
                             label: 'Show progress on the lock screen',
                             onChanged: (v) => unawaited(ref.read(liveUpdateProvider.notifier).set(v)),
+                          ),
+                        ),
+                      if (ExactAlarmsNotifier.offered)
+                        Consumer(
+                          builder: (context, ref, _) => Win98Checkbox(
+                            value: ref.watch(exactAlarmsProvider) ?? false,
+                            label: 'Exact developing times (Alarms & reminders)',
+                            onChanged: (_) => unawaited(ref.read(exactAlarmsProvider.notifier).openPage()),
                           ),
                         ),
                       Win98Checkbox(
@@ -923,35 +932,82 @@ Future<void> showCameraLog(BuildContext context) {
   );
 }
 
-/// Help > Crash Reports: crashes kept on the phone (CrashLog), newest
-/// first, with Copy (to paste into a message) and Clear.
+/// Help > Crash Reports (and Debug > Crash Reports): the crashes kept on the
+/// phone (CrashLog), newest first, one entry each, like the speed tests'
+/// earlier results. Tapping one copies it, to paste into a message.
 Future<void> showCrashReports(BuildContext context) {
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  String two(int v) => v.toString().padLeft(2, '0');
+  String when(DateTime at) => '${at.day} ${months[at.month - 1]} ${two(at.hour)}:${two(at.minute)}';
+  DateTime? copied;
   return showWin98Window<void>(
     context,
-    title: 'Crash Reports - Notepad',
+    title: 'Crash Reports',
     width: 340,
     icon: const PixelIconView(PixelIcon.info),
     builder: (context) => StatefulBuilder(
       builder: (context, setState) {
         final reports = CrashLog.reports;
-        final text = reports.isEmpty
-            ? 'No crashes recorded. Nice.'
-            : reports.map((r) => r.text).join('\n\n----------------\n\n');
         return Padding(
           padding: const EdgeInsets.all(8),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 300),
-                child: Win98Bevel(
-                  style: BevelStyle.sunken,
-                  color: W98.window,
-                  padding: const EdgeInsets.all(6),
-                  child: SingleChildScrollView(child: Text(text, style: W98.text.copyWith(fontSize: 11))),
-                ),
+              Text(
+                reports.isEmpty
+                    ? 'No crashes recorded. Nice.'
+                    : copied != null
+                    ? 'Copied the crash from ${when(copied!)}. Paste it into a message.'
+                    : 'The last ${reports.length == 1 ? 'crash' : '${reports.length} crashes'}, newest first. '
+                          'Tap one to copy it.',
+                style: W98.text.copyWith(fontWeight: copied != null ? FontWeight.bold : null),
               ),
+              if (reports.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 300),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final r in reports)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 4),
+                            child: Win98Button(
+                              onPressed: () {
+                                unawaited(Clipboard.setData(ClipboardData(text: r.text)));
+                                Haptics.cue('w98.copy');
+                                setState(() => copied = r.at);
+                              },
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '${when(r.at)}, ${r.kind}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: W98.text.copyWith(fontWeight: FontWeight.bold),
+                                    ),
+                                    Text(
+                                      r.message.split('\n').first,
+                                      textAlign: TextAlign.left,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: W98.text.copyWith(fontSize: 11),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: 8),
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
@@ -961,15 +1017,9 @@ Future<void> showCrashReports(BuildContext context) {
                       minWidth: 64,
                       onPressed: () {
                         CrashLog.clear();
-                        setState(() {});
+                        setState(() => copied = null);
                       },
                       child: const Text('Clear'),
-                    ),
-                    const SizedBox(width: 6),
-                    Win98Button(
-                      minWidth: 64,
-                      onPressed: () => unawaited(Clipboard.setData(ClipboardData(text: text))),
-                      child: const Text('Copy'),
                     ),
                     const SizedBox(width: 6),
                   ],
@@ -1556,7 +1606,7 @@ Future<String?> showRunDialog(BuildContext context) {
 
 /// The famous blue screen (hold the taskbar clock).
 Future<void> showBlueScreen(BuildContext context) {
-  unawaited(Haptics.heavyImpact());
+  Haptics.cue('w98.blueScreen');
   return Navigator.of(context).push(
     PageRouteBuilder<void>(
       transitionDuration: Duration.zero,
@@ -1674,7 +1724,7 @@ class _FloppySpanState extends State<_FloppySpan> with SingleTickerProviderState
     _read.forward(from: 0);
     // The drive's head chatter, felt rather than heard.
     _grind?.cancel();
-    _grind = Timer.periodic(const Duration(milliseconds: 140), (_) => unawaited(Haptics.selectionClick()));
+    _grind = Timer.periodic(const Duration(milliseconds: 140), (_) => Haptics.cue('w98.floppy.grind'));
   }
 
   void _onRead(AnimationStatus s) {
@@ -1690,13 +1740,13 @@ class _FloppySpanState extends State<_FloppySpan> with SingleTickerProviderState
       setState(() => _phase = _SpanPhase.autoSwap);
       return;
     }
-    unawaited(Haptics.mediumImpact()); // disk ejects
+    Haptics.cue('w98.floppy.eject'); // disk ejects
     setState(() => _phase = _SpanPhase.insert);
   }
 
   void _inserted() {
     _swaps++;
-    unawaited(Haptics.heavyImpact()); // clunk
+    Haptics.cue('w98.floppy.insert'); // clunk
     _startReading();
   }
 

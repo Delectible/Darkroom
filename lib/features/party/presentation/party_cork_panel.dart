@@ -139,7 +139,25 @@ class _Strip extends ConsumerWidget {
     if (total == 0) return const SizedBox.shrink();
     // (the developing trays move every second; nothing else here does)
     final now = developing.isEmpty ? this.now : ref.watch(partyTickProvider).value ?? this.now;
-    const slots = 4;
+    // Four upright; across a Corkboard turned sideways, as many more as keep
+    // each print about as narrow (not four stretched flat ones).
+    return LayoutBuilder(
+      builder: (context, box) => _row(context, ref, developing, out, total, now, slotsFor(box.maxWidth)),
+    );
+  }
+
+  /// How many prints fit across [width], each ~80 wide: 4 to 8.
+  static int slotsFor(double width) => width.isFinite ? ((width + 8) / 88).floor().clamp(4, 8) : 4;
+
+  Widget _row(
+    BuildContext context,
+    WidgetRef ref,
+    List<MediaItem> developing,
+    List<PartyPhoto> out,
+    int total,
+    DateTime now,
+    int slots,
+  ) {
     final items = <Widget>[
       for (final m in developing.take(slots))
         IgnorePointer(

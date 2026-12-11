@@ -53,7 +53,7 @@ export async function build(THREE) {
     c.fillStyle = '#ece6da'; c.textBaseline = 'middle'; c.textAlign = 'center';
     c.font = `800 ${h * 0.5}px "Inter Display"`; c.fillText('DARKROOM', w / 2 + h * 0.3, h * 0.36);
     drawRabbit(c, w / 2 - c.measureText('DARKROOM').width / 2 - h * 0.12, h * 0.33, h * 0.46, '#ece6da');
-    c.font = `600 ${h * 0.26}px "DejaVu Sans Condensed"`; c.fillText('INSTANT  600', w / 2, h * 0.82);
+    c.font = `600 ${h * 0.26}px "DejaVu Sans Condensed"`; c.fillText('INSTANT  SQUARE', w / 2, h * 0.82);
   }, { px: 30, rough: 0.45 });
   name.position.set(0, 13.5, D / 2 + 2.6); g.add(name);
 

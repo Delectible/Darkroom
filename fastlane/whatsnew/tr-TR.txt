@@ -1,6 +1,6 @@
-2.5'te yeni:
-• Party Roll (önizleme): Bir etkinlikte arkadaşlarınla kameraları paylaş. Herkes çeker, fotoğraflar ertesi sabah banyo edilir.
-• Ana ekran ve kilit ekranı için widget'lar, kendi fotoğraflarını gösteren biri dahil.
-• Kilit ekranında ve Denetim Merkezi'nde Darkroom'u açan bir düğme.
-• Farklı bir uygulama simgesi seç.
-• Daha akıcı gezinme ve artık hiçbir deklanşör basışı kaybolmuyor.
+2.6'daki yenilikler:
+• Her kamerada renkli filtre lensi: bir çark üzerinde beş renkli cam filtre.
+• Daha anlaşılır film adları, doğru rulo kolayca seçilsin diye.
+• Daha yumuşak, daha doğal gren ve Neon 800T gece sokaklarının hakkından geliyor.
+• Baskılar, uygulamadan çıksan bile zamanında hazır.
+• Daha akıcı animasyonlar ve Party Roll artık önizleme değil.

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 
 import '../../../../core/audio/sfx.dart';
+import '../../../../core/device/haptics.dart';
 import '../../../../core/diagnostics/perf_recorder.dart';
 import 'win98_display.dart';
 
@@ -426,7 +427,7 @@ class _Win98ButtonState extends State<Win98Button> {
         onTapUp: enabled
             ? (_) {
                 setState(() => _down = false);
-                Sfx.w98Click.play();
+                Haptics.cue('w98.click', sound: Sfx.w98Click);
                 widget.onPressed!();
               }
             : null,
@@ -470,7 +471,7 @@ class Win98CaptionButton extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () {
-        Sfx.w98Click.play();
+        Haptics.cue('w98.click', sound: Sfx.w98Click);
         (onPressed ?? () {})();
       },
       child: Padding(
@@ -656,14 +657,14 @@ Future<void> showWin98Menu(
     return;
   }
   if (picked is Win98MenuItem && picked.children != null) {
-    Sfx.w98Click.play();
+    Haptics.cue('w98.click', sound: Sfx.w98Click);
     if (anchor.mounted) {
       await showWin98Menu(anchor, picked.children!, siblings: siblings, onSwitch: onSwitch);
     }
     return;
   }
   if (picked is Win98MenuItem) {
-    if (picked.onSelected != null) Sfx.w98Click.play();
+    if (picked.onSelected != null) Haptics.cue('w98.click', sound: Sfx.w98Click);
     picked.onSelected?.call();
   }
 }
@@ -800,7 +801,7 @@ class _Win98MenuBarState extends State<Win98MenuBar> {
     final entries = widget.menus.entries.toList();
     final ctx = _keys[i].currentContext;
     if (ctx == null) return;
-    Sfx.w98Click.play();
+    Haptics.cue('w98.click', sound: Sfx.w98Click);
     setState(() => _open = i);
     int? next;
     await showWin98Menu(ctx, entries[i].value(), siblings: _keys, onSwitch: (j) => next = j == i ? null : j);
@@ -1255,9 +1256,9 @@ Future<int?> showWin98MessageBox(
   // everyday prompts never get tiresome.
   switch (icon) {
     case Win98MessageIcon.error:
-      Sfx.w98Error.play();
+      Haptics.cue('w98.error', sound: Sfx.w98Error);
     case Win98MessageIcon.warning:
-      Sfx.w98Ding.play();
+      Haptics.cue('w98.ding', sound: Sfx.w98Ding);
     case Win98MessageIcon.info || Win98MessageIcon.question:
       break;
   }

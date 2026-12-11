@@ -11,6 +11,7 @@ import 'crop_math.dart';
 import 'film/film_profile.dart';
 import 'film/film_process.dart';
 import 'film/film_renderer.dart';
+import 'filter_glass.dart';
 import 'lens_renderer.dart';
 import 'multi_exposure.dart';
 import 'specials.dart';
@@ -46,6 +47,7 @@ class PhotoJob {
     this.colorFx = ColorFx.none,
     this.firstPath,
     this.firstLens = LensKind.standard,
+    this.glass,
   });
 
   /// A multiple exposure's first exposure (a capture in the cache), added
@@ -65,6 +67,10 @@ class PhotoJob {
 
   /// The digital cameras' colour mode, after their look.
   final ColorFx colorFx;
+
+  /// The Colour filter lens's glass (only with that lens): in front of the
+  /// film, like the lens (FilterGlass.apply).
+  final FilterGlass? glass;
 
   /// Exposure compensation at the shutter (stops): the phone exposed the
   /// shot this much brighter, so the scene was this much darker than the
@@ -119,6 +125,7 @@ class PhotoJob {
     'colorFx': colorFx.name,
     'firstPath': firstPath,
     'firstLens': firstLens.name,
+    'glass': glass?.name,
   };
 
   factory PhotoJob.fromJson(Map<String, Object?> j) => PhotoJob(
@@ -141,6 +148,7 @@ class PhotoJob {
     colorFx: ColorFx.values.asNameMap()[j['colorFx']] ?? ColorFx.none,
     firstPath: j['firstPath'] as String?,
     firstLens: LensKind.values.asNameMap()[j['firstLens']] ?? LensKind.standard,
+    glass: FilterGlass.values.asNameMap()[j['glass']],
   );
 }
 
@@ -354,6 +362,7 @@ class PhotoPipeline {
   /// added on: what reaches the film.
   static void _exposures(PhotoJob job, Uint8List data, int w, int h) {
     LensRenderer(job.lens).render(data, w, h);
+    job.glass?.apply(data, w, h);
     final fp = job.firstPath;
     if (fp == null || !File(fp).existsSync()) return;
     var (first, _) = _load(job, fp, math.max(w, h));
@@ -373,8 +382,8 @@ class PhotoPipeline {
     if (job.firstPath == null || job.firstLens == job.lens) LensRenderer(job.lens).finish(data, w, h);
   }
 
-  /// The darkroom's picture of a shot still developing: small, the lens and
-  /// both exposures in, no film. Written to [PhotoJob.previewPathOf].
+  /// The darkroom's picture of a shot still developing: small, the lens
+  /// (and its colour filter) and both exposures in, no film. Written to [PhotoJob.previewPathOf].
   static void preview(PhotoJob job) {
     final (image, _) = _load(job, job.rawPath, 900);
     final w = image.width, h = image.height;

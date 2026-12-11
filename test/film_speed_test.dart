@@ -16,7 +16,8 @@ void main() {
   test('a dim street: the slow films fall behind, the fast one copes', () {
     expect(under('ektar100', 4), 3); // 3.9, capped
     expect(under('portra400', 4), closeTo(1.9, 0.05));
-    expect(under('cinestill800t', 4), closeTo(0.9, 0.05));
+    expect(under('cinestill800t', 4), 0); // a fast lens: f/2
+    expect(under('cinestill800t', 3), closeTo(0.9, 0.05));
     expect(under('velvia50', 1), 3); // capped: past that the lab can't print it
   });
 
@@ -27,5 +28,8 @@ void main() {
     expect(LabNote.forShot(vivid, 4, flash: true), isNull);
     expect(LabNote.forShot(vivid, 13, flash: false), isNull);
     expect(LabNote.forShot(vivid, null, flash: false), isNull);
+    expect(note, endsWith('Try a faster film or the flash.'));
+    final night = CameraCatalog.film.firstWhere((s) => s.film?.id == 'cinestill800t');
+    expect(LabNote.forShot(night, 1, flash: false), endsWith('Try the flash or a brighter spot.'));
   });
 }

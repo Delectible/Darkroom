@@ -4,7 +4,7 @@ description: >-
   darkroom and pins them to a corkboard; Digital Mode buffers shots on a
   virtual SD card browsed through a Windows 98 explorer.
 publish_to: none
-version: 2.5.21+214
+version: 2.6.3+219
 
 environment:
   sdk: ^3.14.0
@@ -101,6 +101,7 @@ flutter:
     # three sample prints on a new corkboard (sample_prints.dart)
     - assets/samples/
     - assets/speed_plans/
+    - assets/haptics/
     # the 3D bodies' layout and studio (the .glb models become Flutter
     # Scene packages via hook/build.dart, under flutter_scene_generated/)
     - assets/body3d/manifest.json

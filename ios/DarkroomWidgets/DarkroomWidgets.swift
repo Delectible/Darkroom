@@ -159,7 +159,7 @@ struct Shared {
     s.ready = [240, 900, 1500].map { now.addingTimeInterval($0) }
     s.board = 12
     s.cameras = [
-      Camera(id: "portra400", name: "Portrait 400", image: nil),
+      Camera(id: "portra400", name: "Soft 400", image: nil),
       Camera(id: "ccd2003", name: "CCD Compact", image: nil),
       Camera(id: "super8", name: "Super 8", image: nil),
     ]
@@ -410,8 +410,9 @@ private struct CountBlock: View {
   }
 }
 
-/// A Party Roll: PARTY PHOTOS, one big number, how many are yours; the
-/// party and how long it's open (or when it opens) under it.
+/// A Party Roll: one big number (the party's photos), "photos · 2 yours"
+/// under it, then the party's name and how long it's open (or when it
+/// opens), each on one line.
 private struct PartyBlock: View {
   let entry: Entry
   let party: Shared.Party
@@ -421,20 +422,16 @@ private struct PartyBlock: View {
     let open = entry.date >= party.starts
     VStack(alignment: .leading, spacing: 0) {
       if open {
-        Text("PARTY PHOTOS")
-          .font(.body(10))
-          .tracking(1.4)
-          .foregroundStyle(Palette.safelight)
         Text("\(party.shots)")
           .font(.number(big))
           .foregroundStyle(Palette.ink)
           .contentTransition(.numericText())
           .padding(.top, -2)
-        if party.mine > 0 {
-          Text("\(party.mine) yours")
-            .font(.body(13))
-            .foregroundStyle(Palette.ink.opacity(0.8))
-        }
+        Text(party.mine > 0 ? "\(party.shots == 1 ? "photo" : "photos") · \(party.mine) yours" : (party.shots == 1 ? "photo" : "photos"))
+          .font(.body(13))
+          .foregroundStyle(Palette.ink.opacity(0.8))
+          .lineLimit(1)
+          .minimumScaleFactor(0.8)
         if entry.inParty, entry.developing > 0, let next = entry.next {
           NextLine(next: next, prefix: "\(entry.developing) developing · ")
             .font(.body(12))
@@ -445,7 +442,7 @@ private struct PartyBlock: View {
       Text(party.name)
         .font(.body(13))
         .foregroundStyle(Palette.ink.opacity(0.85))
-        .lineLimit(2)
+        .lineLimit(1)
         .padding(.top, open ? 6 : 0)
       Text(open ? party.live : party.opens)
         .font(.body(12))

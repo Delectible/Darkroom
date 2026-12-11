@@ -43,8 +43,7 @@ Future<void> popWithFlash(BuildContext context, StudioWork work) async {
   );
   overlay.insert(entry);
   // (started with the flash: the player's own delay lands it at the white)
-  Sfx.studioSnap.play();
-  unawaited(Haptics.lightImpact());
+  Haptics.cue('studio.snap', sound: Sfx.studioSnap);
   const steps = 7;
   for (var i = 1; i <= steps; i++) {
     await Future<void>.delayed(const Duration(milliseconds: 16));
@@ -99,7 +98,7 @@ class _SnapshotDropState extends State<_SnapshotDrop> with SingleTickerProviderS
     _t.addListener(() {
       if (!_landed && _t.value >= _land) {
         _landed = true;
-        unawaited(Haptics.mediumImpact());
+        Haptics.cue('studio.land');
       }
       setState(() {});
     });

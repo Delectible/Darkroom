@@ -1,6 +1,6 @@
-New in 2.5:
-• Party Roll (preview): share cameras with friends at an event. Everyone shoots, and the photos develop the morning after.
-• Widgets for your home and lock screen, including one that shows your own photos.
-• A lock screen and Control Center button that opens Darkroom.
-• Pick a different app icon.
-• Smoother browsing, and shutter presses that never get lost.
+New in 2.6:
+• Colour filter lens on every camera: five coloured glass filters on a wheel.
+• Clearer film names, so it's easy to pick the right roll.
+• Gentler, more natural grain, and Neon 800T handles night streets.
+• Prints come out on time, even after you leave the app.
+• Smoother animations, and Party Roll is out of preview.

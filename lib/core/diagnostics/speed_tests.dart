@@ -33,13 +33,6 @@ class SpeedTests {
   /// on a slow tablet it cost most frames (30 fps against 84).
   static final liveSwipe = ValueNotifier<bool>(false);
 
-  /// The camera asked for 60 (or 30) frames a second instead of the
-  /// plugin's default (15-30 on the Pixel 9 Pro, where Android then holds
-  /// the app to 30-60 Hz while the camera runs: adb, 2.5.21). The camera
-  /// reopens when one flips.
-  static final cam60 = ValueNotifier<bool>(false);
-  static final cam30 = ValueNotifier<bool>(false);
-
   /// Swipes without the hanging strap (its rope is simulated every frame).
   static final noStrap = ValueNotifier<bool>(false);
 
@@ -170,8 +163,6 @@ class SpeedTests {
     '3D half rate': half3d,
     'no face': noFace,
     'no desk shadow': noDeskShadow,
-    'camera 60 fps': cam60,
-    'camera 30 fps': cam30,
     ..._drawing,
   };
 

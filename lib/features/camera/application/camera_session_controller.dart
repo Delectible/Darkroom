@@ -11,7 +11,6 @@ import '../../../core/processing/photo_pipeline.dart';
 import '../../../core/device/device_memory.dart';
 import '../../../core/device/permissions.dart';
 import '../../../core/providers.dart';
-import '../../../core/diagnostics/speed_tests.dart';
 import 'camera_log.dart';
 import 'camera_ui_state.dart';
 import 'lens_controller.dart';
@@ -58,7 +57,7 @@ class CameraSessionState {
 
 @immutable
 class _Config {
-  const _Config(this.lens, this.preset, {this.ultraWide = false, this.tele = false, this.physical, this.fps});
+  const _Config(this.lens, this.preset, {this.ultraWide = false, this.tele = false, this.physical});
 
   final CameraLensDirection lens;
   final ResolutionPreset preset;
@@ -75,10 +74,6 @@ class _Config {
   /// ultra-wide or telephoto, by the film lens), or null (as the phone likes).
   final String? physical;
 
-  /// Speed Test: the camera's frame rate asked for (null: the plugin's
-  /// default, 15-30 on the Pixel, where Android then caps the app at 60 Hz).
-  final int? fps;
-
   @override
   bool operator ==(Object other) =>
       other is _Config &&
@@ -86,11 +81,10 @@ class _Config {
       other.preset == preset &&
       other.ultraWide == ultraWide &&
       other.tele == tele &&
-      other.physical == physical &&
-      other.fps == fps;
+      other.physical == physical;
 
   @override
-  int get hashCode => Object.hash(lens, preset, ultraWide, tele, physical, fps);
+  int get hashCode => Object.hash(lens, preset, ultraWide, tele, physical);
 }
 
 /// Owns the one-and-only [CameraController].
@@ -159,10 +153,6 @@ class CameraSessionController extends Notifier<CameraSessionState> {
     void unheld() => _kick();
     held.addListener(unheld);
     ref.onDispose(() => held.removeListener(unheld));
-    // (Speed Test: the camera reopened at another frame rate)
-    final rate = Listenable.merge([SpeedTests.cam60, SpeedTests.cam30]);
-    rate.addListener(unheld);
-    ref.onDispose(() => rate.removeListener(unheld));
     ref.onDispose(() {
       _screenVisible = false;
       final c = _controller;
@@ -320,8 +310,7 @@ class CameraSessionController extends Notifier<CameraSessionState> {
             lenses.pinnable
         ? lenses.idFor(lens)
         : null;
-    final fps = SpeedTests.cam60.value ? 60 : (SpeedTests.cam30.value ? 30 : null);
-    return _Config(direction, presetFor(spec), ultraWide: ultraWide, tele: tele, physical: physical, fps: fps);
+    return _Config(direction, presetFor(spec), ultraWide: ultraWide, tele: tele, physical: physical);
   }
 
   // ---- reconcile loop --------------------------------------------------------
@@ -435,8 +424,7 @@ class CameraSessionController extends Notifier<CameraSessionState> {
     const maxAttempts = 4;
     for (var attempt = 0; attempt < maxAttempts; attempt++) {
       if (!ref.mounted || _dirty || !_wantActive) return;
-      final c = CameraController(desc, cfg.preset, enableAudio: !_audioDenied, fps: cfg.fps);
-      if (cfg.fps != null) CameraLog.add('camera asked for ${cfg.fps} fps');
+      final c = CameraController(desc, cfg.preset, enableAudio: !_audioDenied);
       try {
         await c.initialize();
       } on CameraException catch (e) {

@@ -1218,7 +1218,6 @@ class _HangingStrapState extends State<_HangingStrap> with SingleTickerProviderS
   Offset _g = const Offset(0, _gravity);
   Offset _gRaw = const Offset(0, _gravity);
   static const _gravity = 2200.0;
-  StreamSubscription<AccelerometerEvent>? _sub;
 
   /// Where the lug was last frame, and how lively the rope is (0 at rest,
   /// 1 while the body is flung): a flick whips it, then it settles fast.
@@ -1236,20 +1235,14 @@ class _HangingStrapState extends State<_HangingStrap> with SingleTickerProviderS
         widget.anchor + Offset(widget.side * i * _seg * 0.25, i * _seg * 0.95),
     ];
     _was = List.of(_p);
-    _sub = accelerometerEventStream(samplingPeriod: SensorInterval.gameInterval).listen((e) {
-      // The phone reads the push against gravity: gravity on the screen is
-      // its opposite (screen y runs down, the phone's y up).
-      final g = Offset(-e.x, e.y);
-      final len = g.distance;
-      if (len > 0.5) _gRaw = g / len * _gravity;
-    }, onError: (Object _) {});
+    _gRaw = _Gravity.join() * _gravity;
     unawaited(_ticker.start());
   }
 
   @override
   void dispose() {
     _ticker.dispose();
-    unawaited(_sub?.cancel());
+    _Gravity.leave();
     _frame.dispose();
     super.dispose();
   }
@@ -1264,6 +1257,7 @@ class _HangingStrapState extends State<_HangingStrap> with SingleTickerProviderS
     final speed = moved.distance / dt;
     _excite = math.max(_excite * math.exp(-dt / 0.45), (speed / 1400).clamp(0.0, 1.0));
     // Gravity follows the phone's tilt slowly.
+    _gRaw = _Gravity.down * _gravity;
     _g = Offset.lerp(_g, _gRaw, 1 - math.exp(-dt / 0.25))!;
     // Drag: heavy at rest (a gentle sway that dies quickly), light while
     // flung so it whips round.
@@ -1345,4 +1339,44 @@ class _RopeStrap extends CustomPainter {
 
   @override
   bool shouldRepaint(_RopeStrap old) => true;
+}
+
+/// The way down on the screen, from the accelerometer, for the straps. One
+/// listener for all of them, kept a while after the last strap goes: each
+/// swipe's strap listening on its own registered and dropped the phone's
+/// sensor on Android's main thread every swipe (62 ms once on the Pixel,
+/// a dropped touch and a 91 ms hitch: Perfetto, Dec 2026).
+abstract final class _Gravity {
+  static StreamSubscription<AccelerometerEvent>? _sub;
+  static Timer? _stop;
+  static int _users = 0;
+
+  /// Unit vector of gravity on the screen (y down).
+  static Offset down = const Offset(0, 1);
+
+  static Offset join() {
+    _users++;
+    _stop?.cancel();
+    _stop = null;
+    _sub ??= accelerometerEventStream(samplingPeriod: SensorInterval.gameInterval).listen((e) {
+      // The phone reads the push against gravity: gravity on the screen is
+      // its opposite (screen y runs down, the phone's y up).
+      final g = Offset(-e.x, e.y);
+      final len = g.distance;
+      if (len > 0.5) down = g / len;
+    }, onError: (Object _) {});
+    return down;
+  }
+
+  static void leave() {
+    _users = math.max(0, _users - 1);
+    if (_users > 0) return;
+    _stop?.cancel();
+    _stop = Timer(const Duration(seconds: 30), () {
+      _stop = null;
+      if (_users > 0) return;
+      unawaited(_sub?.cancel());
+      _sub = null;
+    });
+  }
 }

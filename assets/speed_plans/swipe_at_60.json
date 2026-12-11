@@ -1,0 +1,12 @@
+{
+  "name": "Swipe at 60",
+  "about": "The camera screen can't go above 60 Hz while the camera runs (the phone's rule), so the bar there is no drops at 60 (the d60 column). Your swipes as usual, then with the new camera starting only once the body has landed.",
+  "steps": [
+    {"name": "as usual", "do": [{"by hand": {"seconds": 12, "say": "Swipe between the cameras, one at a time"}}]},
+    {"name": "camera on landing", "do": [{"by hand": {"seconds": 12, "say": "Swipe again"}}], "set": {"camera on landing": true}},
+    {"name": "as usual again", "do": [{"by hand": {"seconds": 12, "say": "Swipe again"}}]},
+    {"name": "camera on landing again", "do": [{"by hand": {"seconds": 12, "say": "Swipe again"}}], "set": {"camera on landing": true}},
+    {"name": "test finger", "do": [{"wait": 3}, {"swipe": {"times": 1}}], "repeat": 2},
+    {"name": "test finger, on landing", "do": [{"wait": 3}, {"swipe": {"times": 1}}], "repeat": 2, "set": {"camera on landing": true}}
+  ]
+}

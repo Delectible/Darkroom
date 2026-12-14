@@ -107,7 +107,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Reset Zoom'), findsOneWidget);
     expect(find.text('1 of 2'), findsOneWidget);
-    expect(find.textContaining('Camera:'), findsOneWidget);
+    // the camera and when it was taken, in the status bar
+    expect(find.text('2003 CCD Compact'), findsOneWidget);
+    expect(find.text('10/6/26 12:00 AM'), findsOneWidget);
     await shoot(tester, 'win98_viewer');
     dir.deleteSync(recursive: true);
   });

@@ -14,6 +14,7 @@ import '../../../cameras/domain/camera_catalog.dart';
 import '../../../viewer/presentation/media_actions.dart';
 import '../../application/sd_card_controller.dart';
 import 'explorer_dialogs.dart';
+import 'explorer_panes.dart' show explorerDate;
 import 'pixel_icons.dart';
 import 'win98_media_player.dart';
 import 'win98_display.dart';
@@ -171,15 +172,18 @@ class _Win98ViewerScreenState extends ConsumerState<Win98ViewerScreen> {
         ),
       ],
     ];
+    // A clip: the player's screen and controls (placed by [layout] sideways).
+    Widget player([Widget Function(Widget screen, Widget controls)? layout]) => Win98MediaPlayer(
+      key: ValueKey(item.id),
+      path: path!,
+      onPrevious: _index > 0 ? () => _go(-1) : null,
+      onNext: _index < _items.length - 1 ? () => _go(1) : null,
+      layout: layout,
+    );
     final picture = path == null
         ? const Win98Bevel(style: BevelStyle.sunken, color: Colors.black, child: SizedBox.expand())
         : item.isVideo
-        ? Win98MediaPlayer(
-            key: ValueKey(item.id),
-            path: path,
-            onPrevious: _index > 0 ? () => _go(-1) : null,
-            onNext: _index < _items.length - 1 ? () => _go(1) : null,
-          )
+        ? player()
         : Win98Bevel(
             style: BevelStyle.sunken,
             color: Colors.black,
@@ -239,25 +243,35 @@ class _Win98ViewerScreenState extends ConsumerState<Win98ViewerScreen> {
                 // picture gets the full height (portrait: rows above and below).
                 child: LayoutBuilder(
                   builder: (context, box) {
-                    if (box.maxWidth > box.maxHeight * 1.25) {
-                      return _SideLayout(
-                        previous: previous,
-                        next: next,
-                        position: position,
-                        actions: actions,
-                        picture: picture,
-                        zoom: item.isVideo
-                            ? null
-                            : (
-                                label: zoomLabel,
-                                slider: Win98Slider(
-                                  value: _sliderValue,
-                                  onChanged: (v) => _zoomTo(_scaleFor(v)),
-                                ),
-                                reset: reset,
+                    final wide = box.maxWidth > box.maxHeight * 1.25;
+                    // Sideways: the picture or clip the full height at its
+                    // own shape, everything else in one panel on the right.
+                    Widget side(Widget screen, Widget controls) => _SideLayout(
+                      aspect: (item.width ?? 4) / (item.height ?? 3),
+                      screen: screen,
+                      previous: previous,
+                      next: next,
+                      position: position,
+                      actions: actions,
+                      controls: controls,
+                      close: close,
+                      status: _StatusBar(item: item),
+                    );
+                    if (wide && item.isVideo && path != null) return player(side);
+                    if (wide) {
+                      return side(
+                        picture,
+                        item.isVideo
+                            ? const SizedBox.shrink()
+                            : Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Win98Slider(value: _sliderValue, onChanged: (v) => _zoomTo(_scaleFor(v))),
+                                  const SizedBox(height: 3),
+                                  Row(children: [zoomLabel, const Spacer(), reset]),
+                                ],
                               ),
-                        close: close,
-                        status: _StatusBar(item: item),
                       );
                     }
                     return Column(
@@ -335,36 +349,65 @@ class _StatusBar extends StatelessWidget {
       key: ValueKey(item.id),
       future: _cameraFromExif(item),
       builder: (context, snap) {
-        final camera = snap.data ?? fallback;
-        return Row(
-          children: [
-            Expanded(
-              flex: 3,
-              child: Win98Bevel(
-                style: BevelStyle.shallow,
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                child: Text(
-                  '${item.width ?? '?'} x ${item.height ?? '?'}   ${formatBytes(item.bytes)}'
-                  '${item.isVideo ? '   ${formatDuration(item.durationMs)}' : ''}',
+        final details = [
+          '${item.width ?? '?'} x ${item.height ?? '?'}',
+          formatBytes(item.bytes),
+          if (item.isVideo) formatDuration(item.durationMs),
+        ].where((t) => t.isNotEmpty).join('   ');
+        // Each panel as wide as its words (like Explorer's own status bar);
+        // when they don't all fit (portrait), the camera and the date go on
+        // a line of their own above, rather than any being cut short.
+        final panels = [details, snap.data ?? fallback, explorerDate(item.capturedAt)];
+        return LayoutBuilder(
+          builder: (context, box) {
+            final style = DefaultTextStyle.of(context).style;
+            final scaler = MediaQuery.textScalerOf(context);
+            double need(String t) =>
+                (TextPainter(
+                  text: TextSpan(text: t, style: style),
+                  textDirection: TextDirection.ltr,
+                  textScaler: scaler,
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ),
-            const SizedBox(width: 2),
-            Expanded(
-              flex: 3,
-              child: Win98Bevel(
-                style: BevelStyle.shallow,
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                child: Text('Camera: $camera', maxLines: 1, overflow: TextOverflow.ellipsis),
-              ),
-            ),
-          ],
+                )..layout()).width +
+                _pad;
+            final widths = [for (final t in panels) need(t)];
+            if (widths.fold(0.0, (a, b) => a + b) + 4 <= box.maxWidth) {
+              return _row(panels, widths);
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _row([panels[1], panels[2]], [widths[1], widths[2]]),
+                const SizedBox(height: 2),
+                _row([panels[0]], [widths[0]]),
+              ],
+            );
+          },
         );
       },
     );
   }
+
+  /// A panel's padding and bevel, either side of its words.
+  static const _pad = 10.0;
+
+  /// Sunken panels in a row, sharing the width by how much each needs (the
+  /// last takes what is left); only one longer than the whole row is cut.
+  static Widget _row(List<String> texts, List<double> widths) => Row(
+    children: [
+      for (final (i, t) in texts.indexed) ...[
+        if (i > 0) const SizedBox(width: 2),
+        Expanded(
+          flex: (widths[i] * 10).round(),
+          child: Win98Bevel(
+            style: BevelStyle.shallow,
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            child: Text(t, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis),
+          ),
+        ),
+      ],
+    ],
+  );
 }
 
 /// The viewer's toolbar. Wide enough (landscape): the arrows, the count
@@ -441,96 +484,160 @@ class _Toolbar extends StatelessWidget {
   );
 }
 
-/// The landscape viewer: arrows, count and actions in a column on the
-/// left, the zoom (a tall trackbar), Reset and Close on the right, the
-/// picture the full height between them, the status bar underneath.
+/// The landscape viewer: the picture or clip the full height of the window
+/// at its own shape, and everything else in one panel down the right, as a
+/// player's controls sit beside a wide screen: the arrows and count, the
+/// file's actions, then the zoom or the seek bar, transport keys and
+/// status, and Close.
 class _SideLayout extends StatelessWidget {
   const _SideLayout({
+    required this.aspect,
+    required this.screen,
     required this.previous,
     required this.next,
     required this.position,
     required this.actions,
-    required this.picture,
-    required this.zoom,
+    required this.controls,
     required this.close,
     required this.status,
   });
 
+  final double aspect;
+  final Widget screen;
   final VoidCallback? previous, next;
   final String position;
   final List<Widget> actions;
-  final Widget picture;
-  final ({Widget label, Widget slider, Widget reset})? zoom;
+  final Widget controls;
   final Widget close;
   final Widget status;
 
   @override
   Widget build(BuildContext context) {
-    // as wide as the longest label needs (large fonts, 640 x 480 included)
-    final tp = TextPainter(
-      text: TextSpan(text: 'Reset Zoom', style: DefaultTextStyle.of(context).style),
-      textDirection: TextDirection.ltr,
-      textScaler: MediaQuery.textScalerOf(context),
-    )..layout();
-    final side = math.max(46 * 2 + 3.0, tp.width + 24);
-    final z = zoom;
+    // The panel at least as wide as its actions two to a row need (large
+    // fonts too), and the six transport keys; at most a third of the window.
+    final style = DefaultTextStyle.of(context).style;
+    final scaler = MediaQuery.textScalerOf(context);
+    double label(String t) =>
+        (TextPainter(
+          text: TextSpan(text: t, style: style),
+          textDirection: TextDirection.ltr,
+          textScaler: scaler,
+        )..layout()).width +
+        24;
+    final minPanel = math.max(6 * 30.0 + 12, 2 * math.max(label('Favourite'), label('Rename')) + 3);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: 3),
         Expanded(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SizedBox(
-                width: side,
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          _NavButton(glyph: Win98Glyph.left, onPressed: previous),
-                          _NavButton(glyph: Win98Glyph.right, onPressed: next),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(position, textAlign: TextAlign.center, maxLines: 1),
-                      const SizedBox(height: 6),
-                      for (final (i, a) in actions.indexed) ...[if (i > 0) const SizedBox(height: 3), a],
-                    ],
+          child: LayoutBuilder(
+            builder: (context, box) {
+              const gap = 6.0;
+              final fit = box.maxHeight * aspect;
+              final panel = (box.maxWidth - gap - fit).clamp(minPanel, math.max(minPanel, box.maxWidth / 3));
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: screen),
+                  const SizedBox(width: gap),
+                  SizedBox(
+                    width: panel.toDouble(),
+                    child: _SidePanel(
+                      previous: previous,
+                      next: next,
+                      position: position,
+                      actions: actions,
+                      controls: controls,
+                      close: close,
+                    ),
                   ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(child: picture),
-              const SizedBox(width: 6),
-              SizedBox(
-                width: side,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (z != null) ...[
-                      Center(child: z.label),
-                      const SizedBox(height: 4),
-                      // the trackbar stood on end: up zooms in
-                      Expanded(child: RotatedBox(quarterTurns: 3, child: z.slider)),
-                      const SizedBox(height: 4),
-                      z.reset,
-                      const SizedBox(height: 3),
-                    ] else
-                      const Spacer(),
-                    close,
-                  ],
-                ),
-              ),
-            ],
+                ],
+              );
+            },
           ),
         ),
         const SizedBox(height: 3),
         status,
       ],
+    );
+  }
+}
+
+class _SidePanel extends StatelessWidget {
+  const _SidePanel({
+    required this.previous,
+    required this.next,
+    required this.position,
+    required this.actions,
+    required this.controls,
+    required this.close,
+  });
+
+  final VoidCallback? previous, next;
+  final String position;
+  final List<Widget> actions;
+  final Widget controls;
+  final Widget close;
+
+  @override
+  Widget build(BuildContext context) {
+    // The actions two to a row, each pair the same width.
+    final rows = <Widget>[
+      for (var i = 0; i < actions.length; i += 2)
+        Padding(
+          padding: EdgeInsets.only(top: i == 0 ? 0 : 3),
+          child: Row(
+            children: [
+              Expanded(child: actions[i]),
+              const SizedBox(width: 3),
+              Expanded(child: i + 1 < actions.length ? actions[i + 1] : const SizedBox.shrink()),
+            ],
+          ),
+        ),
+    ];
+    final top = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            _NavButton(glyph: Win98Glyph.left, onPressed: previous),
+            const SizedBox(width: 3),
+            _NavButton(glyph: Win98Glyph.right, onPressed: next),
+            const SizedBox(width: 8),
+            Expanded(child: Text(position, maxLines: 1, softWrap: false, overflow: TextOverflow.fade)),
+          ],
+        ),
+        const SizedBox(height: 6),
+        ...rows,
+      ],
+    );
+    final bottom = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // (an etched line between the file and the player, as Win98 groups do)
+        const Win98Divider(),
+        const SizedBox(height: 6),
+        controls,
+        const SizedBox(height: 6),
+        Align(alignment: Alignment.centerRight, child: close),
+      ],
+    );
+    // Short windows (large fonts at 640 x 480): it scrolls rather than
+    // squeezing; otherwise the file's things at the top, the player's at
+    // the bottom.
+    return LayoutBuilder(
+      builder: (context, box) => SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: box.maxHeight),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [top, const SizedBox(height: 8), bottom],
+          ),
+        ),
+      ),
     );
   }
 }

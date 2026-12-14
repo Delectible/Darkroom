@@ -3,15 +3,15 @@ class AppInfo {
   const AppInfo._();
 
   static const name = 'Darkroom';
-  static const version = '2.6.4';
+  static const version = '2.6.5';
   static const build = '1998.10.05';
 
   /// What changed in this build, in plain words: Google Play's "What's new"
   /// (tool/play/whats_new.py). Replace it every build.
   static const latest =
-      'Instant Square looks like a real instant print again: smooth, almost grainless dyes with a soft glow, '
-      'creamy highlights and deeper shadows, instead of blotchy grain over a sharp photo. Snapshot 27 has fine, '
-      'even grain and cooler, punchier colour.';
+      'Camcorder zoom glides smoothly, easing in and out like a real zoom lens, and its W-T bar sits in the '
+      'right place when you film sideways. Darkroom 98: clips play bigger sideways with the controls beside '
+      'them, every picture and clip shows when it was taken, and windows no longer run off the screen.';
 
   /// Help > About: the main ideas of each version, a few words each.
   static const revisions = <(String, List<String>)>[

@@ -87,7 +87,7 @@ class _CopyingDialogState extends ConsumerState<CopyingDialog> with SingleTicker
       child: Material(
         type: MaterialType.transparency,
         child: SizedBox(
-          width: math.min(330, MediaQuery.sizeOf(context).width - 24),
+          width: math.min(330, MediaQuery.sizeOf(context).width - 44),
           child: Win98Bevel(
             style: BevelStyle.window,
             padding: const EdgeInsets.all(3),

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:camera/camera.dart';
+import 'package:flutter/animation.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -13,7 +14,14 @@ import '../../cameras/domain/camera_spec.dart';
 
 @immutable
 class ZoomState {
-  const ZoomState({this.level = 1, this.min = 1, this.max = 1, this.direction = 0, this.changedAt});
+  const ZoomState({
+    this.level = 1,
+    this.min = 1,
+    this.max = 1,
+    this.direction = 0,
+    this.moving = false,
+    this.changedAt,
+  });
 
   final double level;
   final double min;
@@ -21,6 +29,9 @@ class ZoomState {
 
   /// -1 zooming out (W), +1 zooming in (T), 0 idle.
   final int direction;
+
+  /// The motor still turning (held, or coasting to a stop after release).
+  final bool moving;
 
   /// Last time the level moved or a button was pressed (drives the overlay).
   final DateTime? changedAt;
@@ -30,14 +41,21 @@ class ZoomState {
   /// 0 at the wide end, 1 at the tele end (log scale, as the motor feels).
   double get fraction => canZoom ? math.log(level / min) / math.log(max / min) : 0;
 
-  ZoomState copyWith({double? level, double? min, double? max, int? direction, DateTime? changedAt}) =>
-      ZoomState(
-        level: level ?? this.level,
-        min: min ?? this.min,
-        max: max ?? this.max,
-        direction: direction ?? this.direction,
-        changedAt: changedAt ?? this.changedAt,
-      );
+  ZoomState copyWith({
+    double? level,
+    double? min,
+    double? max,
+    int? direction,
+    bool? moving,
+    DateTime? changedAt,
+  }) => ZoomState(
+    level: level ?? this.level,
+    min: min ?? this.min,
+    max: max ?? this.max,
+    direction: direction ?? this.direction,
+    moving: moving ?? this.moving,
+    changedAt: changedAt ?? this.changedAt,
+  );
 }
 
 /// Motorised zoom: while W or T is held the lens moves at the body's fixed
@@ -48,6 +66,15 @@ class ZoomController extends Notifier<ZoomState> {
   Timer? _tick;
   DateTime? _lastTick;
   DateTime? _lastSent;
+
+  /// Which way the buttons drive the motor (-1, 0, +1) and how fast it is
+  /// actually turning (-1..1): it eases up to speed and coasts to a stop
+  /// like a real zoom motor, rather than jumping on and off.
+  int _drive = 0;
+  double _speed = 0;
+
+  /// Seconds for the motor to reach full speed, and to coast to a stop.
+  static const _spinUp = 0.22, _coast = 0.18;
 
   @override
   ZoomState build() {
@@ -214,17 +241,24 @@ class ZoomController extends Notifier<ZoomState> {
     // Already at the end of travel that way: nothing to drive (no blip of
     // motor and haptics every time a held finger twitches).
     if (direction > 0 ? state.level >= state.max : state.level <= state.min) return;
+    // (reversing mid-coast: the motor slows through zero and spins back up)
+    _drive = direction;
     state = state.copyWith(direction: direction, changedAt: DateTime.now());
-    _lastTick = DateTime.now();
+    if (_tick == null) _lastTick = DateTime.now();
     _tick ??= Timer.periodic(const Duration(milliseconds: 16), (_) => _step());
   }
 
-  /// Button released.
+  /// Button released: the motor coasts to a stop.
   void stop() {
+    _drive = 0;
+    if (state.direction != 0) state = state.copyWith(direction: 0, changedAt: DateTime.now());
+    if (_tick == null || _speed == 0) _halt();
+  }
+
+  /// The motor at rest: land the sensor exactly where the UI is.
+  void _halt() {
     _stopTimer();
-    if (state.direction == 0) return;
-    state = state.copyWith(direction: 0, changedAt: DateTime.now());
-    // The last step may have been throttled: land exactly where the UI is.
+    if (state.moving) state = state.copyWith(moving: false, changedAt: DateTime.now());
     _lastSent = null;
     _send(state.level);
   }
@@ -232,6 +266,8 @@ class ZoomController extends Notifier<ZoomState> {
   void _stopTimer() {
     _tick?.cancel();
     _tick = null;
+    _drive = 0;
+    _speed = 0;
   }
 
   void _step() {
@@ -239,26 +275,36 @@ class ZoomController extends Notifier<ZoomState> {
     final now = DateTime.now();
     final dt = now.difference(_lastTick ?? now).inMicroseconds / 1e6;
     _lastTick = now;
-    if (zoom == null || state.direction == 0 || !state.canZoom) return stop();
-    // Constant speed in log space: every second covers the same "feel" of
-    // magnification, like a geared zoom motor.
+    if (zoom == null || !state.canZoom) return _halt();
+    // The motor eases toward the speed the buttons ask for.
+    final rate = _drive == 0 ? 1 / _coast : 1 / _spinUp;
+    _speed = _drive > _speed
+        ? math.min(_drive.toDouble(), _speed + rate * dt)
+        : math.max(_drive.toDouble(), _speed - rate * dt);
+    if (_drive == 0 && _speed == 0) return _halt();
+    // Constant top speed in log space: every second covers the same "feel"
+    // of magnification, like a geared zoom motor; eased in and out.
     final perSecond = math.log(state.max / state.min) / (zoom.endToEnd.inMicroseconds / 1e6);
-    final next = math
-        .exp(math.log(state.level) + state.direction * perSecond * dt)
-        .clamp(state.min, state.max);
-    state = state.copyWith(level: next, changedAt: now);
+    final eased = _speed.sign * Curves.easeInOutSine.transform(_speed.abs());
+    final next = math.exp(math.log(state.level) + eased * perSecond * dt).clamp(state.min, state.max);
+    state = state.copyWith(level: next, moving: true, changedAt: now);
     _send(next);
-    if (next <= state.min || next >= state.max) stop();
+    if ((next <= state.min && _speed < 0) || (next >= state.max && _speed > 0)) {
+      if (state.direction != 0) state = state.copyWith(direction: 0, changedAt: now);
+      _halt();
+    }
   }
 
-  /// Fire-and-forget at ~30 Hz. CameraX supersedes an in-flight zoom request
-  /// with the next one, so there is no queue to drain; awaiting each call
-  /// (it completes only once the sensor has applied it, ~3 frames later)
-  /// made the motor move in visible ~10 Hz steps.
+  /// Fire-and-forget, at most every ~14 ms (each camera frame gets a fresh
+  /// level, so the picture moves a little every frame rather than in steps).
+  /// CameraX supersedes an in-flight zoom request with the next one, so
+  /// there is no queue to drain; awaiting each call (it completes only once
+  /// the sensor has applied it, ~3 frames later) made the motor move in
+  /// visible ~10 Hz steps.
   void _send(double level) {
     final now = DateTime.now();
     final atEnd = level <= state.min || level >= state.max;
-    if (!atEnd && _lastSent != null && now.difference(_lastSent!) < const Duration(milliseconds: 30)) return;
+    if (!atEnd && _lastSent != null && now.difference(_lastSent!) < const Duration(milliseconds: 14)) return;
     _lastSent = now;
     final c = _controller;
     if (c == null || !c.value.isInitialized) return;

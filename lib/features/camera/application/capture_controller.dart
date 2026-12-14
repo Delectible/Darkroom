@@ -85,9 +85,10 @@ class CaptureController extends Notifier<CaptureState> {
     final since = state.recordingSince;
     if (track == null || since == null) return;
     final ms = DateTime.now().difference(since).inMilliseconds.toDouble();
-    // ~20 samples a second is plenty: the motor moves linearly between them.
+    // ~20 samples a second is plenty: the motor moves linearly between them
+    // (and where it came to rest is always kept).
     final lastMs = track.length >= 2 ? track[track.length - 2] : -1e9;
-    if (z.direction != 0 && ms - lastMs < 50) return;
+    if (z.moving && ms - lastMs < 50) return;
     track
       ..add(ms)
       ..add(double.parse(z.fraction.toStringAsFixed(4)));

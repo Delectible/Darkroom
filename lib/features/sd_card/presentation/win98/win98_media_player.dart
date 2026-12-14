@@ -18,11 +18,16 @@ enum _Transport { previous, rewind, play, pause, stop, fastForward, next }
 /// play. Holding ◀◀ / ▶▶ scans the tape, with the rolling noise bars and
 /// jitter of a cheap VCR searching.
 class Win98MediaPlayer extends StatefulWidget {
-  const Win98MediaPlayer({super.key, required this.path, this.onPrevious, this.onNext});
+  const Win98MediaPlayer({super.key, required this.path, this.onPrevious, this.onNext, this.layout});
 
   final String path;
   final VoidCallback? onPrevious;
   final VoidCallback? onNext;
+
+  /// Places the screen and the controls (seek bar, transport keys, status):
+  /// by default the controls under the screen; the landscape viewer puts
+  /// them in its side panel instead, so a wide clip gets the full height.
+  final Widget Function(Widget screen, Widget controls)? layout;
 
   @override
   State<Win98MediaPlayer> createState() => _Win98MediaPlayerState();
@@ -183,91 +188,106 @@ class _Win98MediaPlayerState extends State<Win98MediaPlayer> {
   @override
   Widget build(BuildContext context) {
     final c = _c;
+    final screen = Win98Bevel(
+      style: BevelStyle.sunken,
+      color: Colors.black,
+      padding: const EdgeInsets.all(2),
+      child: _error != null
+          ? Center(
+              child: Text(
+                _error!,
+                textAlign: TextAlign.center,
+                style: W98.text.copyWith(color: W98.white),
+              ),
+            )
+          : c == null
+          ? const SizedBox.expand()
+          : Center(
+              child: AspectRatio(
+                aspectRatio: c.value.aspectRatio,
+                child: _TapeScan(scanning: _scan != 0, child: VideoPlayer(c)),
+              ),
+            ),
+    );
+    // (before the clip has opened: the same controls, greyed, so nothing jumps)
+    final controls = c == null
+        ? _controls(null, const VideoPlayerValue.uninitialized())
+        : ValueListenableBuilder<VideoPlayerValue>(
+            valueListenable: c,
+            builder: (context, v, _) => _controls(c, v),
+          );
+    final layout = widget.layout;
+    if (layout != null) return layout(screen, controls);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(
-          child: Win98Bevel(
-            style: BevelStyle.sunken,
-            color: Colors.black,
-            padding: const EdgeInsets.all(2),
-            child: _error != null
-                ? Center(
-                    child: Text(
-                      _error!,
-                      textAlign: TextAlign.center,
-                      style: W98.text.copyWith(color: Colors.white),
-                    ),
-                  )
-                : c == null
-                ? const SizedBox.expand()
-                : Center(
-                    child: AspectRatio(
-                      aspectRatio: c.value.aspectRatio,
-                      child: _TapeScan(scanning: _scan != 0, child: VideoPlayer(c)),
-                    ),
-                  ),
-          ),
+        Expanded(child: screen),
+        const SizedBox(height: 4),
+        controls,
+      ],
+    );
+  }
+
+  /// The seek bar, the transport keys and the status line.
+  Widget _controls(VideoPlayerController? c, VideoPlayerValue v) {
+    final total = v.duration.inMilliseconds.clamp(1, 1 << 31);
+    final pos = v.position.inMilliseconds.clamp(0, total);
+    final playing = v.isPlaying;
+    // A clip playing keeps the screen saver away.
+    if (playing) Win98Idle.poke();
+    final status = c == null
+        ? (_error != null ? 'Error' : 'Opening...')
+        : switch (_scan) {
+            1 => 'Fast Forward',
+            -1 => 'Rewind',
+            _ => _stopped ? 'Stopped' : (playing ? 'Playing' : (_atEnd(v) ? 'Finished' : 'Paused')),
+          };
+    final on = c != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Win98Slider(
+          value: pos / total,
+          ticks: 20,
+          enabled: on,
+          onChanged: (f) {
+            if (c == null) return;
+            unawaited(
+              c.seekTo(StopShort.safe(c, Duration(milliseconds: (f * total).round()))).then((_) {
+                if (c.value.isPlaying) unawaited(_end.arm(c));
+              }),
+            );
+          },
         ),
-        if (c != null)
-          ValueListenableBuilder<VideoPlayerValue>(
-            valueListenable: c,
-            builder: (context, v, _) {
-              final total = v.duration.inMilliseconds.clamp(1, 1 << 31);
-              final pos = v.position.inMilliseconds.clamp(0, total);
-              final playing = v.isPlaying;
-              // A clip playing keeps the screen saver away.
-              if (playing) Win98Idle.poke();
-              final status = switch (_scan) {
-                1 => 'Fast Forward',
-                -1 => 'Rewind',
-                _ => _stopped ? 'Stopped' : (playing ? 'Playing' : (_atEnd(v) ? 'Finished' : 'Paused')),
-              };
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const SizedBox(height: 4),
-                  Win98Slider(
-                    value: pos / total,
-                    ticks: 20,
-                    onChanged: (f) => unawaited(
-                      c.seekTo(StopShort.safe(c, Duration(milliseconds: (f * total).round()))).then((_) {
-                        if (c.value.isPlaying) unawaited(_end.arm(c));
-                      }),
-                    ),
-                  ),
-                  Row(
-                    children: [
-                      _Key(glyph: _Transport.previous, onTap: widget.onPrevious == null ? null : _press),
-                      _Key(glyph: _Transport.rewind, onHold: _startScan, onRelease: _endScan, dir: -1),
-                      _Key(glyph: playing ? _Transport.pause : _Transport.play, onTap: _press, wide: true),
-                      _Key(glyph: _Transport.stop, onTap: _press),
-                      _Key(glyph: _Transport.fastForward, onHold: _startScan, onRelease: _endScan, dir: 1),
-                      _Key(glyph: _Transport.next, onTap: widget.onNext == null ? null : _press),
-                    ],
-                  ),
-                  const SizedBox(height: 3),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Win98Bevel(
-                          style: BevelStyle.shallow,
-                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                          child: Text(status, maxLines: 1),
-                        ),
-                      ),
-                      const SizedBox(width: 2),
-                      Win98Bevel(
-                        style: BevelStyle.shallow,
-                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                        child: Text('${_clock(pos)} / ${_clock(total)}'),
-                      ),
-                    ],
-                  ),
-                ],
-              );
-            },
-          ),
+        Row(
+          children: [
+            _Key(glyph: _Transport.previous, onTap: on && widget.onPrevious != null ? _press : null),
+            _Key(glyph: _Transport.rewind, onHold: on ? _startScan : null, onRelease: _endScan, dir: -1),
+            _Key(glyph: playing ? _Transport.pause : _Transport.play, onTap: on ? _press : null, wide: true),
+            _Key(glyph: _Transport.stop, onTap: on ? _press : null),
+            _Key(glyph: _Transport.fastForward, onHold: on ? _startScan : null, onRelease: _endScan, dir: 1),
+            _Key(glyph: _Transport.next, onTap: on && widget.onNext != null ? _press : null, last: true),
+          ],
+        ),
+        const SizedBox(height: 3),
+        Row(
+          children: [
+            Expanded(
+              child: Win98Bevel(
+                style: BevelStyle.shallow,
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                child: Text(status, maxLines: 1, softWrap: false, overflow: TextOverflow.clip),
+              ),
+            ),
+            const SizedBox(width: 2),
+            Win98Bevel(
+              style: BevelStyle.shallow,
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              child: Text('${_clock(pos)} / ${_clock(total)}', maxLines: 1, softWrap: false),
+            ),
+          ],
+        ),
       ],
     );
   }
@@ -280,7 +300,15 @@ class _Win98MediaPlayerState extends State<Win98MediaPlayer> {
 
 /// One transport key. Tap keys fire on release; scan keys work while held.
 class _Key extends StatelessWidget {
-  const _Key({required this.glyph, this.onTap, this.onHold, this.onRelease, this.dir = 0, this.wide = false});
+  const _Key({
+    required this.glyph,
+    this.onTap,
+    this.onHold,
+    this.onRelease,
+    this.dir = 0,
+    this.wide = false,
+    this.last = false,
+  });
 
   final _Transport glyph;
   final ValueChanged<_Transport>? onTap;
@@ -288,6 +316,9 @@ class _Key extends StatelessWidget {
   final VoidCallback? onRelease;
   final int dir;
   final bool wide;
+
+  /// The last key in the row: no gap after it, so the row ends flush.
+  final bool last;
 
   @override
   Widget build(BuildContext context) {
@@ -309,7 +340,7 @@ class _Key extends StatelessWidget {
     return Expanded(
       flex: wide ? 3 : 2,
       child: Padding(
-        padding: const EdgeInsets.only(right: 2),
+        padding: EdgeInsets.only(right: last ? 0 : 2),
         child: onHold == null
             ? button
             : Listener(

@@ -1272,7 +1272,11 @@ Future<int?> showWin98MessageBox(
         child: Material(
           type: MaterialType.transparency,
           child: SizedBox(
-            width: math.min(320, MediaQuery.sizeOf(context).width - 32),
+            // (in the scale's units, inside the monitor's glass)
+            width: math.min(
+              320,
+              MediaQuery.sizeOf(context).width / Win98Scale.factorFor(MediaQuery.sizeOf(context)) - 44,
+            ),
             child: Win98Glass(
               child: Win98Bevel(
                 style: BevelStyle.window,
@@ -1427,6 +1431,22 @@ class _RadioPainter extends CustomPainter {
   bool shouldRepaint(_RadioPainter old) => old.selected != selected;
 }
 
+/// An etched horizontal line (a grey one over a white one), as between
+/// groups of controls in a Win98 dialog or menu.
+class Win98Divider extends StatelessWidget {
+  const Win98Divider({super.key});
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Container(height: 1, color: W98.shadow),
+      Container(height: 1, color: W98.white),
+    ],
+  );
+}
+
 /// Labelled etched group box ("frame" in VB terms).
 class Win98GroupBox extends StatelessWidget {
   const Win98GroupBox({super.key, required this.label, required this.child});
@@ -1497,18 +1517,23 @@ Future<T?> showWin98Window<T>(
           child: Material(
             type: MaterialType.transparency,
             child: Win98Glass(
-              child: SizedBox(
-                width: math.min(width, MediaQuery.sizeOf(context).width - 24),
-                child: Win98Bevel(
-                  style: BevelStyle.window,
-                  padding: const EdgeInsets.all(3),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Win98TitleBar(title: title, icon: icon, onClose: () => Navigator.of(context).pop()),
-                      DefaultTextStyle(style: W98.text, child: builder(context)),
-                    ],
+              // (measured inside the scale, and kept inside the monitor's
+              // glass: sized from the phone's own width, a window ran out
+              // over the bezel once scaled up)
+              child: Builder(
+                builder: (context) => SizedBox(
+                  width: math.min(width, MediaQuery.sizeOf(context).width - 44),
+                  child: Win98Bevel(
+                    style: BevelStyle.window,
+                    padding: const EdgeInsets.all(3),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Win98TitleBar(title: title, icon: icon, onClose: () => Navigator.of(context).pop()),
+                        DefaultTextStyle(style: W98.text, child: builder(context)),
+                      ],
+                    ),
                   ),
                 ),
               ),

@@ -1063,13 +1063,20 @@ class _HudOverlay extends ConsumerWidget {
                   Alignment.topRight,
                 ),
               ),
+            // The zoom bar where the tape puts it: centred a little below the
+            // top of the picture as it's held, so sideways it runs along the
+            // frame's upper long edge (it sat on the portrait top, which held
+            // sideways is a side), as long as the tape's (42% of the width).
             if (digital && spec.zoom != null)
-              Positioned(
-                left: 0,
-                right: 0,
-                top: box.maxHeight * 0.12,
-                child: Center(
-                  child: turn(_ZoomIndicator(bar: spec.recordsVideo, short: short)),
+              _zoomAt(
+                box,
+                q,
+                turn(
+                  _ZoomIndicator(
+                    bar: spec.recordsVideo,
+                    short: short,
+                    track: (q.isOdd ? box.maxHeight : box.maxWidth) * 0.42,
+                  ),
                 ),
               ),
             if (timestamp && spec.supportsTimestamp)
@@ -1088,13 +1095,29 @@ class _HudOverlay extends ConsumerWidget {
   }
 }
 
+/// [child] centred along the edge that's the top of the picture as held
+/// ([q] quarter turns), 12% of the picture's height in from it.
+Widget _zoomAt(BoxConstraints box, int q, Widget child) {
+  final inset = (q.isOdd ? box.maxWidth : box.maxHeight) * 0.12;
+  final c = Center(child: child);
+  return switch (q % 4) {
+    1 => Positioned(top: 0, bottom: 0, right: inset, child: c),
+    2 => Positioned(left: 0, right: 0, bottom: inset, child: c),
+    3 => Positioned(top: 0, bottom: 0, left: inset, child: c),
+    _ => Positioned(left: 0, right: 0, top: inset, child: c),
+  };
+}
+
 /// Shows while the zoom motor runs and briefly after: a sliding W-T bar on
 /// the camcorder's OSD, a plain "2.4X" readout on the stills cameras.
 class _ZoomIndicator extends ConsumerStatefulWidget {
-  const _ZoomIndicator({required this.bar, required this.short});
+  const _ZoomIndicator({required this.bar, required this.short, required this.track});
 
   final bool bar;
   final double short;
+
+  /// The W-T track's length.
+  final double track;
 
   @override
   ConsumerState<_ZoomIndicator> createState() => _ZoomIndicatorState();
@@ -1134,7 +1157,7 @@ class _ZoomIndicatorState extends ConsumerState<_ZoomIndicator> {
                 PixelText('W', dot: dot, color: Colors.white, shadow: Colors.black),
                 SizedBox(width: dot * 3),
                 CustomPaint(
-                  size: Size(widget.short * 0.42, dot * 7),
+                  size: Size(widget.track, dot * 7),
                   painter: _ZoomBarPainter(fraction: zoom.fraction, dot: dot),
                 ),
                 SizedBox(width: dot * 3),

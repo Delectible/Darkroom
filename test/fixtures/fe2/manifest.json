@@ -1,0 +1,232 @@
+[
+ {
+  "name": "sunny_day",
+  "stock": "sunny100",
+  "seed": 1000,
+  "proxy": 60,
+  "shot": {
+   "ev": 13.0,
+   "light": "day",
+   "phone": true,
+   "glass": null,
+   "flash": false
+  },
+  "meter": {
+   "ref": -1.913973093032837,
+   "mean": [
+    0.2891065180301666,
+    0.37772488594055176,
+    0.4736885726451874
+   ],
+   "white": 0.9807762503623962
+  },
+  "exposure": 0.33
+ },
+ {
+  "name": "soft_shade_lilac",
+  "stock": "soft400",
+  "seed": 1001,
+  "proxy": 60,
+  "shot": {
+   "ev": 12.0,
+   "light": "shade",
+   "phone": true,
+   "glass": "lilac",
+   "flash": false
+  },
+  "meter": {
+   "ref": -1.918985366821289,
+   "mean": [
+    0.12170233577489853,
+    0.16929090023040771,
+    0.5194860100746155
+   ],
+   "white": 0.9403881430625916
+  },
+  "exposure": 0.33
+ },
+ {
+  "name": "summer_tungsten_honey",
+  "stock": "summer200",
+  "seed": 1002,
+  "proxy": 60,
+  "shot": {
+   "ev": 8.0,
+   "light": "tungsten",
+   "phone": true,
+   "glass": "honey",
+   "flash": false
+  },
+  "meter": {
+   "ref": -1.933319330215454,
+   "mean": [
+    0.18586285412311554,
+    0.09601797163486481,
+    0.03349747881293297
+   ],
+   "white": 1.0047757625579834
+  },
+  "exposure": 0.33
+ },
+ {
+  "name": "neon_flash",
+  "stock": "neon800t",
+  "seed": 1003,
+  "proxy": 60,
+  "shot": {
+   "ev": 7.0,
+   "light": "tungsten",
+   "phone": true,
+   "glass": null,
+   "flash": true
+  },
+  "meter": {
+   "ref": -1.9471391439437866,
+   "mean": [
+    0.17177538573741913,
+    0.3692086338996887,
+    0.9835022687911987
+   ],
+   "white": 0.9772137403488159
+  },
+  "exposure": 0.33
+ },
+ {
+  "name": "postcard_sunset",
+  "stock": "postcard50",
+  "seed": 1004,
+  "proxy": 60,
+  "shot": {
+   "ev": 14.0,
+   "light": "day",
+   "phone": false,
+   "glass": "sunset",
+   "flash": false
+  },
+  "meter": {
+   "ref": 0.0,
+   "mean": [
+    0.20188499987125397,
+    0.14681270718574524,
+    0.16097517311573029
+   ],
+   "white": 0.0
+  },
+  "exposure": 0.0
+ },
+ {
+  "name": "noir_rose",
+  "stock": "noir400",
+  "seed": 1005,
+  "proxy": 60,
+  "shot": {
+   "ev": 12.0,
+   "light": "day",
+   "phone": true,
+   "glass": "rose",
+   "flash": false
+  },
+  "meter": {
+   "ref": -1.905864953994751,
+   "mean": [
+    0.1807856410741806,
+    0.07243875414133072,
+    0.5115332007408142
+   ],
+   "white": 0.9902238249778748
+  },
+  "exposure": 0.33
+ },
+ {
+  "name": "noir_lagoon",
+  "stock": "noir400",
+  "seed": 1006,
+  "proxy": 60,
+  "shot": {
+   "ev": 13.0,
+   "light": "day",
+   "phone": true,
+   "glass": "lagoon",
+   "flash": false
+  },
+  "meter": {
+   "ref": -1.9145325422286987,
+   "mean": [
+    0.032655268907547,
+    0.15437990427017212,
+    0.04143517464399338
+   ],
+   "white": 0.9884316921234131
+  },
+  "exposure": 0.33
+ },
+ {
+  "name": "instant_day",
+  "stock": "instant",
+  "seed": 1007,
+  "proxy": 50,
+  "shot": {
+   "ev": 11.0,
+   "light": "day",
+   "phone": true,
+   "glass": null,
+   "flash": false
+  },
+  "meter": {
+   "ref": -1.8869924545288086,
+   "mean": [
+    0.26926329731941223,
+    0.3398953080177307,
+    0.42111721634864807
+   ],
+   "white": 0.0
+  },
+  "exposure": 0.0
+ },
+ {
+  "name": "snapshot_rose",
+  "stock": "snapshot27",
+  "seed": 1008,
+  "proxy": 60,
+  "shot": {
+   "ev": 15.0,
+   "light": "day",
+   "phone": true,
+   "glass": "rose",
+   "flash": false
+  },
+  "meter": {
+   "ref": -1.9298635721206665,
+   "mean": [
+    0.110243059694767,
+    0.09856104850769043,
+    0.1628190279006958
+   ],
+   "white": 0.9494615793228149
+  },
+  "exposure": 1.965729692048841
+ },
+ {
+  "name": "sunny_big_honey",
+  "stock": "sunny100",
+  "seed": 1009,
+  "proxy": 120,
+  "shot": {
+   "ev": 12.0,
+   "light": "overcast",
+   "phone": true,
+   "glass": "honey",
+   "flash": false
+  },
+  "meter": {
+   "ref": -1.959018588066101,
+   "mean": [
+    0.14113709330558777,
+    0.10182750970125198,
+    0.05833767354488373
+   ],
+   "white": 0.9669776558876038
+  },
+  "exposure": 0.33
+ }
+]

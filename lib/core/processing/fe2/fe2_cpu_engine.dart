@@ -1,0 +1,78 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'fe2_cpu.dart';
+import 'fe2_math.dart';
+import 'fe2_pack.dart';
+import 'fe2_program.dart';
+
+/// Film Engine 2 on the CPU, start to finish (isolate-safe): the metering
+/// copy for every frame, and the whole frame when the GPU can't.
+class Fe2Cpu {
+  const Fe2Cpu._();
+
+  /// The whole-frame numbers, from the chain on a copy of [rgb] (8-bit sRGB,
+  /// already at the scan size) shrunk by a whole factor to about the pack's
+  /// proxy size. Also returns that copy's picture (8-bit RGB) for checking
+  /// the full render against.
+  static (Fe2Meter, Uint8List, int, int) measure(
+    Fe2Pack pack,
+    Fe2Stock stock,
+    Fe2Shot shot,
+    Uint8List rgb,
+    int width,
+    int height, {
+    int? proxy,
+  }) {
+    final f = math.max(1, math.min(width, height) ~/ (proxy ?? pack.proxy));
+    final lw = (width + f - 1) ~/ f, lh = (height + f - 1) ~/ f;
+    final lut = Float64List(256);
+    for (var i = 0; i < 256; i++) {
+      final v = i / 255;
+      lut[i] = v <= 0.04045 ? v / 12.92 : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
+    }
+    final small = Float32List(lw * lh * 4);
+    final inv = 1 / (f * f);
+    for (var y = 0; y < lh; y++) {
+      for (var x = 0; x < lw; x++) {
+        var r = 0.0, g = 0.0, b = 0.0;
+        for (var j = 0; j < f; j++) {
+          final row = (y * f + j < height ? y * f + j : height - 1) * width;
+          for (var i = 0; i < f; i++) {
+            final p = (row + (x * f + i < width ? x * f + i : width - 1)) * 3;
+            r += lut[rgb[p]];
+            g += lut[rgb[p + 1]];
+            b += lut[rgb[p + 2]];
+          }
+        }
+        final q = (y * lw + x) * 4;
+        small[q] = r * inv;
+        small[q + 1] = g * inv;
+        small[q + 2] = b * inv;
+      }
+    }
+    final dev = Fe2CpuDevice();
+    final frame = Fe2Frame(pack, stock, shot, lw, lh);
+    final prog = Fe2Program(dev, frame, seed: 0, measure: dev, grain: false);
+    final (out, meter) = prog.render(dev.linear(small, lw, lh), linear: true);
+    return (meter, dev.bytes(out), lw, lh);
+  }
+
+  /// The whole frame on the CPU: 8-bit RGB out, the same size.
+  static Uint8List develop(
+    Fe2Pack pack,
+    Fe2Stock stock,
+    Fe2Shot shot,
+    Uint8List rgb,
+    int width,
+    int height,
+    Fe2Meter meter, {
+    required int seed,
+    Fe2CpuDevice? device,
+  }) {
+    final dev = device ?? Fe2CpuDevice();
+    final frame = Fe2Frame(pack, stock, shot, width, height);
+    final (out, _) = Fe2Program(dev, frame, seed: seed, meter: meter).render(dev.source(rgb, width, height));
+    return dev.bytes(out);
+  }
+}

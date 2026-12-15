@@ -1,0 +1,262 @@
+import 'dart:math' as math;
+
+import 'fe2_pack.dart';
+
+/// Everything the phone tells Film Engine 2 about one photo (the lab's Shot).
+class Fe2Shot {
+  const Fe2Shot({
+    this.ev,
+    this.light = 'day',
+    this.phone = true,
+    this.phoneKeep = 0.3,
+    this.glass,
+    this.flash = false,
+  });
+
+  /// Scene EV at ISO 100; null = unknown (the camera is taken to have
+  /// exposed it as it meant to).
+  final double? ev;
+
+  /// Light source (Fe2Pack.lights): day, shade, overcast, tungsten, ...
+  final String light;
+
+  /// A phone photo (multi-frame, tone-mapped) rather than a camera file.
+  final bool phone;
+
+  /// Share of the light's cast the phone left in.
+  final double phoneKeep;
+
+  /// The Colour filter lens's glass (a key of Fe2Stock.glass), or null.
+  final String? glass;
+
+  /// The flash fired: daylight on the subject, exposed as the camera means.
+  final bool flash;
+}
+
+/// The engine's whole-frame numbers, from the small metering copy.
+class Fe2Meter {
+  const Fe2Meter({required this.ref, required this.mean, required this.white});
+
+  /// Middle of undo_phone's large-scale brightness (log2).
+  final double ref;
+
+  /// The lens's average light (for veiling glare).
+  final List<double> mean;
+
+  /// The scanner's brightest highlights (99.5th percentile).
+  final double white;
+
+  Map<String, Object> toJson() => {'ref': ref, 'mean': mean, 'white': white};
+}
+
+const double log2of10 = 0.30102999566398120; // log10(2): stops -> log10 exposure
+
+double softplus(double u) => u > 0 ? u + math.log(1 + math.exp(-u)) : math.log(1 + math.exp(u));
+double sigmoid(double u) => 1 / (1 + math.exp(-u));
+double log2(double v) => math.log(v) / math.ln2;
+double exp2(double v) => math.pow(2.0, v).toDouble();
+
+/// Per-shot values of the chain: exposure, casts, the lab's printer lights,
+/// the black point, grain scales (the lab's per-frame scalar maths).
+class Fe2Frame {
+  Fe2Frame(this.pack, this.stock, this.shot, this.width, this.height) {
+    final cam = stock.camera;
+    final n = stock.layers;
+    short = math.min(width, height);
+    pxMm = short / stock.frameMm;
+    pxUm = 1000 / pxMm;
+    glassTable = shot.glass == null ? null : stock.glass[shot.glass];
+
+    // light_cast
+    final light = shot.flash ? 'day' : shot.light;
+    final cast = pack.lights[light] ?? pack.lights['day']!;
+    final film = stock.tungsten ? pack.lights['tungsten']! : pack.lights['day']!;
+    recorded = [for (var c = 0; c < 3; c++) cast[c] - film[c]];
+    castMult = [for (var c = 0; c < 3; c++) exp2(cast[c] * (1 - shot.phoneKeep) - film[c])];
+
+    // exposure
+    final g = glassTable;
+    glassCast = g == null ? null : [for (var c = 0; c < 3; c++) g.mid[c] / math.ln2];
+    if (g == null) {
+      glassFactor = 0;
+    } else {
+      var t = 0.0;
+      for (var c = 0; c < 3; c++) {
+        t += pack.rec709[c] * math.exp(g.mid[c]);
+      }
+      glassFactor = -log2(t);
+    }
+    final iso = log2(stock.iso / 100);
+    final lo = log2(cam.aperture * cam.aperture / cam.slowest) - iso;
+    double err;
+    final ev = shot.ev;
+    if (cam.fixed) {
+      err = (ev ?? lo) - glassFactor - lo + cam.bias;
+    } else {
+      final hi = log2(cam.smallest * cam.smallest / cam.fastest) - iso;
+      err = ev == null ? cam.bias : ev - glassFactor - (ev - glassFactor).clamp(lo, hi) + cam.bias;
+    }
+    if (shot.flash) err = cam.bias;
+    exposure = err.clamp(-3.0, 5.0);
+    exposureMult = exp2(exposure + glassFactor);
+
+    // paper grade (black and white through a glass)
+    paperGamma = (stock.isMono ? g?.paperGamma : null) ?? stock.paperGamma;
+    paperT0 = (stock.isMono ? g?.paperT0 : null) ?? stock.paperT0;
+
+    // view: printer lights or a slide's scanner nudge, and the frame's black
+    final lift = (stock.labExposure * exposure).clamp(-stock.labRange, stock.labRange);
+    labLift = lift;
+    if (!stock.reversal) {
+      final alpha = recorded[0] - recorded[2] > 0 ? stock.labColour : stock.labCool;
+      final grey = List<double>.filled(3, 0);
+      for (var c = 0; c < 3; c++) {
+        var tilt = alpha * recorded[c];
+        if (glassCast != null) tilt += stock.labGlass * (glassCast![c] + glassFactor);
+        grey[c] = stock.isMono ? pack.grey * exp2(lift) : pack.grey * exp2(lift + tilt);
+      }
+      final x = exposePixel(grey[0], grey[1], grey[2]);
+      printer = [for (var c = 0; c < n; c++) curve(x[c], c)];
+      shift = const [0, 0, 0];
+      base = 0;
+    } else {
+      printer = const [0, 0, 0];
+      final frac = exposure.abs() > 1e-3 ? lift / exposure : 0.0;
+      shift = [for (var c = 0; c < 3; c++) (curve(exposure * log2of10, c) - curve(0, c)) * frac];
+      base = stock.dmin.reduce(math.min);
+    }
+    final unexposed = stock.reversal ? stock.dmax : stock.dmin;
+    final black = finish(look([for (var c = 0; c < n; c++) unexposed[c]]));
+    final mean = (black[0] + black[1] + black[2]) / 3;
+    blackPoint = [for (var c = 0; c < 3; c++) black[c] + stock.blackTint * (mean - black[c])];
+
+    // grain
+    grainSigma = stock.rms / 1000 * math.sqrt(1810.0 / (pxUm * pxUm));
+    grainSizes = [for (final u in stock.grainUm) u / pxUm];
+    wf = List<double>.filled(3, 0);
+    ws = List<double>.filled(3, 0);
+    for (var c = 0; c < n; c++) {
+      final p = pops(-stock.toe[c]);
+      wf[c] = stock.fastShare / math.max(p.$1, 1e-4);
+      ws[c] = (1 - stock.fastShare) / math.max(p.$2, 1e-4);
+    }
+  }
+
+  final Fe2Pack pack;
+  final Fe2Stock stock;
+  final Fe2Shot shot;
+  final int width, height;
+  late final int short;
+  late final double pxMm, pxUm;
+  late final Fe2GlassTable? glassTable;
+  late final List<double> recorded, castMult;
+  late final List<double>? glassCast;
+  late final double glassFactor, exposure, exposureMult, labLift;
+  late final List<double> paperGamma, paperT0, printer, shift, blackPoint;
+  late final double base;
+  late final double grainSigma;
+  late final List<double> grainSizes, wf, ws;
+
+  /// Lens r^2 (1 at the corners) of pixel (x, y).
+  double r2(int x, int y) {
+    final cy = (height - 1) / 2, cx = (width - 1) / 2;
+    return ((y - cy) * (y - cy) + (x - cx) * (x - cx)) / (cy * cy + cx * cx);
+  }
+
+  /// Light -> log10 exposure of each layer, relative to grey (one pixel).
+  List<double> exposePixel(double r, double g, double b) => exposeWith(stock, pack.grey, r, g, b);
+
+  static double _fold(double e) => 0.5 * (e + math.sqrt(e * e + 1e-6));
+
+  static List<double> exposeWith(Fe2Stock st, double grey, double r, double g, double b) {
+    if (st.isMono) {
+      final e = _fold(st.monoWeights[0] * r + st.monoWeights[1] * g + st.monoWeights[2] * b);
+      final x = _log10(math.max(e, 1e-6) / grey);
+      return [x, x, x];
+    }
+    final m = st.matrix;
+    final x = <double>[
+      for (var c = 0; c < 3; c++)
+        _log10(math.max(_fold(m[c][0] * r + m[c][1] * g + m[c][2] * b), 1e-6) / grey),
+    ];
+    if (st.interimage == 0) return x;
+    final t = (st.toe[0] + st.toe[1] + st.toe[2]) / 3;
+    final n = _median3(x[0], x[1], x[2]);
+    final w = sigmoid((n - t - 0.9) / 0.35) / sigmoid((-t - 0.9) / 0.35);
+    for (var c = 0; c < 3; c++) {
+      x[c] = n + (1 + st.interimage * w) * (x[c] - n);
+    }
+    final a = st.inhibit;
+    final y = [x[0], x[1], x[2]];
+    for (var c = 0; c < 3; c++) {
+      var s = 0.0;
+      for (var j = 0; j < 3; j++) {
+        final gap = y[j] - y[c];
+        if (gap > 0) s += gap * a[c][j];
+      }
+      x[c] = y[c] - w * s;
+    }
+    return x;
+  }
+
+  static double _median3(double a, double b, double c) =>
+      math.max(math.min(a, b), math.min(math.max(a, b), c));
+  static double _log10(double v) => math.log(v) / math.ln10;
+
+  /// Density of layer c at log exposure x.
+  double curve(double x, int c) {
+    final s = stock;
+    final rise =
+        s.toeSoft * softplus((x - s.toe[c]) / s.toeSoft) -
+        s.shoulderSoft * softplus((x - s.shoulder[c]) / s.shoulderSoft);
+    if (!s.reversal) return s.dmin[c] + s.gamma[c] * rise;
+    return math.max(s.dmax[c] - s.gamma[c] * rise, s.dmin[c]);
+  }
+
+  /// Print density above paper white for channel c at print log exposure x.
+  double paperAbove(double x, int c) {
+    final g = paperGamma[c];
+    final span = (stock.paperDmax - stock.paperDmin) / g;
+    final t0 = paperT0[c];
+    final wt = stock.paperToe, ws = stock.paperShoulder;
+    return g * (wt * softplus((x - t0) / wt) - ws * softplus((x - t0 - span) / ws));
+  }
+
+  /// Layer densities -> density above white of the viewed picture (before dyes).
+  List<double> look(List<double> d) {
+    final n = stock.layers;
+    if (!stock.reversal) return [for (var c = 0; c < n; c++) paperAbove(-(d[c] - printer[c]), c)];
+    return [for (var c = 0; c < n; c++) d[c] - shift[c] - base];
+  }
+
+  /// Dyes and tint: viewed densities -> display density (r, g, b).
+  List<double> finish(List<double> dv) {
+    final t = stock.tint;
+    if (stock.isMono) return [dv[0] + t[0], dv[0] + t[1], dv[0] + t[2]];
+    final m = dyesNormalised;
+    return [for (var c = 0; c < 3; c++) m[c][0] * dv[0] + m[c][1] * dv[1] + m[c][2] * dv[2] + t[c]];
+  }
+
+  late final List<List<double>> dyesNormalised = [
+    for (final r in stock.dyes) [for (final v in r) v / (r[0] + r[1] + r[2])],
+  ];
+
+  /// How developed the fast and slow grain populations are at u above the toe.
+  (double, double) pops(double u) {
+    var pf = sigmoid((u - 0.1) / 0.25);
+    var ps = sigmoid((u - stock.fastUntil - 0.6) / 0.35);
+    var lift = 1.0;
+    if (stock.reversal) {
+      pf = 1 - pf;
+      ps = 1 - ps;
+    } else {
+      final l = 1 + 2.5 * sigmoid((0.85 - u) / 0.22) * sigmoid((u - 0.3) / 0.12);
+      lift = l * l;
+    }
+    return (pf * (1 - 0.9 * pf) * lift, ps * (1 - 0.9 * ps));
+  }
+
+  /// The scanner's lift of a frame whose highlights print grey.
+  double whiteGain(double white) =>
+      stock.scanWhite == 0 ? 1.0 : (stock.scanWhite / math.max(white, 1e-4)).clamp(1.0, 1.26);
+}

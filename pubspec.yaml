@@ -103,6 +103,7 @@ flutter:
     - assets/samples/
     - assets/speed_plans/
     - assets/haptics/
+    - assets/film_engine/
     # the 3D bodies' layout and studio (the .glb models become Flutter
     # Scene packages via hook/build.dart, under flutter_scene_generated/)
     - assets/body3d/manifest.json
@@ -164,3 +165,20 @@ flutter:
     - shaders/crt_bulge.frag
     - shaders/win98_pixels.frag
     - shaders/lens.frag
+    # Film Engine 2 (lib/core/processing/fe2/)
+    - shaders/fe2/prep.frag
+    - shaders/fe2/down.frag
+    - shaders/fe2/blur.frag
+    - shaders/fe2/undo.frag
+    - shaders/fe2/light.frag
+    - shaders/fe2/glow.frag
+    - shaders/fe2/soft.frag
+    - shaders/fe2/lens.frag
+    - shaders/fe2/lens2.frag
+    - shaders/fe2/halation.frag
+    - shaders/fe2/sharp.frag
+    - shaders/fe2/expose.frag
+    - shaders/fe2/noise.frag
+    - shaders/fe2/develop.frag
+    - shaders/fe2/view.frag
+    - shaders/fe2/scan.frag

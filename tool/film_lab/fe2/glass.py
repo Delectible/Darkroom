@@ -154,8 +154,8 @@ def through(lin, t):
 
 
 def blur(img, sigma):
-    import cv2
-    return cv2.GaussianBlur(img, (0, 0), sigma) if sigma > 0.3 else img
+    from .ops import blur as b
+    return b(img, sigma)
 
 
 def apply(lin, name, stock, short_px, report):

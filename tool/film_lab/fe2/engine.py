@@ -19,6 +19,7 @@ import cv2
 import numpy as np
 
 from . import glass as glass_stage
+from . import ops
 
 LOG2_10 = math.log10(2.0)          # stops -> log10 exposure
 GREY = 0.18
@@ -51,18 +52,10 @@ def lin_to_srgb(v):
 
 
 def blur(img, sigma):
-    """Gaussian blur, sigma in pixels; big sigmas go through a smaller copy."""
-    if sigma < 0.25:
-        return img
+    """Gaussian blur, sigma in pixels (ops.blur: wide ones on a shrunk copy)."""
     if img.ndim == 3 and img.shape[2] == 1:
         return blur(img[..., 0], sigma)[..., None]
-    if sigma <= 12:
-        return cv2.GaussianBlur(img, (0, 0), sigma, borderType=cv2.BORDER_REFLECT)
-    f = sigma / 6.0
-    h, w = img.shape[:2]
-    small = cv2.resize(img, (max(1, int(w / f)), max(1, int(h / f))), interpolation=cv2.INTER_AREA)
-    small = cv2.GaussianBlur(small, (0, 0), 6.0, borderType=cv2.BORDER_REFLECT)
-    return cv2.resize(small, (w, h), interpolation=cv2.INTER_LINEAR)
+    return ops.blur(img, sigma)
 
 
 def softplus(u):
@@ -218,6 +211,7 @@ class Shot:
     source: str = 'phone'         # 'phone' (multi-frame, tone-mapped) or 'camera'
     phone_keep: float = 0.3       # share of the light's cast the phone left in
     glass: str = None             # Colour filter lens glass (fe2.glass.GLASSES), or None
+    flash: bool = False           # the flash fired: the subject is lit by daylight-balanced flash
 
 
 @dataclass
@@ -231,7 +225,7 @@ class Report:
 # --------------------------------------------------------------------------
 # stages
 
-def undo_phone(lin, shot, short_px):
+def undo_phone(lin, shot, short_px, meter):
     """Phone photos are tone-mapped: blown highlights, squeezed contrast.
     Give blown areas back some energy (only where the light itself clipped,
     judged by luminance, so a deep blue sky with a clipped blue channel is
@@ -263,14 +257,18 @@ def undo_phone(lin, shot, short_px):
     if shot.source == 'phone':
         ly = np.log2(np.maximum((out * REC709).sum(2), 1e-4))
         base = blur(ly, short_px * 0.04)
-        ref = float(np.median(base))
+        if 'ref' not in meter:
+            meter['ref'] = float(np.median(base))
+        ref = meter['ref']
         out *= np.exp2(0.28 * (base - ref))[..., None]
     return out
 
 
 def light_cast(lin, shot, stock, report):
     """Put back the cast the phone removed, as the film sees it."""
-    cast = np.array(LIGHTS.get(shot.light, LIGHTS['day']), np.float32)
+    # Flash is daylight: on the subject it outshines the room's light.
+    light = 'day' if shot.flash else shot.light
+    cast = np.array(LIGHTS.get(light, LIGHTS['day']), np.float32)
     film = np.array(LIGHTS['tungsten'] if stock.balance == 'tungsten' else LIGHTS['day'], np.float32)
     recorded = cast - film                               # what reaches the film
     restore = cast * (1 - shot.phone_keep) - film        # from the phone's version
@@ -278,7 +276,7 @@ def light_cast(lin, shot, stock, report):
     return lin * np.exp2(restore)[None, None, :]
 
 
-def lens(lin, cam, stock, px_mm):
+def lens(lin, cam, stock, px_mm, meter):
     h, w = lin.shape[:2]
     r2 = radius2(h, w)
     if cam.distortion or cam.lateral_ca:
@@ -287,14 +285,15 @@ def lens(lin, cam, stock, px_mm):
         out = np.empty_like(lin)
         for c, ca in enumerate((cam.lateral_ca, 0.0, -cam.lateral_ca)):
             k = (1 + cam.distortion * r2) / (1 + cam.distortion) + ca
-            out[..., c] = cv2.remap(lin[..., c], cx + (xx - cx) * k, cy + (yy - cy) * k,
-                                    cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+            out[..., c] = ops.remap(lin[..., c], cx + (xx - cx) * k, cy + (yy - cy) * k)
         lin = out
     lin = lin * np.exp2(-cam.vignette * r2)[..., None]
     if cam.glow:
         lin = lin + cam.glow * blur(lin, cam.glow_mm * px_mm)
+    if 'mean' not in meter:
+        meter['mean'] = lin.mean(axis=(0, 1), dtype=np.float64).astype(np.float32)
     if cam.glare:
-        lin = lin * (1 - cam.glare) + cam.glare * lin.mean(axis=(0, 1))[None, None, :]
+        lin = lin * (1 - cam.glare) + cam.glare * meter['mean'][None, None, :]
     return lin, r2
 
 
@@ -313,6 +312,10 @@ def exposure(cam, stock, shot, report):
     if cam.mode != 'fixed':
         cam_ev = min(max(shot.ev - factor, lo), hi)
     err = shot.ev - factor - cam_ev + cam.bias
+    if shot.flash:
+        # The flash is sized for the frame: the subject comes out as the
+        # camera means it to, whatever the room's light.
+        err = cam.bias
     report.glass_factor = factor
     # Never worse than 3 stops under: below that the app fires the flash
     # (or the shot would be unusable), so the engine stops there.
@@ -336,21 +339,29 @@ def system_sigmas(f50, px_mm):
 
 
 def sharpness(lin, stock, cam, px_mm, r2):
-    """Optical + emulsion sharpness, per layer, before grain forms."""
-    out = np.empty_like(lin)
-    edge = np.clip(r2, 0, 1)[..., None] if cam.lens_f50_edge < cam.lens_f50 else None
-    for c in range(lin.shape[2]):
-        f_film = stock.f50[min(c, len(stock.f50) - 1)]
-        f_c = 1 / math.sqrt(1 / f_film ** 2 + 1 / cam.lens_f50 ** 2)
-        (a1, s1), (a2, s2) = system_sigmas(f_c, px_mm)
-        ch = lin[..., c]
-        out[..., c] = a1 * blur(ch, s1) + a2 * blur(ch, s2)
-        if edge is not None:
-            f_e = 1 / math.sqrt(1 / f_film ** 2 + 1 / cam.lens_f50_edge ** 2)
-            (b1, t1), (b2, t2) = system_sigmas(f_e, px_mm)
-            soft = b1 * blur(ch, t1) + b2 * blur(ch, t2)
-            out[..., c] = out[..., c] * (1 - edge[..., 0]) + soft * edge[..., 0]
-    return out
+    """Optical + emulsion sharpness, per layer, before grain forms. Each layer
+    is two Gaussians (system_sigmas); towards the corners the softer edge
+    lens takes over."""
+    n = lin.shape[2]
+
+    def sigmas(lens_f50):
+        s1, s2 = [], []
+        for c in range(n):
+            f_film = stock.f50[min(c, len(stock.f50) - 1)]
+            f_c = 1 / math.sqrt(1 / f_film ** 2 + 1 / lens_f50 ** 2)
+            (_, a), (_, b) = system_sigmas(f_c, px_mm)
+            s1.append(a)
+            s2.append(b)
+        return s1, s2
+
+    def two(s1, s2):
+        return 0.38 * ops.gauss(lin, s1) + 0.62 * ops.gauss(lin, s2)
+
+    out = two(*sigmas(cam.lens_f50))
+    if cam.lens_f50_edge < cam.lens_f50:
+        edge = np.clip(r2, 0, 1)[..., None]
+        out = out * (1 - edge) + two(*sigmas(cam.lens_f50_edge)) * edge
+    return out.astype(np.float32)
 
 
 def layer_exposure(lin, stock):
@@ -396,30 +407,30 @@ def curve(x, stock, c):
     return np.maximum(top - g * rise, stock.dmin[c])
 
 
-def grain(dens, x, stock, px_um, rng):
+def grain(dens, x, stock, px_um, seed):
     """Grain formed in the emulsion, in density: two crystal populations whose
     noise follows how much of each has developed (p(1-p)), so shadows get the
-    big fast grains and the grain changes shape with tone."""
+    big fast grains and the grain changes shape with tone. The noise comes
+    from the shared tile (ops.noise), blurred to the dye-cloud size and
+    scaled back to unit variance."""
     h, w, n = dens.shape
     sigma_px = stock.rms / 1000 * math.sqrt(1810.0 / (px_um * px_um))
     sizes = [u / px_um for u in stock.grain_um]
 
     def field(size, k):
-        shared = rng.standard_normal((h, w), dtype=np.float32)
-        out = np.empty((h, w, n), np.float32)
-        rho = stock.grain_shared if n > 1 else 1.0
-        for c in range(n):
-            own = rng.standard_normal((h, w), dtype=np.float32)
-            z = math.sqrt(rho) * shared + math.sqrt(1 - rho) * own
-            z = blur(z, size) if size >= 0.3 else z
-            z /= z.std() + 1e-6
-            # Clumpy specks belong to the dense slow grains; the sparse fast
-            # grains in the shadows read as soft mottle on a scan, not salt.
-            if stock.clump and k == 1:
-                z = z + stock.clump * (z * z - 1)
-                z /= math.sqrt(1 + 2 * stock.clump ** 2)
-            out[..., c] = z
-        return out
+        t = ops.noise(h, w, seed, k)                     # shared, own r, g, b
+        if n == 1:
+            z = t[..., :1]
+        else:
+            rho = stock.grain_shared
+            z = math.sqrt(rho) * t[..., :1] + math.sqrt(1 - rho) * t[..., 1:4]
+        z = np.ascontiguousarray(z)
+        z = ops.gauss(z, size).reshape(h, w, -1) / np.float32(ops.noise_std(size))
+        # Clumpy specks belong to the dense slow grains; the sparse fast
+        # grains in the shadows read as soft mottle on a scan, not salt.
+        if stock.clump and k == 1:
+            z = (z + stock.clump * (z * z - 1)) / np.float32(math.sqrt(1 + 2 * stock.clump ** 2))
+        return z.astype(np.float32)
 
     fast = field(sizes[0], 0)
     slow = field(sizes[1], 1)
@@ -451,9 +462,9 @@ def grain(dens, x, stock, px_um, rng):
         k = sigma_px * (stock.grain_layers[c] if n > 1 else 1.0)
         out[..., c] += k * (np.sqrt(wf * gf) * fast[..., c] + np.sqrt(ws * gs) * slow[..., c])
     if stock.mottle:
-        m = rng.standard_normal((h // 16 + 1, w // 16 + 1), dtype=np.float32)
-        m = cv2.resize(cv2.GaussianBlur(m, (0, 0), 3), (w, h), interpolation=cv2.INTER_CUBIC)
-        out += (stock.mottle * m / (m.std() + 1e-6))[..., None]
+        m = ops.noise(-(-h // 16), -(-w // 16), seed, 2)[..., 0].copy()
+        m = ops.gauss(m, 3.0) / np.float32(ops.noise_std(3.0))
+        out += (stock.mottle * ops.up(m, 16, w, h))[..., None]
     return out
 
 
@@ -503,11 +514,12 @@ def paper(x, stock, c):
     return stock.paper_dmin + g * raw(x, t0)
 
 
-def develop(x, stock, rng, px_um):
+def develop(x, stock, seed, px_um, with_grain=True):
     """Layer densities with grain and edge effects."""
     n = x.shape[2]
     dens = np.stack([curve(x[..., c], stock, c) for c in range(n)], axis=2)
-    dens = grain(dens, x, stock, px_um, rng)
+    if with_grain:
+        dens = grain(dens, x, stock, px_um, seed)
     return adjacency(dens, stock, px_um)
 
 
@@ -553,7 +565,7 @@ def view(dens, stock, err, report):
     return finish(look(dens))
 
 
-def scan(d, stock, black, sharpen=True):
+def scan(d, stock, black, sharpen=True, meter=None):
     """Lab scanner: a little sharpening in density, then display light with
     the black point set per frame on the film's own black (unexposed film),
     the way lab scanners read the film base: an underexposed frame comes back
@@ -572,16 +584,25 @@ def scan(d, stock, black, sharpen=True):
     # a stop), so clouds look white, not grey. Frames with real highlights
     # (lamps, sun, snow) are left alone.
     if stock.scan_white:
-        small = lin[::4, ::4] @ REC709
-        top = float(np.percentile(small, 99.5))
+        if meter is None:            # chart points (calibration)
+            top = float(np.percentile(lin[::4, ::4] @ REC709, 99.5))
+        else:
+            if 'white' not in meter:
+                meter['white'] = float(np.percentile(lin @ REC709, 99.5))
+            top = meter['white']
         lin = lin * min(max(stock.scan_white / max(top, 1e-4), 1.0), 1.26)
     return stock.scan_black + (1 - stock.scan_black) * lin
 
 
 # --------------------------------------------------------------------------
 
-def render(srgb8, stock: Stock, shot: Shot, seed=1, out_short=None):
-    """Full chain for one photo. srgb8: HxWx3 uint8. Returns (uint8 sRGB, Report)."""
+PROXY = 384     # short side of the metering copy (at least)
+
+
+def render(srgb8, stock: Stock, shot: Shot, seed=1, out_short=None, proxy=None):
+    """Full chain for one photo. srgb8: HxWx3 uint8. Returns (uint8 sRGB, Report).
+    The frame is resized to the stock's scan size in 8-bit sRGB (the app does
+    that before the engine), metered on a small copy, then developed."""
     rep = Report()
     t0 = time.perf_counter()
 
@@ -591,26 +612,54 @@ def render(srgb8, stock: Stock, shot: Shot, seed=1, out_short=None):
         rep.times[name] = round((t - t0) * 1000)
         t0 = t
 
-    rng = np.random.default_rng(seed)
     if shot.glass and stock.type == 'mono':
         stock = glass_stage.grade(stock, shot.glass)
     stock = compile_stock(stock)
-    cam = stock.camera
     h0, w0 = srgb8.shape[:2]
     short = stock.scan_px
     s = short / min(h0, w0)
     w, h = round(w0 * s), round(h0 * s)
-    px_mm = short / stock.frame_mm          # scan pixels per mm of film
-    px_um = 1000 / px_mm
-    lin = srgb_to_lin(srgb8.astype(np.float32) / 255)
-    lin = resize(lin, w, h)
+    src = srgb8 if (w, h) == (w0, h0) else resize(srgb8, w, h)
+    lin = srgb_to_lin(src.astype(np.float32) / 255)
     tick('load')
-    lin = undo_phone(lin, shot, short)
+    meter = measure(lin, stock, shot, proxy or PROXY)
+    tick('meter')
+    out = chain(lin, stock, shot, seed, meter, rep, tick)
+    if out_short and out_short != short:
+        f = out_short / short
+        out = resize(out, round(w * f), round(h * f))
+    u = ops.noise(out.shape[0], out.shape[1], seed, 3)[..., :3]
+    dither = (u * 64) - np.floor(u * 64)
+    srgb = np.clip(np.floor(lin_to_srgb(out) * 255 + dither), 0, 255).astype(np.uint8)
+    rep.meter = meter
+    tick('scan')
+    return srgb, rep
+
+
+def measure(lin, stock, shot, proxy=PROXY):
+    """The engine's whole-frame numbers (undo_phone's middle, the lens's
+    average light for glare, the scanner's white), from the chain run on a
+    copy shrunk by a whole factor to about PROXY px, without grain."""
+    f = max(1, min(lin.shape[:2]) // proxy)
+    meter = {}
+    chain(ops.down(lin, f), stock, shot, 0, meter, Report(), None, with_grain=False)
+    return meter
+
+
+def chain(lin, stock, shot, seed, meter, rep, tick=None, with_grain=True):
+    """Every stage, on linear light of any size (the scan or the meter copy)."""
+    tick = tick or (lambda name: None)
+    cam = stock.camera
+    h, w = lin.shape[:2]
+    short = min(h, w)
+    px_mm = short / stock.frame_mm          # pixels per mm of film
+    px_um = 1000 / px_mm
+    lin = undo_phone(lin, shot, short, meter)
     tick('undo_phone')
     lin = light_cast(lin, shot, stock, rep)
     if shot.glass:
         lin = glass_stage.apply(lin, shot.glass, stock, short, rep)
-    lin, r2 = lens(lin, cam, stock, px_mm)
+    lin, r2 = lens(lin, cam, stock, px_mm, meter)
     tick('lens')
     err = exposure(cam, stock, shot, rep)
     lin = lin * np.float32(2 ** (err + getattr(rep, 'glass_factor', 0.0)))
@@ -619,16 +668,11 @@ def render(srgb8, stock: Stock, shot: Shot, seed=1, out_short=None):
     lin = sharpness(lin, stock, cam, px_mm, r2)
     tick('sharpness')
     x = layer_exposure(lin, stock)
-    dens = develop(x, stock, rng, px_um)
+    dens = develop(x, stock, seed, px_um, with_grain)
     tick('emulsion')
     d = view(dens, stock, err, rep)
     tick('print')
-    out = scan(d, stock, rep.black)
+    out = scan(d, stock, rep.black, meter=meter)
     if shot.glass and stock.type == 'mono':
         out = glass_stage.tone(out, shot.glass)
-    if out_short and out_short != short:
-        f = out_short / short
-        out = resize(out, round(w * f), round(h * f))
-    srgb = (lin_to_srgb(out) * 255 + rng.random(out.shape, dtype=np.float32)).astype(np.uint8)
-    tick('scan')
-    return srgb, rep
+    return out

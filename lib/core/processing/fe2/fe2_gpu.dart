@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:isolate';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -5,20 +7,27 @@ import 'fe2_device.dart';
 import 'fe2_noise.dart';
 
 class Fe2GpuImage implements Fe2Image {
-  Fe2GpuImage(this.image);
+  Fe2GpuImage(ui.Image image) : width = image.width, height = image.height, _image = image, _owner = null;
+  Fe2GpuImage._pending(this.width, this.height, this._owner);
 
-  final ui.Image image;
+  ui.Image? _image;
+  final Fe2GpuDevice? _owner;
+
+  /// The drawn image (after [Fe2GpuDevice.flush]).
+  ui.Image get image => _image ?? (throw StateError('FE2: image read before its pass was drawn'));
 
   @override
-  int get width => image.width;
+  final int width;
   @override
-  int get height => image.height;
+  final int height;
 }
 
 /// Film Engine 2 on the GPU: each pass a fragment shader drawn into a float
-/// render target (dart:ui, Impeller). Main isolate only. Images are queued
-/// as the passes are recorded; the GPU runs them in order and the only wait
-/// is reading the final picture back.
+/// render target (dart:ui, Impeller). Main isolate only. [run] only records
+/// a pass; the passes are drawn when a result is read back ([flush]). With
+/// [pace] set they are drawn one at a time, each finished before the
+/// next, with [pace] awaited in between (the app waits for a screen frame,
+/// so the screen keeps drawing while a picture develops).
 class Fe2GpuDevice implements Fe2Device {
   Fe2GpuDevice._(this._programs, this._tile);
 
@@ -36,6 +45,12 @@ class Fe2GpuDevice implements Fe2Device {
   final _shaders = <ui.FragmentShader>[];
   final _live = <Fe2GpuImage>{};
   int _bytes = 0;
+  final _todo = <ui.Image? Function()>[];
+  final _made = <Fe2GpuImage>[];
+  Future<void>? _flushing;
+
+  /// Awaited between passes; null draws them all at once.
+  Future<void> Function()? pace;
 
   /// Peak bytes of float images alive at once.
   int peakBytes = 0;
@@ -80,14 +95,8 @@ class Fe2GpuDevice implements Fe2Device {
 
   /// The 8-bit source picture (RGB bytes).
   Future<Fe2Image> source(Uint8List rgb, int width, int height) async {
-    final n = width * height;
-    final rgba = Uint8List(n * 4);
-    for (var i = 0; i < n; i++) {
-      rgba[i * 4] = rgb[i * 3];
-      rgba[i * 4 + 1] = rgb[i * 3 + 1];
-      rgba[i * 4 + 2] = rgb[i * 3 + 2];
-      rgba[i * 4 + 3] = 255;
-    }
+    // (in an isolate: a full frame is too long a loop for the screen's thread)
+    final rgba = width * height > 1 << 16 ? await Isolate.run(() => _rgba(rgb)) : _rgba(rgb);
     final buf = await ui.ImmutableBuffer.fromUint8List(rgba);
     final desc = ui.ImageDescriptor.raw(
       buf,
@@ -105,6 +114,18 @@ class Fe2GpuDevice implements Fe2Device {
     return img;
   }
 
+  static Uint8List _rgba(Uint8List rgb) {
+    final n = rgb.length ~/ 3;
+    final rgba = Uint8List(n * 4);
+    for (var i = 0; i < n; i++) {
+      rgba[i * 4] = rgb[i * 3];
+      rgba[i * 4 + 1] = rgb[i * 3 + 1];
+      rgba[i * 4 + 2] = rgb[i * 3 + 2];
+      rgba[i * 4 + 3] = 255;
+    }
+    return rgba;
+  }
+
   /// A float image from floats (tests and the device probe).
   Future<Fe2Image> floats(Float32List rgba, int width, int height) async {
     final img = Fe2GpuImage(await uploadFloat(rgba, width, height));
@@ -117,6 +138,30 @@ class Fe2GpuDevice implements Fe2Device {
 
   @override
   Fe2Image run(Fe2Kernel kernel, List<Fe2Image> inputs, List<double> uniforms, int width, int height) {
+    // The final picture is 8-bit (the scan pass writes whole levels).
+    final eight = kernel == Fe2Kernel.scan;
+    final out = Fe2GpuImage._pending(width, height, this);
+    final ins = [for (final i in inputs) i as Fe2GpuImage];
+    final u = List<double>.of(uniforms);
+    _made.add(out);
+    _todo.add(() => out._image = _draw(kernel, ins, u, width, height, eight));
+    passes++;
+    _live.add(out);
+    if (!eight) {
+      _bytes += width * height * 16;
+      if (_bytes > peakBytes) peakBytes = _bytes;
+    }
+    return out;
+  }
+
+  ui.Image _draw(
+    Fe2Kernel kernel,
+    List<Fe2GpuImage> inputs,
+    List<double> uniforms,
+    int width,
+    int height,
+    bool eight,
+  ) {
     final sh = _programs[kernel]!.fragmentShader();
     _shaders.add(sh);
     sh.setFloat(0, width.toDouble());
@@ -125,7 +170,7 @@ class Fe2GpuDevice implements Fe2Device {
       sh.setFloat(2 + i, uniforms[i]);
     }
     for (var i = 0; i < inputs.length; i++) {
-      sh.setImageSampler(i, (inputs[i] as Fe2GpuImage).image);
+      sh.setImageSampler(i, inputs[i].image);
     }
     final rec = ui.PictureRecorder();
     ui.Canvas(rec).drawRect(
@@ -135,22 +180,13 @@ class Fe2GpuDevice implements Fe2Device {
         ..blendMode = ui.BlendMode.src,
     );
     final pic = rec.endRecording();
-    // The final picture is 8-bit (the scan pass writes whole levels).
-    final eight = kernel == Fe2Kernel.scan;
     final img = pic.toImageSync(
       width,
       height,
       targetFormat: eight ? ui.TargetPixelFormat.dontCare : ui.TargetPixelFormat.rgbaFloat32,
     );
     pic.dispose();
-    passes++;
-    final out = Fe2GpuImage(img);
-    _live.add(out);
-    if (!eight) {
-      _bytes += width * height * 16;
-      if (_bytes > peakBytes) peakBytes = _bytes;
-    }
-    return out;
+    return img;
   }
 
   @override
@@ -158,11 +194,52 @@ class Fe2GpuDevice implements Fe2Device {
     final i = image as Fe2GpuImage;
     if (identical(i, _tile) || !_live.remove(i)) return;
     _bytes -= i.width * i.height * 16;
-    i.image.dispose();
+    _todo.add(() {
+      i._image?.dispose();
+      i._image = null;
+      return null;
+    });
   }
+
+  /// Draws every recorded pass (reads call this themselves).
+  Future<void> flush() {
+    final f = _flushing;
+    if (f != null) return f.then((_) => flush());
+    if (_todo.isEmpty) return Future.value();
+    return _flushing = _drain().whenComplete(() => _flushing = null);
+  }
+
+  Future<void> _drain() async {
+    while (_todo.isNotEmpty) {
+      final drawn = _todo.removeAt(0)();
+      final p = pace;
+      if (p == null || drawn == null) continue;
+      // Wait for the pass itself (a one-pixel read), then for the screen.
+      await _finish(drawn);
+      await p();
+    }
+  }
+
+  static Future<void> _finish(ui.Image img) async {
+    final rec = ui.PictureRecorder();
+    ui.Canvas(
+      rec,
+    ).drawImageRect(img, const ui.Rect.fromLTWH(0, 0, 1, 1), const ui.Rect.fromLTWH(0, 0, 1, 1), ui.Paint());
+    final pic = rec.endRecording();
+    final one = pic.toImageSync(1, 1);
+    pic.dispose();
+    try {
+      await one.toByteData();
+    } finally {
+      one.dispose();
+    }
+  }
+
+  static Future<void> _ready(Fe2Image image) async => (image as Fe2GpuImage)._owner?.flush();
 
   /// RGBA bytes of the 8-bit final picture.
   static Future<Uint8List> rgba(Fe2Image image) async {
+    await _ready(image);
     final i = (image as Fe2GpuImage).image;
     final bd = await i.toByteData(format: ui.ImageByteFormat.rawRgba);
     if (bd == null) throw StateError('FE2: the picture could not be read back');
@@ -171,9 +248,8 @@ class Fe2GpuDevice implements Fe2Device {
 
   /// RGB bytes of the 8-bit final picture.
   static Future<Uint8List> bytes(Fe2Image image) async {
-    final i = (image as Fe2GpuImage).image;
     final rgba = await Fe2GpuDevice.rgba(image);
-    final n = i.width * i.height;
+    final n = image.width * image.height;
     final out = Uint8List(n * 3);
     for (var p = 0; p < n; p++) {
       out[p * 3] = rgba[p * 4];
@@ -185,6 +261,7 @@ class Fe2GpuDevice implements Fe2Device {
 
   /// RGBA floats of a float image (tests and the device probe).
   static Future<Float32List> readFloats(Fe2Image image) async {
+    await _ready(image);
     final i = (image as Fe2GpuImage).image;
     final bd = await i.toByteData(format: ui.ImageByteFormat.rawExtendedRgba128);
     if (bd == null) throw StateError('FE2: the image could not be read back');
@@ -193,9 +270,12 @@ class Fe2GpuDevice implements Fe2Device {
 
   /// Frees every image and shader of the last frame (the tile stays).
   void reset() {
-    for (final i in _live) {
-      i.image.dispose();
+    _todo.clear();
+    for (final i in [..._live, ..._made]) {
+      i._image?.dispose();
+      i._image = null;
     }
+    _made.clear();
     _live.clear();
     for (final s in _shaders) {
       s.dispose();

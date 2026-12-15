@@ -1,3 +1,4 @@
+import 'dart:io' show sleep;
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -21,7 +22,11 @@ class Fe2CpuImage implements Fe2Image {
 /// the shaders (shaders/fe2/*.frag). The fallback when the GPU can't, the
 /// metering copy, and the reference the GPU is tested against.
 class Fe2CpuDevice implements Fe2Device, Fe2Measure {
-  Fe2CpuDevice();
+  Fe2CpuDevice({this.rest = 0});
+
+  /// Rests this fraction of each pass's time after it (in an isolate), so a
+  /// develop while the app is open never pins a core.
+  final double rest;
 
   /// Peak bytes of images alive at once (Development Stats).
   int peakBytes = 0;
@@ -81,6 +86,13 @@ class Fe2CpuDevice implements Fe2Device, Fe2Measure {
 
   @override
   Fe2Image run(Fe2Kernel kernel, List<Fe2Image> inputs, List<double> uniforms, int width, int height) {
+    final t = rest > 0 ? (Stopwatch()..start()) : null;
+    final out = _pass(kernel, inputs, uniforms, width, height);
+    if (t != null) sleep(Duration(microseconds: (t.elapsedMicroseconds * rest).round()));
+    return out;
+  }
+
+  Fe2Image _pass(Fe2Kernel kernel, List<Fe2Image> inputs, List<double> uniforms, int width, int height) {
     final ins = [for (final i in inputs) i as Fe2CpuImage];
     final out = _alloc(width, height);
     final u = Float64List.fromList(uniforms);
@@ -239,7 +251,7 @@ class Fe2CpuDevice implements Fe2Device, Fe2Measure {
   }
 
   void _blur(Fe2CpuImage out, Fe2CpuImage src, Float64List u) {
-    final dx = u[0].toInt(), dy = u[1].toInt();
+    final dx = u[0].toInt();
     final r = u[10].toInt();
     final wts = <Float64List>[];
     for (var k = 0; k < 4; k++) {
@@ -252,19 +264,35 @@ class Fe2CpuDevice implements Fe2Device, Fe2Measure {
     }
     final w = src.width, h = src.height, sd = src.data, o = out.data;
     final w0 = wts[0], w1 = wts[1], w2 = wts[2], w3 = wts[3];
+    // a tap's step in floats, and how far along the blur's line a pixel is
+    // (taps clamp only within r of an edge; the sums run in the same order)
+    final step = dx == 1 ? 4 : w * 4;
+    final len = dx == 1 ? w : h;
     for (var y = 0; y < h; y++) {
       for (var x = 0; x < w; x++) {
         var a0 = 0.0, a1 = 0.0, a2 = 0.0, a3 = 0.0;
-        for (var i = -r; i <= r; i++) {
-          final xx = dx == 1 ? (x + i).clamp(0, w - 1) : x;
-          final yy = dy == 1 ? (y + i).clamp(0, h - 1) : y;
-          final p = (yy * w + xx) * 4;
-          a0 += sd[p] * w0[i + r];
-          a1 += sd[p + 1] * w1[i + r];
-          a2 += sd[p + 2] * w2[i + r];
-          a3 += sd[p + 3] * w3[i + r];
-        }
+        final at = dx == 1 ? x : y;
         final q = (y * w + x) * 4;
+        if (at >= r && at < len - r) {
+          var p = q - r * step;
+          for (var i = 0; i <= 2 * r; i++, p += step) {
+            a0 += sd[p] * w0[i];
+            a1 += sd[p + 1] * w1[i];
+            a2 += sd[p + 2] * w2[i];
+            a3 += sd[p + 3] * w3[i];
+          }
+        } else {
+          for (var i = -r; i <= r; i++) {
+            var t = at + i;
+            if (t < 0) t = 0;
+            if (t > len - 1) t = len - 1;
+            final p = q + (t - at) * step;
+            a0 += sd[p] * w0[i + r];
+            a1 += sd[p + 1] * w1[i + r];
+            a2 += sd[p + 2] * w2[i + r];
+            a3 += sd[p + 3] * w3[i + r];
+          }
+        }
         o[q] = a0;
         o[q + 1] = a1;
         o[q + 2] = a2;

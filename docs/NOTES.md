@@ -433,6 +433,14 @@ it on carries `PhotoJob.fe2` (and the light, `PhotoJob.light`).
   (`Fe2SizeTest`) finds the size where it starts and the first pass that
   goes wrong on the phone (read through `peek.frag`: a readback divides
   colour by alpha), and tries the frame with nothing freed early.
+- The screen comes first: the GPU device only records passes and draws them
+  at the readback, one at a time, each finished (a one-pixel read) and then
+  a screen frame waited for (`Fe2GpuDevice.pace`; 40 ms if no frame comes),
+  so a develop never stalls the screen (it lagged for seconds when all ~49
+  passes were queued at once). The source's RGB→RGBA is in an isolate; the
+  CPU fallback rests 25% of each pass (`Fe2CpuDevice(rest:)`), like the old
+  engine's throttle. Interior blur rows are a stride loop (CPU 12.6 → 9.8 s
+  at 2000x3000 here, same numbers).
 - Before it can be the default: the viewfinder needs a look that matches it.
 
 ## Adding a stock / camera

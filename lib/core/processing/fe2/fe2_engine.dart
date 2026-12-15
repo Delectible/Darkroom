@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -125,7 +126,8 @@ class Fe2Engine {
         if (saved['state'] == 'running') await _save({'ok': false, 'reason': 'its check never finished'});
         return null;
       }
-      final dev = await Fe2GpuDevice.create();
+      final dev = await Fe2GpuDevice.create()
+        ..pace = _frame;
       if (saved == null) {
         await _save({'ok': false, 'state': 'running'});
         final r = await Fe2Probe.run(dev, pack: p).timeout(const Duration(seconds: 60));
@@ -200,6 +202,13 @@ class Fe2Engine {
     dev?.dispose();
     await _save({'ok': false, 'reason': '$why twice', 'state': 'done'});
   }
+
+  /// Between GPU passes: the next screen frame, so drawing the screen always
+  /// comes first (or a short wait when no frame comes, e.g. in the background).
+  static Future<void> _frame() => Future.any([
+    SchedulerBinding.instance.endOfFrame,
+    Future<void>.delayed(const Duration(milliseconds: 40)),
+  ]);
 
   /// The film on the GPU: its RGBA picture, or null and why.
   static Future<(Uint8List?, String)> _onGpu(PhotoJob job, Fe2Prepared p) async {

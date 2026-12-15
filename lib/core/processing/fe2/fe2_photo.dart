@@ -4,6 +4,7 @@ import '../../../features/cameras/domain/camera_catalog.dart';
 import '../film/film_profile.dart';
 import '../photo_pipeline.dart';
 import 'fe2_check.dart';
+import 'fe2_cpu.dart';
 import 'fe2_cpu_engine.dart';
 import 'fe2_math.dart';
 import 'fe2_pack.dart';
@@ -136,6 +137,8 @@ class Fe2Photo {
           p.meter,
           seed: job.seed,
           grainScale: p.grainScale,
+          // (the app is open: leave the cores room for the screen)
+          device: Fe2CpuDevice(rest: 0.25),
         );
         how = '$how; CPU ${t.elapsedMilliseconds} ms';
       }

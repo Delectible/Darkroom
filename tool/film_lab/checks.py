@@ -197,9 +197,9 @@ def robust(sid, st):
 
 GLASS_DE = (5.0, 26.0)     # mean colour change (CIE76 on a blurred copy): seen, not wild
 GLASS_APART = 4.0          # least difference between two glasses on the same stock
-# Black and white: only lightness moves, and the two pink glasses both darken
-# greens, so they are allowed to be close (as real magenta filters are).
-GLASS_DE_MONO, GLASS_APART_MONO = (2.5, 26.0), 1.0
+# Black and white: only lightness and the toner move, so the bar is lower,
+# but every glass must still look different (filter, grade, toner, effect).
+GLASS_DE_MONO, GLASS_APART_MONO = (4.0, 26.0), 4.0
 
 
 def glass(sid, st, keys=('04', '12', '15', '18')):

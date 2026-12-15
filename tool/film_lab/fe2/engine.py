@@ -592,6 +592,8 @@ def render(srgb8, stock: Stock, shot: Shot, seed=1, out_short=None):
         t0 = t
 
     rng = np.random.default_rng(seed)
+    if shot.glass and stock.type == 'mono':
+        stock = glass_stage.grade(stock, shot.glass)
     stock = compile_stock(stock)
     cam = stock.camera
     h0, w0 = srgb8.shape[:2]
@@ -622,6 +624,8 @@ def render(srgb8, stock: Stock, shot: Shot, seed=1, out_short=None):
     d = view(dens, stock, err, rep)
     tick('print')
     out = scan(d, stock, rep.black)
+    if shot.glass and stock.type == 'mono':
+        out = glass_stage.tone(out, shot.glass)
     if out_short and out_short != short:
         f = out_short / short
         out = resize(out, round(w * f), round(h * f))

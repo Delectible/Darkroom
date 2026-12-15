@@ -117,11 +117,20 @@ colour); the glass changes the light the film sees, so each stock reacts
 its own way: the lab prints out part of a negative's cast, slides and
 instant film keep it (a little lighter), the single-use camera
 under-exposes behind it (grainier), Neon's halos follow the red that gets
-through (bigger with Honey and Sunset, smaller with Lagoon), and on Noir 400
-the glasses are black and white contrast filters (Honey and Sunset darken
-skies and lighten reds, Lagoon the reverse). The glass check keeps every
-pair visible but not wild (mean ΔE 5–26 against no glass, 2.5+ on black
-and white) and the glasses apart from each other. Sharpness (MTF50
+through (bigger with Honey and Sunset, smaller with Lagoon).
+
+Rose is a colour enhancer (like a didymium filter: a narrow cut in the
+yellow), so pinks bloom while greens stay green and skies blue; Lilac is a
+cool violet that also trims red. On Noir 400 each glass is a real black and
+white filter with its own paper grade and darkroom toner, plus a touch
+more: Honey a yellow filter and sepia; Sunset a deep red filter (dark
+skies, hard grade, cold blacks); Rose a magenta filter with soft focus and
+a rose tone; Lilac a blue filter like old orthochromatic plates (white
+skies, dark skin) with a cyanotype-blue tone; Lagoon a deep green filter
+with an infrared nod (grass and leaves glow white) and a cool green-grey
+print. The glass check keeps every pair visible but not wild (mean ΔE 5–26
+against no glass, 4+ on black and white) and every glass at least 4 apart
+from the others on every stock. Sharpness (MTF50
 0.18–0.33 cy/px) matches lab scans; a phone photo measures 0.4–0.5. Skin, sky,
 foliage and bright lights hold within 10° on every negative. The test photos
 agree: paper lanterns under tungsten keep their hue within ±4° on every
@@ -145,7 +154,7 @@ changes with the seed.
 - `scenes.json` EV and light are estimates; in the app they come from the
   capture metadata (exposure, white-balance gains). Flash is not modelled
   yet.
-- On Noir 400, Rose and Lilac both darken greens and look alike, as real
-  magenta filters do.
+- Noir 400's toners, soft focus and infrared glow go beyond a real filter
+  on purpose, so each glass is worth switching to.
 - CPU only; the GPU port (same stages, per-pixel apart from the blurs and
   the grain noise fields) is the next step.

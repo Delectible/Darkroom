@@ -1,6 +1,7 @@
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'fe2/fe2_photo.dart';
 import 'film/film_lut.dart';
 import 'film/film_profile.dart';
 import 'film/grain_field.dart';
@@ -35,3 +36,20 @@ Future<Uint8List> filmLutPixelsInIsolate(String stockId) =>
 /// RGBA8 grain tile for the live shader.
 Future<Uint8List> grainPixelsInIsolate() =>
     Isolate.run(() => GrainField.generate().toRgba8(), debugName: 'grain');
+
+/// Film Engine 2, before the GPU (null: the camera has no stock for it).
+Future<Fe2Prepared?> fe2FrontInIsolate(PhotoJob job, String packJson) =>
+    Isolate.run(() => Fe2Photo.front(job, packJson), debugName: 'fe2-front-${job.id}');
+
+/// Film Engine 2, after the GPU ([gpu] its RGBA picture, or null).
+Future<PhotoResult> fe2BackInIsolate(
+  PhotoJob job,
+  Fe2Prepared p,
+  String packJson,
+  Uint8List? gpu,
+  String note,
+) => Isolate.run(() => Fe2Photo.back(job, p, packJson, gpu, note), debugName: 'fe2-back-${job.id}');
+
+/// Film Engine 2 all on the CPU (the background worker).
+Future<PhotoResult> fe2RunInIsolate(PhotoJob job, String packJson) =>
+    Isolate.run(() => Fe2Photo.run(job, packJson), debugName: 'fe2-${job.id}');

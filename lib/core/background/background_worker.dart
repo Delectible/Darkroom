@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:workmanager/workmanager.dart';
@@ -10,6 +11,7 @@ import '../db/app_database.dart';
 import '../db/media_repository.dart';
 import '../notifications/notification_service.dart';
 import '../paths/app_paths.dart';
+import '../processing/fe2/fe2_pack.dart';
 import '../processing/isolate_jobs.dart';
 import '../processing/photo_pipeline.dart';
 import '../settings/settings_repository.dart';
@@ -162,7 +164,8 @@ class BackgroundDarkroom {
       final job = PhotoJob.fromJson(map);
       try {
         await film.bumpAttempts(item.id);
-        final r = await renderPhotoInIsolate(job);
+        // (Film Engine 2 on the CPU: no GPU in the background)
+        final r = job.fe2 ? await _fe2(job) : await renderPhotoInIsolate(job);
         await film.markReady(
           id: item.id,
           outputPath: job.outputPath,
@@ -193,4 +196,14 @@ class BackgroundDarkroom {
     await engine.announceDeveloped(foreground: false);
     await engine.reschedule();
   }
+}
+
+Future<PhotoResult> _fe2(PhotoJob job) async {
+  final String json;
+  try {
+    json = await rootBundle.loadString(Fe2Pack.asset);
+  } catch (_) {
+    return renderPhotoInIsolate(job);
+  }
+  return fe2RunInIsolate(job, json);
 }

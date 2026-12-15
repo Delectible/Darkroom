@@ -17,6 +17,7 @@ import '../../../party/presentation/moderator_screen.dart';
 import '../../../../core/app_info.dart';
 import '../../../../core/device/battery.dart';
 import '../../../../core/device/device_memory.dart';
+import '../../../../core/processing/fe2/fe2_engine.dart';
 import '../../../../core/diagnostics/crash_log.dart';
 import '../../../../core/diagnostics/develop_stats.dart';
 import '../../../../core/diagnostics/fps_meter.dart';
@@ -240,6 +241,20 @@ final _tools = <_Tool>[
       icon: const PixelIconView(PixelIcon.hourglass),
       builder: (context) => const _DevelopStatsView(),
     ),
+  ),
+  _Tool(
+    PixelIcon.imageFile,
+    'Film Engine 2',
+    'The new film engine for photos (video stays as it is): Off, GPU (falling back to the CPU) or CPU only. '
+        "Shows how this phone's GPU check went and how each shot was made, to copy and send.",
+    (context, _) => showWin98Window<void>(
+      context,
+      title: 'Film Engine 2',
+      width: 340,
+      icon: const PixelIconView(PixelIcon.imageFile),
+      builder: (context) => const _Fe2View(),
+    ),
+    on: (_) => Fe2Engine.mode != Fe2Mode.off,
   ),
   _Tool(
     PixelIcon.camera,
@@ -610,6 +625,84 @@ String _memoryReport(_Read read) {
     b.writeln('  not loaded ($e)');
   }
   return b.toString();
+}
+
+/// Debug > Film Engine 2: the switch, the GPU check and the last shots.
+class _Fe2View extends StatefulWidget {
+  const _Fe2View();
+
+  @override
+  State<_Fe2View> createState() => _Fe2ViewState();
+}
+
+class _Fe2ViewState extends State<_Fe2View> {
+  bool _checking = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<int>(
+      valueListenable: Fe2Engine.changed,
+      builder: (context, _, _) {
+        final text = Fe2Engine.report();
+        return Padding(
+          padding: const EdgeInsets.all(8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  for (final m in Fe2Mode.values) ...[
+                    Win98Button(
+                      minWidth: 64,
+                      onPressed: () async {
+                        await Fe2Engine.setMode(m);
+                        Fe2Engine.changed.value++;
+                      },
+                      child: Text(Fe2Engine.mode == m ? '[${m.label}]' : m.label),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 8),
+              Win98Bevel(
+                style: BevelStyle.window,
+                padding: const EdgeInsets.all(8),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 260),
+                  child: SingleChildScrollView(child: Text(text, style: W98.text.copyWith(fontSize: 10))),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  Win98Button(
+                    minWidth: 64,
+                    onPressed: _checking
+                        ? null
+                        : () async {
+                            setState(() => _checking = true);
+                            await Fe2Engine.recheck();
+                            if (mounted) setState(() => _checking = false);
+                          },
+                    child: Text(_checking ? 'Checking...' : 'Check GPU'),
+                  ),
+                  const SizedBox(width: 6),
+                  Win98Button(
+                    minWidth: 64,
+                    onPressed: () => unawaited(Clipboard.setData(ClipboardData(text: text))),
+                    child: const Text('Copy'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
 }
 
 class _DevelopStatsView extends ConsumerStatefulWidget {

@@ -48,7 +48,14 @@ class PhotoJob {
     this.firstPath,
     this.firstLens = LensKind.standard,
     this.glass,
+    this.fe2 = false,
+    this.light,
   });
+
+  /// Developed by Film Engine 2 (Debug switch for now; Fe2Engine), with the
+  /// light source the phone measured (Fe2App.lights), if it said.
+  final bool fe2;
+  final String? light;
 
   /// A multiple exposure's first exposure (a capture in the cache), added
   /// onto this one before the film; taken through [firstLens].
@@ -126,6 +133,8 @@ class PhotoJob {
     'firstPath': firstPath,
     'firstLens': firstLens.name,
     'glass': glass?.name,
+    'fe2': fe2,
+    'light': light,
   };
 
   factory PhotoJob.fromJson(Map<String, Object?> j) => PhotoJob(
@@ -149,6 +158,8 @@ class PhotoJob {
     firstPath: j['firstPath'] as String?,
     firstLens: LensKind.values.asNameMap()[j['firstLens']] ?? LensKind.standard,
     glass: FilterGlass.values.asNameMap()[j['glass']],
+    fe2: j['fe2'] as bool? ?? false,
+    light: j['light'] as String?,
   );
 }
 
@@ -159,6 +170,7 @@ class PhotoResult {
     required this.bytes,
     required this.flashFired,
     this.originalCopyPath,
+    this.engine,
   });
 
   final int width;
@@ -166,6 +178,32 @@ class PhotoResult {
   final int bytes;
   final bool flashFired;
   final String? originalCopyPath;
+
+  /// Film Engine 2: which way it went (GPU, CPU and why, or the old engine
+  /// and why), for Debug > Film Engine 2.
+  final String? engine;
+
+  PhotoResult withEngine(String engine) => PhotoResult(
+    width: width,
+    height: height,
+    bytes: bytes,
+    flashFired: flashFired,
+    originalCopyPath: originalCopyPath,
+    engine: engine,
+  );
+}
+
+/// A shot ready for the film: loaded, cropped, upright, the lens and any
+/// leak drawn in, the flash decided (PhotoPipeline.front).
+class PhotoStage {
+  PhotoStage(this.data, this.width, this.height, this.sceneEv, this.flashFired, this.originalPath);
+
+  /// RGB bytes.
+  Uint8List data;
+  final int width, height;
+  final double? sceneEv;
+  final bool flashFired;
+  final String? originalPath;
 }
 
 /// Full-resolution still renderer. Must be called off the UI isolate
@@ -185,46 +223,14 @@ class PhotoPipeline {
 
   static PhotoResult run(PhotoJob job) {
     final spec = CameraCatalog.byId(job.cameraId);
-    final profile = spec.output;
-
-    var (image, sceneEv) = _load(job, job.rawPath, profile.lowResLongEdge ?? profile.maxLongEdge);
-
-    String? originalPath;
-    if (job.originalCopyPath != null) {
-      _writeAtomic(job.originalCopyPath!, img.encodeJpg(image, quality: 92));
-      originalPath = job.originalCopyPath;
-    }
-
-    final w = image.width, h = image.height;
-    var data = image.toUint8List();
-    // the lens first: it's in front of the film (and a first exposure
-    // through its own lens, added on)
-    _exposures(job, data, w, h);
-    // light getting in at the back, onto the film
-    if (job.leak) Specials.lightLeak(data, w, h, seed: job.seed);
-    final flashFired = switch (job.flash) {
-      FlashSetting.on => true,
-      FlashSetting.off => false,
-      // Auto: a dark-looking frame, or (film) a scene too dim for the
-      // stock, whatever the phone made of it.
-      FlashSetting.auto =>
-        LookRenderer.meanLuma(data, w, h) < 0.22 ||
-            (spec.film != null && sceneEv != null && spec.film!.process.underFor(sceneEv) >= 1),
-    };
-    final flash = flashFired ? 1.0 : 0.0;
-
+    final st = front(job);
     final film = spec.film;
     if (film != null) {
-      FilmRenderer(
-        film,
-        seed: job.seed,
-        rollSeed: Development.rollSeedFor(job.cameraId, job.capturedAtMs),
-        grain: job.grain,
-        sceneEv: sceneEv,
-        throttle: 0.25,
-      ).render(data, w, h, flash: flash);
+      oldFilm(job, st);
     } else {
       final look = spec.look!;
+      final data = st.data, w = st.width, h = st.height;
+      final flash = st.flashFired ? 1.0 : 0.0;
       final renderer = LookRenderer(look, seed: job.seed);
       switch (look.kind) {
         case ShaderKind.ccd:
@@ -241,6 +247,73 @@ class PhotoPipeline {
           renderer.grade(data, w, h, flash: flash);
       }
     }
+    return back(job, st);
+  }
+
+  /// Load, crop, the lens and leak, the flash: everything before the film.
+  /// [short] caps the short side (Film Engine 2's scan size); [glass] false
+  /// leaves the Colour filter glass out (Film Engine 2 puts it in itself).
+  static PhotoStage front(PhotoJob job, {int? short, bool glass = true}) {
+    final spec = CameraCatalog.byId(job.cameraId);
+    final profile = spec.output;
+
+    final (image, sceneEv) = _load(
+      job,
+      job.rawPath,
+      profile.lowResLongEdge ?? profile.maxLongEdge,
+      short: short,
+    );
+
+    String? originalPath;
+    if (job.originalCopyPath != null) {
+      _writeAtomic(job.originalCopyPath!, img.encodeJpg(image, quality: 92));
+      originalPath = job.originalCopyPath;
+    }
+
+    final w = image.width, h = image.height;
+    final data = image.toUint8List();
+    // the lens first: it's in front of the film (and a first exposure
+    // through its own lens, added on)
+    _exposures(job, data, w, h, glass: glass);
+    // light getting in at the back, onto the film
+    if (job.leak) Specials.lightLeak(data, w, h, seed: job.seed);
+    final flashFired = switch (job.flash) {
+      FlashSetting.on => true,
+      FlashSetting.off => false,
+      // Auto: a dark-looking frame, or (film) a scene too dim for the
+      // stock, whatever the phone made of it.
+      FlashSetting.auto =>
+        LookRenderer.meanLuma(data, w, h) < 0.22 ||
+            (spec.film != null && sceneEv != null && spec.film!.process.underFor(sceneEv) >= 1),
+    };
+    return PhotoStage(data, w, h, sceneEv, flashFired, originalPath);
+  }
+
+  /// The film stock by today's engine (FilmRenderer), the Colour filter
+  /// glass first if [glass] (it's in front of the film).
+  static void oldFilm(PhotoJob job, PhotoStage st, {bool glass = false}) {
+    final data = st.data, w = st.width, h = st.height;
+    if (glass) job.glass?.apply(data, w, h);
+    FilmRenderer(
+      CameraCatalog.byId(job.cameraId).film!,
+      seed: job.seed,
+      rollSeed: Development.rollSeedFor(job.cameraId, job.capturedAtMs),
+      grain: job.grain,
+      sceneEv: st.sceneEv,
+      throttle: 0.25,
+    ).render(data, w, h, flash: st.flashFired ? 1.0 : 0.0);
+  }
+
+  /// After the film: the fish-eye's rim, colour mode, date, the low-res
+  /// cameras' JPEG, tags, then the file and its thumbnail.
+  static PhotoResult back(PhotoJob job, PhotoStage st) {
+    final spec = CameraCatalog.byId(job.cameraId);
+    final profile = spec.output;
+    final w = st.width, h = st.height;
+    // (an image over its own buffer: the steps below draw into data and
+    // encode image)
+    var image = img.Image(width: w, height: h);
+    var data = image.toUint8List()..setAll(0, st.data);
 
     // (the fish-eye's black stays unexposed: no grain on it)
     _finish(job, data, w, h);
@@ -295,15 +368,15 @@ class PhotoPipeline {
       width: image.width,
       height: image.height,
       bytes: out.length,
-      flashFired: flashFired,
-      originalCopyPath: originalPath,
+      flashFired: st.flashFired,
+      originalCopyPath: st.originalPath,
     );
   }
 
   /// Decodes the capture at [path], crops it to the job's frame, shrinks it
   /// to [targetLong] and turns it upright: the RGB picture to develop, and
   /// the scene's brightness from its EXIF.
-  static (img.Image, double?) _load(PhotoJob job, String path, int targetLong) {
+  static (img.Image, double?) _load(PhotoJob job, String path, int targetLong, {int? short}) {
     final raw = File(path).readAsBytesSync();
     img.Image? decoded = img.decodeJpg(raw) ?? img.decodeImage(raw);
     if (decoded == null) {
@@ -342,7 +415,12 @@ class PhotoPipeline {
     decoded = null; // let the full frame be collected before we allocate more
 
     // Target size: low-res pipelines render small then upscale at the end.
-    final (tw, th) = CropMath.fitLongEdge(image.width, image.height, targetLong);
+    var long = targetLong;
+    if (short != null) {
+      final s = math.min(image.width, image.height), l = math.max(image.width, image.height);
+      long = math.min(long, (short * l / s).round());
+    }
+    final (tw, th) = CropMath.fitLongEdge(image.width, image.height, long);
     if (tw != image.width || th != image.height) {
       image = img.copyResize(image, width: tw, height: th, interpolation: img.Interpolation.average);
     }
@@ -360,9 +438,9 @@ class PhotoPipeline {
 
   /// The lens, and a multiple exposure's first frame through its own lens
   /// added on: what reaches the film.
-  static void _exposures(PhotoJob job, Uint8List data, int w, int h) {
+  static void _exposures(PhotoJob job, Uint8List data, int w, int h, {bool glass = true}) {
     LensRenderer(job.lens).render(data, w, h);
-    job.glass?.apply(data, w, h);
+    if (glass) job.glass?.apply(data, w, h);
     final fp = job.firstPath;
     if (fp == null || !File(fp).existsSync()) return;
     var (first, _) = _load(job, fp, math.max(w, h));

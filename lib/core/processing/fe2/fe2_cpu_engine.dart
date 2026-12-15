@@ -11,6 +11,10 @@ import 'fe2_program.dart';
 class Fe2Cpu {
   const Fe2Cpu._();
 
+  /// How much [measure] shrinks a [width] x [height] frame.
+  static int factor(Fe2Pack pack, int width, int height, {int? proxy}) =>
+      math.max(1, math.min(width, height) ~/ (proxy ?? pack.proxy));
+
   /// The whole-frame numbers, from the chain on a copy of [rgb] (8-bit sRGB,
   /// already at the scan size) shrunk by a whole factor to about the pack's
   /// proxy size. Also returns that copy's picture (8-bit RGB) for checking
@@ -24,7 +28,7 @@ class Fe2Cpu {
     int height, {
     int? proxy,
   }) {
-    final f = math.max(1, math.min(width, height) ~/ (proxy ?? pack.proxy));
+    final f = factor(pack, width, height, proxy: proxy);
     final lw = (width + f - 1) ~/ f, lh = (height + f - 1) ~/ f;
     final lut = Float64List(256);
     for (var i = 0; i < 256; i++) {
@@ -68,10 +72,11 @@ class Fe2Cpu {
     int height,
     Fe2Meter meter, {
     required int seed,
+    double grainScale = 1,
     Fe2CpuDevice? device,
   }) {
     final dev = device ?? Fe2CpuDevice();
-    final frame = Fe2Frame(pack, stock, shot, width, height);
+    final frame = Fe2Frame(pack, stock, shot, width, height, grainScale: grainScale);
     final (out, _) = Fe2Program(dev, frame, seed: seed, meter: meter).render(dev.source(rgb, width, height));
     return dev.bytes(out);
   }

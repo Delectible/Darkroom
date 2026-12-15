@@ -43,6 +43,11 @@ class PrefKeys {
   /// The last few launches' timings (LaunchTimer, Debug > Performance Report).
   static const launchTimes = 'debug.launchTimes';
 
+  /// Film Engine 2 (Debug switch), and this phone's GPU check for it
+  /// (Fe2Engine: the app version it ran on and how it went, JSON).
+  static const fe2 = 'debug.fe2';
+  static const fe2Probe = 'debug.fe2Probe';
+
   /// The first start began with Fancy graphics off (a slow phone): say so
   /// once the tour is done.
   static const lowGraphicsNote = 'ui.lowGraphicsNote';
@@ -178,6 +183,8 @@ class PrefKeys {
     tourSkipped,
     samplesSeeded,
     launchTimes,
+    fe2,
+    fe2Probe,
     'quality.v2.gpu', // (Quality.keys; checked by test/pref_keys_test.dart)
     'quality.v2.ui',
     'quality.gpu', // (Quality.oldKeys: dropped at start)

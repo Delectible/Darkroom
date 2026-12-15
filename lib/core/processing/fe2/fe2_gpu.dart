@@ -161,12 +161,18 @@ class Fe2GpuDevice implements Fe2Device {
     i.image.dispose();
   }
 
-  /// RGB bytes of the 8-bit final picture.
-  static Future<Uint8List> bytes(Fe2Image image) async {
+  /// RGBA bytes of the 8-bit final picture.
+  static Future<Uint8List> rgba(Fe2Image image) async {
     final i = (image as Fe2GpuImage).image;
     final bd = await i.toByteData(format: ui.ImageByteFormat.rawRgba);
     if (bd == null) throw StateError('FE2: the picture could not be read back');
-    final rgba = bd.buffer.asUint8List(bd.offsetInBytes, bd.lengthInBytes);
+    return bd.buffer.asUint8List(bd.offsetInBytes, bd.lengthInBytes);
+  }
+
+  /// RGB bytes of the 8-bit final picture.
+  static Future<Uint8List> bytes(Fe2Image image) async {
+    final i = (image as Fe2GpuImage).image;
+    final rgba = await Fe2GpuDevice.rgba(image);
     final n = i.width * i.height;
     final out = Uint8List(n * 3);
     for (var p = 0; p < n; p++) {

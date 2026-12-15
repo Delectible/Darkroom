@@ -59,7 +59,7 @@ double exp2(double v) => math.pow(2.0, v).toDouble();
 /// Per-shot values of the chain: exposure, casts, the lab's printer lights,
 /// the black point, grain scales (the lab's per-frame scalar maths).
 class Fe2Frame {
-  Fe2Frame(this.pack, this.stock, this.shot, this.width, this.height) {
+  Fe2Frame(this.pack, this.stock, this.shot, this.width, this.height, {this.grainScale = 1}) {
     final cam = stock.camera;
     final n = stock.layers;
     short = math.min(width, height);
@@ -131,7 +131,7 @@ class Fe2Frame {
     blackPoint = [for (var c = 0; c < 3; c++) black[c] + stock.blackTint * (mean - black[c])];
 
     // grain
-    grainSigma = stock.rms / 1000 * math.sqrt(1810.0 / (pxUm * pxUm));
+    grainSigma = grainScale * stock.rms / 1000 * math.sqrt(1810.0 / (pxUm * pxUm));
     grainSizes = [for (final u in stock.grainUm) u / pxUm];
     wf = List<double>.filled(3, 0);
     ws = List<double>.filled(3, 0);
@@ -146,6 +146,9 @@ class Fe2Frame {
   final Fe2Stock stock;
   final Fe2Shot shot;
   final int width, height;
+
+  /// The Grain setting (Weak / Normal / Strong): times the grain's size.
+  final double grainScale;
   late final int short;
   late final double pxMm, pxUm;
   late final Fe2GlassTable? glassTable;

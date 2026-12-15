@@ -2,12 +2,16 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:darkroom/core/processing/crop_math.dart';
 import 'package:darkroom/core/processing/fe2/fe2_cpu_engine.dart';
+import 'package:darkroom/core/processing/fe2/fe2_engine.dart';
 import 'package:darkroom/core/processing/fe2/fe2_gpu.dart';
 import 'package:darkroom/core/processing/fe2/fe2_math.dart';
 import 'package:darkroom/core/processing/fe2/fe2_pack.dart';
 import 'package:darkroom/core/processing/fe2/fe2_probe.dart';
 import 'package:darkroom/core/processing/fe2/fe2_program.dart';
+import 'package:darkroom/core/processing/filter_glass.dart';
+import 'package:darkroom/core/processing/photo_pipeline.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -29,6 +33,9 @@ void main() {
       final dev = await Fe2GpuDevice.create();
       final probe = await Fe2Probe.run(dev);
       if (!probe.ok) {
+        if (Platform.environment['FE2_GPU_REQUIRED'] != null) {
+          fail('no float render targets: ${probe.reason}');
+        }
         markTestSkipped('no float render targets here (${probe.reason}): run with --enable-impeller');
         return;
       }
@@ -69,6 +76,65 @@ void main() {
         expect(mean, lessThan(0.05), reason: '${c['name']} mean difference');
       }
       dev.dispose();
+    });
+  });
+
+  testWidgets('a shot through the front door, on the GPU', (tester) async {
+    await tester.runAsync(() async {
+      final probe = await Fe2Probe.run(await Fe2GpuDevice.create());
+      if (!probe.ok) {
+        if (Platform.environment['FE2_GPU_REQUIRED'] != null) {
+          fail('no float render targets: ${probe.reason}');
+        }
+        markTestSkipped('no float render targets here: run with --enable-impeller');
+        return;
+      }
+      final dir = Directory.systemTemp.createTempSync('fe2_door');
+      PhotoJob job(String id) {
+        final src = img.Image(width: 480, height: 360);
+        for (final p in src) {
+          p
+            ..r = p.x * 255 ~/ 480
+            ..g = p.y * 255 ~/ 360
+            ..b = 90 + (p.x + p.y) % 60;
+        }
+        final raw = File('${dir.path}/raw.jpg')..writeAsBytesSync(img.encodeJpg(src));
+        return PhotoJob(
+          id: 'door',
+          cameraId: 'portra400',
+          rawPath: raw.path,
+          outputPath: '${dir.path}/$id.jpg',
+          thumbPath: '${dir.path}/$id-thumb.jpg',
+          aspect: AspectRatioOption.r4x3,
+          previewAspect: 4 / 3,
+          flash: FlashSetting.off,
+          timestamp: false,
+          capturedAtMs: 0,
+          glass: FilterGlass.lilac,
+          fe2: true,
+        );
+      }
+
+      await Fe2Engine.setMode(Fe2Mode.gpu);
+      final a = await Fe2Engine.develop(job('gpu'));
+      // ignore: avoid_print
+      print('front door: ${a.engine}');
+      expect(a.engine, contains('GPU'));
+      expect(a.engine, contains('check'));
+      expect(a.engine, isNot(contains('CPU')));
+      await Fe2Engine.setMode(Fe2Mode.cpu);
+      final b = await Fe2Engine.develop(job('cpu'));
+      expect(b.engine, contains('CPU only'));
+      final x = img.decodeJpg(File('${dir.path}/gpu.jpg').readAsBytesSync())!;
+      final y = img.decodeJpg(File('${dir.path}/cpu.jpg').readAsBytesSync())!;
+      var d = 0.0;
+      for (var i = 0; i < x.width * x.height; i++) {
+        final p = x.getPixel(i % x.width, i ~/ x.width), q = y.getPixel(i % x.width, i ~/ x.width);
+        d += (p.r - q.r).abs() + (p.g - q.g).abs() + (p.b - q.b).abs();
+      }
+      expect(d / (3 * x.width * x.height), lessThan(0.5), reason: 'GPU and CPU shots differ');
+      expect(Fe2Engine.log.length, 2);
+      dir.deleteSync(recursive: true);
     });
   });
 }

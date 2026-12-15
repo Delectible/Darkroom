@@ -20,6 +20,8 @@ import 'crop_math.dart';
 import 'develop_heartbeat.dart';
 import 'film/film_profile.dart';
 import 'filter_glass.dart';
+import 'fe2/fe2_engine.dart';
+import 'fe2/fe2_photo.dart';
 import 'isolate_jobs.dart';
 import 'photo_pipeline.dart';
 import 'video_pipeline.dart';
@@ -249,6 +251,7 @@ class CaptureProcessor {
       exposureComp: ctx.exposureComp,
       lens: ctx.lens,
       glass: ctx.glass,
+      fe2: Fe2Engine.mode != Fe2Mode.off && Fe2App.stockFor(spec.id) != null,
       leak: ctx.leak,
       colorFx: ctx.colorFx,
       firstPath: first,
@@ -394,7 +397,7 @@ class CaptureProcessor {
       await repo.bumpAttempts(job.id);
       // Heavy lifting (decode, crop, grade, grain, encode) never touches the
       // UI isolate.
-      final r = await renderPhotoInIsolate(job);
+      final r = job.fe2 ? await Fe2Engine.develop(job) : await renderPhotoInIsolate(job);
       await repo.markReady(
         id: job.id,
         outputPath: job.outputPath,

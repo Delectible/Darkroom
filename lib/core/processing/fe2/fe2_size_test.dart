@@ -93,7 +93,8 @@ class Fe2SizeTest {
   }) async {
     final pack = Fe2Pack.parse(packJson);
     final lines = <String>[
-      'GPU Size Test ($_stock, ${_shot.light})',
+      'GPU Size Test ($_stock, ${_shot.light}): each line queued (as before) | careful (each pass '
+          'finished, uploads checked: the app now)',
       if (last != null) 'Last shot: ${last.width}x${last.height}, ${last.stock}, ${last.shot.light}',
     ];
     void say(String s) {
@@ -104,18 +105,36 @@ class Fe2SizeTest {
     final dev = await Fe2GpuDevice.create()
       ..away = (() => !GpuGate.inFront);
     final bad = <Fe2SizeCase>[];
+    var queuedBad = 0, carefulBad = 0;
     try {
+      say(
+        'Noise tile: ${dev.tileWaits == 0 ? 'arrived at once' : 'read back ${dev.tileWaits}x before it arrived'}',
+      );
+      Future<void> one(Fe2SizeCase c, bool pick) async {
+        dev.careful = false;
+        final copy0 = await _copy(dev, c.width, c.height);
+        final (ok0, line0) = await _check(dev, pack, c);
+        dev.careful = true;
+        final copy1 = await _copy(dev, c.width, c.height);
+        final (ok1, line1) = await _check(dev, pack, c);
+        say('${c.name} float copy: $copy0 | $copy1');
+        say('${c.name}: $line0 | $line1');
+        if (!ok0) queuedBad++;
+        if (!ok1) carefulBad++;
+        if (!ok1 || pick) bad.add(c);
+      }
+
       for (final (w, h) in only) {
-        say('${w}x$h float copy: ${await _copy(dev, w, h)}');
         final c = await _measureApart(packJson, w, h);
-        final ok = await _check(dev, pack, c, say);
-        if ((!ok || (passes && (w, h) == only.last)) && bad.isEmpty) bad.add(c);
+        await one(c, passes && (w, h) == only.last && bad.isEmpty);
+        if (bad.length > 1) bad.removeLast();
       }
-      if (bad.isEmpty) say('Every size matches.');
-      if (last != null) {
-        say('${last.width}x${last.height} float copy: ${await _copy(dev, last.width, last.height)}');
-        if (!await _check(dev, pack, last, say) || passes) bad.add(last);
-      }
+      if (last != null) await one(last, passes);
+      say(
+        carefulBad == 0
+            ? 'Careful matches everywhere (queued wrong $queuedBad times).'
+            : 'Careful still wrong $carefulBad times: pass by pass below.',
+      );
       for (final c in bad) {
         await _passes(dev, pack, packJson, c, say);
       }
@@ -127,26 +146,34 @@ class Fe2SizeTest {
     return lines.join('\n');
   }
 
-  /// [c] on the GPU against its meter copy; true if it matches.
-  static Future<bool> _check(Fe2GpuDevice dev, Fe2Pack pack, Fe2SizeCase c, void Function(String) say) async {
-    final t = Stopwatch()..start();
-    final (out, _) = Fe2Program(
-      dev,
-      c.frame(pack),
-      seed: c.seed,
-      meter: c.meter,
-    ).render(await dev.source(c.rgb, c.width, c.height));
-    final px = await Fe2GpuDevice.rgba(out);
-    final ms = t.elapsedMilliseconds, mb = dev.peakBytes >> 20;
-    dev.reset();
-    dev.peakBytes = 0;
-    final (mean, worst) = Fe2Check.compare(px, 4, c.width, c.height, c.proxy, c.lw, c.lh, c.f);
-    final ok = Fe2Check.verdict(mean, worst) == null;
-    say(
-      '${c.name}: ${ok ? 'ok' : 'WRONG'} ${mean.toStringAsFixed(1)}/${worst.toStringAsFixed(0)}, '
-      'GPU ${_avg(px, 4)} vs ${_avg(c.proxy, 3)}, $ms ms, $mb MB',
-    );
-    return ok;
+  /// [c] on the GPU against its meter copy: matches?, and a line.
+  static Future<(bool, String)> _check(Fe2GpuDevice dev, Fe2Pack pack, Fe2SizeCase c) async {
+    try {
+      final t = Stopwatch()..start();
+      final (out, _) = Fe2Program(
+        dev,
+        c.frame(pack),
+        seed: c.seed,
+        meter: c.meter,
+      ).render(await dev.source(c.rgb, c.width, c.height));
+      final px = await Fe2GpuDevice.rgba(out);
+      final ms = t.elapsedMilliseconds, mb = dev.peakBytes >> 20, waits = dev.uploadWaits;
+      dev.reset();
+      dev.peakBytes = 0;
+      final (mean, worst) = Fe2Check.compare(px, 4, c.width, c.height, c.proxy, c.lw, c.lh, c.f);
+      final ok = Fe2Check.verdict(mean, worst) == null;
+      return (
+        ok,
+        '${ok ? 'ok' : 'WRONG'} ${mean.toStringAsFixed(1)}/${worst.toStringAsFixed(0)}, '
+            'GPU ${_avg(px, 4)} vs ${_avg(c.proxy, 3)}, $ms ms, $mb MB'
+            '${waits > 0 ? ', uploads waited ${waits}x' : ''}',
+      );
+    } on Fe2Away {
+      rethrow;
+    } catch (e) {
+      dev.reset();
+      return (false, 'failed: $e');
+    }
   }
 
   /// Every pass of [c], GPU against CPU.
@@ -161,6 +188,7 @@ class Fe2SizeTest {
     // the same with nothing freed until the end (if it fits): does an
     // image freed early go wrong?
     if (w * h * 16 * 60 < (1600 << 20)) {
+      dev.careful = true;
       final rec = _Rec(dev, 0, 1 << 30);
       final (out, _) = Fe2Program(
         rec,
@@ -173,25 +201,43 @@ class Fe2SizeTest {
       final (mean, worst) = Fe2Check.compare(px, 4, w, h, c.proxy, c.lw, c.lh, c.f);
       say('${c.name}, nothing freed early: ${mean.toStringAsFixed(1)}/${worst.toStringAsFixed(0)}');
     }
-    say('\nPasses of ${c.name} (CPU takes a while)...');
+    say('\nPasses of ${c.name}, careful (CPU takes a while)...');
     final cpu = await _cpuPassesApart(packJson, c);
-    final frame = c.frame(pack);
-    final gpu = List<List<double>?>.filled(cpu.length, null);
-    const window = 8;
-    for (var a = 0; a < cpu.length; a += window) {
-      final rec = _Rec(dev, a, a + window);
-      Fe2Program(rec, frame, seed: c.seed, meter: c.meter).render(await dev.source(c.rgb, w, h));
-      for (final (i, img) in rec.kept) {
+    final gpu = <List<double>?>[];
+    dev
+      ..careful = true
+      ..onDrawn = (i, img) async {
         // (through peek: a readback divides colour by alpha)
-        final iw = img.width, ih = img.height;
-        final d = await Fe2GpuDevice.readFloats(dev.run(Fe2Kernel.peek, [img], [0], iw, ih));
-        final al = await Fe2GpuDevice.readFloats(dev.run(Fe2Kernel.peek, [img], [1], iw, ih));
+        final d = await dev.readNow(img, 0);
+        final al = await dev.readNow(img, 1);
         for (var q = 3; q < d.length; q += 4) {
           d[q] = al[q - 3];
         }
-        gpu[i] = _stats(d, iw, ih);
-      }
+        while (gpu.length < i) {
+          gpu.add(null);
+        }
+        gpu.add(_stats(d, img.width, img.height));
+      };
+    try {
+      final (out, _) = Fe2Program(
+        dev,
+        c.frame(pack),
+        seed: c.seed,
+        meter: c.meter,
+      ).render(await dev.source(c.rgb, w, h));
+      final px = await Fe2GpuDevice.rgba(out);
+      final (mean, worst) = Fe2Check.compare(px, 4, w, h, c.proxy, c.lw, c.lh, c.f);
+      final ok = Fe2Check.verdict(mean, worst) == null;
+      say(
+        'With every pass read back in full: ${ok ? 'ok' : 'WRONG'} '
+        '${mean.toStringAsFixed(1)}/${worst.toStringAsFixed(0)}',
+      );
+    } finally {
+      dev.onDrawn = null;
       dev.reset();
+    }
+    while (gpu.length < cpu.length) {
+      gpu.add(null);
     }
     var first = -1;
     for (var i = 0; i < cpu.length; i++) {

@@ -108,7 +108,8 @@ class Fe2Engine {
     }
   }
 
-  static String get _version => '${AppInfo.version}/${_pack?.source ?? '?'}';
+  // (g2: careful GPU mode; checks saved before it start again)
+  static String get _version => '${AppInfo.version}/${_pack?.source ?? '?'}/g2';
 
   static Future<void> _save(Map<String, Object?> j) async =>
       prefs?.setString(PrefKeys.fe2Probe, jsonEncode({...j, 'version': _version}));
@@ -137,6 +138,7 @@ class Fe2Engine {
       }
       final dev = made = await Fe2GpuDevice.create()
         ..pace = _frame
+        ..careful = true
         ..away = _away;
       if (saved == null) {
         await _save({'ok': false, 'state': 'running'});
@@ -255,7 +257,8 @@ class Fe2Engine {
       final bytes = await Fe2GpuDevice.rgba(out).timeout(timeout);
       done.complete((
         bytes,
-        'GPU ${t.elapsedMilliseconds} ms, ${dev.passes} passes, ${dev.peakBytes >> 20} MB',
+        'GPU ${t.elapsedMilliseconds} ms, ${dev.passes} passes, ${dev.peakBytes >> 20} MB'
+            '${dev.uploadWaits > 0 ? ', uploads waited ${dev.uploadWaits}x' : ''}',
       ));
     } on Fe2Away {
       done.complete((null, 'GPU stopped (${t.elapsedMilliseconds} ms): app went to the background; CPU'));

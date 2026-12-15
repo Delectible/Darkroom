@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:isolate';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -33,20 +34,25 @@ class Fe2Away implements Exception {
 
 /// Film Engine 2 on the GPU: each pass a fragment shader drawn into a float
 /// render target (dart:ui, Impeller). Main isolate only. [run] only records
-/// a pass; the passes are drawn when a result is read back ([flush]). With
-/// [pace] set they are drawn one at a time, each finished before the
-/// next, with [pace] awaited in between (the app waits for a screen frame,
-/// so the screen keeps drawing while a picture develops).
+/// a pass; the passes are drawn when a result is read back ([flush]).
+/// [careful] (the app always): each pass finished before the next and
+/// every upload read back before use. Without it some phones' GPUs (Pixel 9
+/// Pro, 2.6.5) sample uploads and passes before they are written: garbage
+/// or black, at random. With [pace] set, [pace] is awaited between passes
+/// (the app waits for a screen frame, so the screen keeps drawing).
 class Fe2GpuDevice implements Fe2Device {
   Fe2GpuDevice._(this._programs, this._tile);
 
-  /// Loads the shaders and uploads the noise tile.
+  /// Loads the shaders and uploads the noise tile (checked: it is read back
+  /// until it has arrived).
   static Future<Fe2GpuDevice> create() async {
     final programs = <Fe2Kernel, ui.FragmentProgram>{
       for (final k in Fe2Kernel.values) k: await ui.FragmentProgram.fromAsset(k.asset),
     };
-    final tile = await uploadFloat(_tileLayout(Fe2Noise.tileData()), Fe2Noise.tile, Fe2Noise.tile * 2);
-    return Fe2GpuDevice._(programs, Fe2GpuImage(tile));
+    final data = _tileLayout(Fe2Noise.tileData());
+    final tile = await uploadFloat(data, Fe2Noise.tile, Fe2Noise.tile * 2);
+    final waits = await _arrivedFloat(tile, data);
+    return Fe2GpuDevice._(programs, Fe2GpuImage(tile))..tileWaits = waits;
   }
 
   final Map<Fe2Kernel, ui.FragmentProgram> _programs;
@@ -60,6 +66,17 @@ class Fe2GpuDevice implements Fe2Device {
 
   /// Awaited between passes; null draws them all at once.
   Future<void> Function()? pace;
+
+  /// Each pass finished before the next, and uploads checked (see above).
+  bool careful = false;
+
+  /// Times an upload was read back before it had arrived (careful only;
+  /// since the last [reset]), and the noise tile's.
+  int uploadWaits = 0, tileWaits = 0;
+
+  /// Debug: called with each pass as soon as it is finished (careful only).
+  Future<void> Function(int index, ui.Image image)? onDrawn;
+  int _drawn = 0;
 
   /// True while the app is in the background: no pass is drawn or read
   /// then ([Fe2Away]).
@@ -128,6 +145,7 @@ class Fe2GpuDevice implements Fe2Device {
     buf.dispose();
     final img = Fe2GpuImage(frame.image);
     _live.add(img);
+    if (careful) uploadWaits += await _arrived8(frame.image, rgba);
     return img;
   }
 
@@ -151,6 +169,7 @@ class Fe2GpuDevice implements Fe2Device {
   Future<Fe2Image> floats(Float32List rgba, int width, int height) async {
     final img = Fe2GpuImage(await uploadFloat(rgba, width, height));
     _live.add(img);
+    if (careful) uploadWaits += await _arrivedFloat(img.image, rgba);
     return img;
   }
 
@@ -234,14 +253,63 @@ class Fe2GpuDevice implements Fe2Device {
     while (_todo.isNotEmpty) {
       _check();
       final drawn = _todo.removeAt(0)();
+      if (drawn == null) continue;
+      final i = _drawn++;
       final p = pace;
-      if (p == null || drawn == null) continue;
+      if (!careful && p == null) continue;
       // Wait for the pass itself (a one-pixel read), then for the screen.
       _check();
       await _finish(drawn);
-      await p();
+      final seen = onDrawn;
+      if (careful && seen != null) await seen(i, drawn);
+      if (p != null) await p();
     }
   }
+
+  /// Debug: [image]'s colour ([alpha] 0) or alpha (1) as floats, drawn and
+  /// read at once (outside the recorded passes).
+  Future<Float32List> readNow(ui.Image image, double alpha) async {
+    final out = _draw(Fe2Kernel.peek, [Fe2GpuImage(image)], [alpha], image.width, image.height, false);
+    try {
+      final bd = await out.toByteData(format: ui.ImageByteFormat.rawExtendedRgba128);
+      if (bd == null) throw StateError('FE2: the image could not be read back');
+      return bd.buffer.asFloat32List(bd.offsetInBytes, bd.lengthInBytes ~/ 4);
+    } finally {
+      out.dispose();
+    }
+  }
+
+  /// Reads [img] back until it holds what was uploaded (sampled every few
+  /// thousand values); returns how many reads came back short.
+  static Future<int> _arrived(ui.Image img, ui.ImageByteFormat format, bool Function(ByteData) same) async {
+    for (var i = 0; i < 40; i++) {
+      final bd = await img.toByteData(format: format);
+      if (bd != null && same(bd)) return i;
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+    }
+    throw StateError('FE2: an upload never arrived on the GPU');
+  }
+
+  static Future<int> _arrived8(ui.Image img, Uint8List want) =>
+      _arrived(img, ui.ImageByteFormat.rawRgba, (bd) {
+        if (bd.lengthInBytes != want.length) return false;
+        final got = bd.buffer.asUint8List(bd.offsetInBytes, bd.lengthInBytes);
+        for (var i = 0; i < want.length; i += 4093) {
+          if (got[i] != want[i]) return false;
+        }
+        return got[want.length - 2] == want[want.length - 2];
+      });
+
+  static Future<int> _arrivedFloat(ui.Image img, Float32List want) =>
+      _arrived(img, ui.ImageByteFormat.rawExtendedRgba128, (bd) {
+        if (bd.lengthInBytes != want.lengthInBytes) return false;
+        final got = bd.buffer.asFloat32List(bd.offsetInBytes, bd.lengthInBytes ~/ 4);
+        bool near(int i) => (got[i] - want[i]).abs() <= 1e-6 * math.max(1.0, want[i].abs());
+        for (var i = 0; i < want.length; i += 4093) {
+          if (!near(i)) return false;
+        }
+        return near(want.length - 2);
+      });
 
   static Future<void> _finish(ui.Image img) async {
     final rec = ui.PictureRecorder();
@@ -310,6 +378,8 @@ class Fe2GpuDevice implements Fe2Device {
     _shaders.clear();
     _bytes = 0;
     passes = 0;
+    _drawn = 0;
+    uploadWaits = 0;
   }
 
   void dispose() {

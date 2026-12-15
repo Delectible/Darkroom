@@ -438,6 +438,17 @@ it on carries `PhotoJob.fe2` (and the light, `PhotoJob.light`).
   kept in memory), pass by pass if it fails. Isolate work there is in
   top-level helpers: a closure inside `run` carried the Debug window's
   callback and couldn't be sent (2.6.5 build 307).
+- Second phone test (build 308): the Size Test showed timing, not maths:
+  a plain float copy came back as garbage at small sizes and exact at big
+  ones, the same 300x400 frame was right with nothing freed early and
+  wrong otherwise, and in the pass-by-pass check only the first image read
+  per batch was right. The Pixel's GPU (Vulkan) samples uploads and passes
+  before they are written. So the app's device is `careful`: each pass
+  finished (a one-pixel read) before the next, and every upload (source,
+  floats, the noise tile) read back until it holds what was sent. The saved
+  GPU check carries `/g2`, so phones that switched the GPU off check again.
+  The Size Test runs every size both ways (queued | careful) and checks
+  pass by pass in careful mode, reading each pass as soon as it's done.
 - Background: no GPU pass is drawn or read while the app isn't in front
   (`Fe2GpuDevice.away`, `GpuGate`; reading back in the background crashes
   some drivers, CHANGELOG 162). The shot finishes on the CPU, not counted

@@ -7,6 +7,8 @@
 4. Sharpness: slanted-edge MTF50 of the output, cycles/pixel.
 5. Latitude: one photo from -3 to +4 stops (strip in out_checks/).
 6. Robustness: no NaN, same seed -> same picture, timings.
+7. Glass: each Colour filter glass moves the picture enough to see, not so
+   far it is unusable, and differs from the other glasses.
 """
 import argparse
 import glob
@@ -15,6 +17,7 @@ import os
 import time
 from dataclasses import replace
 
+import cv2
 import numpy as np
 from PIL import Image
 
@@ -28,11 +31,12 @@ STOPS = np.arange(-7, 6.5, 1.0)
 
 # Display grain (sRGB 0..1 std at mid grey, after the scan) each stock aims for.
 # Roughly what lab scans of the real stocks measure in an even mid-tone.
-# Grain at grey as seen on a phone-sized lab scan: about twice the measured
-# granularity of the real films, so it stays visible once a photo is shown
-# small (the owner: grain must be noticeable, or it reads as a colour filter).
-GRAIN = {'sunny100': 0.018, 'soft400': 0.023, 'summer200': 0.028, 'neon800t': 0.040, 'postcard50': 0.011,
-         'noir400': 0.057, 'instant': 0.003, 'snapshot27': 0.033}
+# Grain at grey as seen on a phone-sized lab scan: visible, but 200 and
+# slower stocks only just (the owner: noticeable, yet 200s very subtle and
+# the single-use camera lighter), and shadows about as grainy as mid-tones,
+# like a real lab scan of consumer 400.
+GRAIN = {'sunny100': 0.012, 'soft400': 0.019, 'summer200': 0.013, 'neon800t': 0.036, 'postcard50': 0.006,
+         'noir400': 0.054, 'instant': 0.003, 'snapshot27': 0.023}
 
 
 def still(st):
@@ -191,19 +195,60 @@ def robust(sid, st):
     return same and differs
 
 
+GLASS_DE = (5.0, 26.0)     # mean colour change (CIE76 on a blurred copy): seen, not wild
+GLASS_APART = 4.0          # least difference between two glasses on the same stock
+# Black and white: only lightness moves, and the two pink glasses both darken
+# greens, so they are allowed to be close (as real magenta filters are).
+GLASS_DE_MONO, GLASS_APART_MONO = (2.5, 26.0), 1.0
+
+
+def glass(sid, st, keys=('04', '12', '15', '18')):
+    """Each glass against none, on a few small photos."""
+    from fe2.glass import GLASSES
+    small = replace(st, scan_px=420)
+    labs = {}
+    for g in [None, *GLASSES]:
+        frames = []
+        for key in keys:
+            path = glob.glob(f'{HERE}/samples/{key}_*')[0]
+            src = np.asarray(Image.open(path).convert('RGB').resize((630, 420), Image.LANCZOS))
+            meta = SCENES[key]
+            out, _ = E.render(src, small, E.Shot(ev=meta['ev'], light=meta['light'], source=meta['source'],
+                                                 glass=g), seed=3)
+            f = cv2.GaussianBlur(out.astype(np.float32) / 255, (0, 0), 3)
+            frames.append(cv2.cvtColor(f, cv2.COLOR_RGB2Lab))
+        labs[g] = np.stack(frames)
+    de = {g: float(np.linalg.norm(labs[g] - labs[None], axis=-1).mean()) for g in GLASSES}
+    names = list(GLASSES)
+    apart = min(float(np.linalg.norm(labs[a] - labs[b], axis=-1).mean())
+                for i, a in enumerate(names) for b in names[i + 1:])
+    lo, hi = GLASS_DE_MONO if st.type == 'mono' else GLASS_DE
+    need = GLASS_APART_MONO if st.type == 'mono' else GLASS_APART
+    print('  glass    ' + '  '.join(f'{g} {v:4.1f}' for g, v in de.items()) +
+          f'  (mean dE vs none; aim {lo:g}-{hi:g})  closest pair {apart:.1f} (aim {need:g}+)')
+    return all(lo <= v <= hi for v in de.values()) and apart >= need
+
+
+SCENES = {k: v for k, v in __import__('json').load(open(f'{HERE}/scenes.json')).items() if k[0] != '_'}
+
+
 if __name__ == '__main__':
     ap = argparse.ArgumentParser()
     ap.add_argument('--stocks', default=','.join(STOCKS))
     ap.add_argument('--quick', action='store_true', help='tone and colour only')
+    ap.add_argument('--glass', action='store_true', help='the glass check only')
     a = ap.parse_args()
     fails = []
     for sid in a.stocks.split(','):
         st = STOCKS[sid]
         print(f'{sid} ({st.name}, {st.type}, ISO {st.iso:g})')
+        if a.glass:
+            fails += [f'{sid} glass'] if not glass(sid, st) else []
+            continue
         checks = [('tone', tone(sid, st)), ('colour', colour(sid, st))]
         if not a.quick:
             g, _ = grain(sid, st)
             checks += [('grain', g), ('sharpness', mtf50(sid, st)), ('latitude', latitude(sid, st)),
-                       ('robustness', robust(sid, st))]
+                       ('robustness', robust(sid, st)), ('glass', glass(sid, st))]
         fails += [f'{sid} {n}' for n, ok in checks if not ok]
     print('\nall checks pass' if not fails else '\nneeds a look: ' + ', '.join(fails))

@@ -18,6 +18,8 @@ from dataclasses import dataclass, field, replace
 import cv2
 import numpy as np
 
+from . import glass as glass_stage
+
 LOG2_10 = math.log10(2.0)          # stops -> log10 exposure
 GREY = 0.18
 REC709 = np.array([0.2126, 0.7152, 0.0722], np.float32)
@@ -153,6 +155,7 @@ class Stock:
     lab_colour: float = 0.65           # share of a warm cast the lab removes (warm light stays warm)
     lab_cool: float = 0.85             # share of a cool or green cast it removes
     lab_range: float = 3.0             # stops the printer can lift or lower
+    lab_glass: float = 0.4             # share of a filter glass's cast the lab prints out
     # Print (negatives and mono) or the film itself (slide, instant).
     paper_gamma: tuple = (2.1, 2.1, 2.1)
     print_grey: float = 0.20           # reflectance a grey card prints at
@@ -214,6 +217,7 @@ class Shot:
     light: str = 'day'
     source: str = 'phone'         # 'phone' (multi-frame, tone-mapped) or 'camera'
     phone_keep: float = 0.3       # share of the light's cast the phone left in
+    glass: str = None             # Colour filter lens glass (fe2.glass.GLASSES), or None
 
 
 @dataclass
@@ -302,8 +306,14 @@ def exposure(cam, stock, shot, report):
     else:
         lo = math.log2(cam.aperture ** 2 / cam.slowest) - iso
         hi = math.log2(cam.smallest ** 2 / cam.fastest) - iso
-        cam_ev = min(max(shot.ev, lo), hi)
-    err = shot.ev - cam_ev + cam.bias
+    # A filter glass takes light: an auto camera's meter reads through it
+    # and opens up; a fixed camera just gives the film less.
+    cast = getattr(report, 'glass_cast', None)
+    factor = 0.0 if cast is None else -math.log2(float(REC709 @ np.exp2(cast)))
+    if cam.mode != 'fixed':
+        cam_ev = min(max(shot.ev - factor, lo), hi)
+    err = shot.ev - factor - cam_ev + cam.bias
+    report.glass_factor = factor
     # Never worse than 3 stops under: below that the app fires the flash
     # (or the shot would be unusable), so the engine stops there.
     err = max(-3.0, min(err, 5.0))
@@ -403,7 +413,9 @@ def grain(dens, x, stock, px_um, rng):
             z = math.sqrt(rho) * shared + math.sqrt(1 - rho) * own
             z = blur(z, size) if size >= 0.3 else z
             z /= z.std() + 1e-6
-            if stock.clump:
+            # Clumpy specks belong to the dense slow grains; the sparse fast
+            # grains in the shadows read as soft mottle on a scan, not salt.
+            if stock.clump and k == 1:
                 z = z + stock.clump * (z * z - 1)
                 z /= math.sqrt(1 + 2 * stock.clump ** 2)
             out[..., c] = z
@@ -419,11 +431,16 @@ def grain(dens, x, stock, px_um, rng):
     reversal = stock.type in ('slide', 'instant')
 
     def pops(u):
-        pf = sigmoid((u - 0.45) / 0.28)
+        pf = sigmoid((u - 0.1) / 0.25)
         ps = sigmoid((u - stock.fast_until - 0.6) / 0.35)
         if reversal:   # dye forms where the film was NOT exposed
             pf, ps = 1 - pf, 1 - ps
-        return pf * (1 - 0.6 * pf), ps * (1 - 0.6 * ps)
+        # Negatives: the few big grains in the toe are what a lab scan shows
+        # most, so shadows look as grainy as mid-tones (they do on real scans)
+        # and highlights, where grains overlap, are calmer. Clear film below
+        # the toe has almost no grains, so no grain there.
+        lift = (1 + 2.5 * sigmoid((0.85 - u) / 0.22) * sigmoid((u - 0.3) / 0.12)) ** 2 if not reversal else 1.0
+        return pf * (1 - 0.9 * pf) * lift, ps * (1 - 0.9 * ps)
 
     out = dens.copy()
     for c in range(n):
@@ -455,7 +472,11 @@ def printer_lights(stock, err, report):
     lift = max(-stock.lab_range, min(stock.lab_range, stock.lab_exposure * err))
     cast = getattr(report, 'cast', np.zeros(3, np.float32))
     alpha = stock.lab_colour if cast[0] - cast[2] > 0 else stock.lab_cool
-    grey = GREY * np.exp2(lift + alpha * cast).astype(np.float32)
+    glass = getattr(report, 'glass_cast', None)
+    tilt = alpha * cast
+    if glass is not None:   # part of a filter glass's colour (not its darkening)
+        tilt = tilt + stock.lab_glass * (glass + getattr(report, 'glass_factor', 0.0))
+    grey = GREY * np.exp2(lift + tilt).astype(np.float32)
     if stock.type == 'mono':
         grey = np.full(3, GREY * 2 ** lift, np.float32)
     x = layer_exposure(grey[None, None, :], stock)
@@ -585,10 +606,12 @@ def render(srgb8, stock: Stock, shot: Shot, seed=1, out_short=None):
     lin = undo_phone(lin, shot, short)
     tick('undo_phone')
     lin = light_cast(lin, shot, stock, rep)
+    if shot.glass:
+        lin = glass_stage.apply(lin, shot.glass, stock, short, rep)
     lin, r2 = lens(lin, cam, stock, px_mm)
     tick('lens')
     err = exposure(cam, stock, shot, rep)
-    lin = lin * np.float32(2 ** err)
+    lin = lin * np.float32(2 ** (err + getattr(rep, 'glass_factor', 0.0)))
     lin = halation(lin, stock, px_mm)
     tick('halation')
     lin = sharpness(lin, stock, cam, px_mm, r2)

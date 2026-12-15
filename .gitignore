@@ -42,3 +42,7 @@ tool/render/scenes/_*.html
 *.jks
 *.keystore
 !android/app/darkroom-test.jks
+
+# Film Lab: the owner's test photos and renders stay local (public repo)
+tool/film_lab/samples/
+tool/film_lab/out*/

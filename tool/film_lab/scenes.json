@@ -1,0 +1,22 @@
+{
+  "_about": "Stand-in capture metadata for the owner's test photos (the uploads lost their EXIF). ev = estimated scene EV at ISO 100; light = main light source; source = phone (multi-frame HDR, sharpened) or camera (DSLR JPEG).",
+  "01": {"title": "Meadow into the sun", "ev": 13.0, "light": "day", "source": "phone"},
+  "02": {"title": "Ice storm", "ev": 11.0, "light": "overcast", "source": "phone"},
+  "03": {"title": "Feet over the water", "ev": 12.0, "light": "shade", "source": "phone"},
+  "04": {"title": "Lakefront at dusk", "ev": 11.0, "light": "day", "source": "phone"},
+  "05": {"title": "City at night", "ev": 2.5, "light": "sodium", "source": "phone"},
+  "06": {"title": "Terminal", "ev": 12.5, "light": "day", "source": "phone"},
+  "07": {"title": "Gate selfie at night", "ev": 4.5, "light": "tungsten", "source": "phone"},
+  "08": {"title": "Fire dancer", "ev": 4.0, "light": "fire", "source": "phone"},
+  "09": {"title": "Dunes", "ev": 14.0, "light": "day", "source": "phone"},
+  "10": {"title": "Statue", "ev": 13.0, "light": "overcast", "source": "phone"},
+  "11": {"title": "Windswept tree", "ev": 14.5, "light": "day", "source": "phone"},
+  "12": {"title": "Beach", "ev": 15.0, "light": "day", "source": "phone"},
+  "13": {"title": "Lanterns", "ev": 5.0, "light": "tungsten", "source": "camera"},
+  "14": {"title": "Gate and sky", "ev": 15.0, "light": "day", "source": "phone"},
+  "15": {"title": "Blossom pond", "ev": 15.0, "light": "day", "source": "phone"},
+  "16": {"title": "Forest steps", "ev": 12.0, "light": "shade", "source": "camera"},
+  "17": {"title": "Lamp at night", "ev": 4.0, "light": "mixed", "source": "camera"},
+  "18": {"title": "Cherry tree", "ev": 14.0, "light": "day", "source": "camera"},
+  "19": {"title": "City sunset", "ev": 11.5, "light": "day", "source": "camera"}
+}

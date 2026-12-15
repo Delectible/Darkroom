@@ -1,7 +1,8 @@
 # Film Engine 2: plan
 
-Status: research done, nothing built. Everything is sandboxed (desktop
-Film Lab) until the results beat the current engine on real photos.
+Status: research done; desktop mock-up of the whole chain built and checked
+(`tool/film_lab/`, README.md there). Everything stays sandboxed until the
+results beat the current engine on real photos. Next: the GPU port.
 
 ## Goals (owner's principles)
 

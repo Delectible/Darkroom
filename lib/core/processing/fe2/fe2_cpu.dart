@@ -117,6 +117,8 @@ class Fe2CpuDevice implements Fe2Device, Fe2Measure {
         _view(out, ins, u);
       case Fe2Kernel.scan:
         _scan(out, ins, u);
+      case Fe2Kernel.peek:
+        _peek(out, ins[0], u);
     }
     return out;
   }
@@ -180,6 +182,17 @@ class Fe2CpuDevice implements Fe2Device, Fe2Measure {
       _up(low, u[at].toInt(), w, h);
 
   // ------------------------------------------------------------------ kernels
+
+  void _peek(Fe2CpuImage out, Fe2CpuImage src, Float64List u) {
+    final a = u[0] > 0.5;
+    final s = src.data, o = out.data;
+    for (var i = 0; i < o.length; i += 4) {
+      for (var c = 0; c < 3; c++) {
+        o[i + c] = a ? s[i + 3] : s[i + c];
+      }
+      o[i + 3] = 1;
+    }
+  }
 
   void _prep(Fe2CpuImage out, Fe2CpuImage src, Float64List u) {
     final linear = u[0] > 0.5;

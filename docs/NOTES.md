@@ -426,6 +426,13 @@ it on carries `PhotoJob.fe2` (and the light, `PhotoJob.light`).
   uploaded 1024×2048 with alpha 1), unused uniforms and samplers are stripped
   and shift the indices (every one used; contract test), samplers can't be
   function parameters (macros), float readback needs Impeller.
+- First phone test (2.6.5, Pixel 9 Pro, Dec 2026): the GPU check passed at
+  64x48 but every 2000x3000 shot came back far off (58-77 levels; the CPU
+  remade them, 34 s each) and the GPU switched itself off. Full size
+  matches here (Impeller on SwiftShader). Debug > Film Engine 2 > Size Test
+  (`Fe2SizeTest`) finds the size where it starts and the first pass that
+  goes wrong on the phone (read through `peek.frag`: a readback divides
+  colour by alpha), and tries the frame with nothing freed early.
 - Before it can be the default: the viewfinder needs a look that matches it.
 
 ## Adding a stock / camera

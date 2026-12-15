@@ -18,6 +18,7 @@ import '../../../../core/app_info.dart';
 import '../../../../core/device/battery.dart';
 import '../../../../core/device/device_memory.dart';
 import '../../../../core/processing/fe2/fe2_engine.dart';
+import '../../../../core/processing/fe2/fe2_size_test.dart';
 import '../../../../core/diagnostics/crash_log.dart';
 import '../../../../core/diagnostics/develop_stats.dart';
 import '../../../../core/diagnostics/fps_meter.dart';
@@ -638,12 +639,15 @@ class _Fe2View extends StatefulWidget {
 class _Fe2ViewState extends State<_Fe2View> {
   bool _checking = false;
 
+  /// The GPU Size Test's text while it runs and after (null: the report).
+  String? _sizeTest;
+
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<int>(
       valueListenable: Fe2Engine.changed,
       builder: (context, _, _) {
-        final text = Fe2Engine.report();
+        final text = _sizeTest ?? Fe2Engine.report();
         return Padding(
           padding: const EdgeInsets.all(8),
           child: Column(
@@ -688,6 +692,29 @@ class _Fe2ViewState extends State<_Fe2View> {
                             if (mounted) setState(() => _checking = false);
                           },
                     child: Text(_checking ? 'Checking...' : 'Check GPU'),
+                  ),
+                  const SizedBox(width: 6),
+                  Win98Button(
+                    minWidth: 64,
+                    onPressed: _checking
+                        ? null
+                        : () async {
+                            if (_sizeTest != null) return setState(() => _sizeTest = null);
+                            setState(() {
+                              _checking = true;
+                              _sizeTest = 'GPU Size Test: running (a minute or two)...';
+                            });
+                            final r = await Fe2SizeTest.run(await Fe2Engine.packJson(), (t) {
+                              if (mounted) setState(() => _sizeTest = '$t\n...');
+                            });
+                            if (mounted) {
+                              setState(() {
+                                _checking = false;
+                                _sizeTest = r;
+                              });
+                            }
+                          },
+                    child: Text(_sizeTest != null && !_checking ? 'Report' : 'Size Test'),
                   ),
                   const SizedBox(width: 6),
                   Win98Button(

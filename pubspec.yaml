@@ -182,3 +182,4 @@ flutter:
     - shaders/fe2/develop.frag
     - shaders/fe2/view.frag
     - shaders/fe2/scan.frag
+    - shaders/fe2/peek.frag

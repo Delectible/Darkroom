@@ -54,7 +54,8 @@ class Fe2SizeTest {
     Fe2Meter? badMeter;
     try {
       for (final (w, h) in only) {
-        final (meter, proxy, lw, lh, f, rgb) = await Isolate.run(() => _measure(packJson, w, h));
+        say('${w}x$h float copy: ${await _copy(dev, w, h)}');
+        final (meter, proxy, lw, lh, f, rgb) = await _measureApart(packJson, w, h);
         final t = Stopwatch()..start();
         final frame = Fe2Frame(pack, stock, _shot, w, h);
         final (out, _) = Fe2Program(
@@ -89,7 +90,7 @@ class Fe2SizeTest {
       // the same with nothing freed until the end (if it fits): does an
       // image freed early go wrong?
       if (w * h * 16 * 60 < (1600 << 20)) {
-        final (_, proxy, lw, lh, f, rgb) = await Isolate.run(() => _measure(packJson, w, h));
+        final (_, proxy, lw, lh, f, rgb) = await _measureApart(packJson, w, h);
         final rec = _Rec(dev, 0, 1 << 30);
         final (out, _) = Fe2Program(
           rec,
@@ -103,7 +104,7 @@ class Fe2SizeTest {
         say('Nothing freed early: ${mean.toStringAsFixed(1)}/${worst.toStringAsFixed(0)}');
       }
       say('\nPasses at ${w}x$h (CPU takes a while)...');
-      final cpu = await Isolate.run(() => _cpuPasses(packJson, w, h, meter));
+      final cpu = await _cpuPassesApart(packJson, w, h, meter);
       final rgb = Fe2Probe.testFrame(w, h);
       final frame = Fe2Frame(pack, stock, _shot, w, h);
       final gpu = List<List<double>?>.filled(cpu.length, null);
@@ -190,6 +191,39 @@ class Fe2SizeTest {
     return [for (var i = 0; i < 20; i++) s[i] / math.max(1, n[i ~/ 4])];
   }
 
+  /// A float image of [w] x [h] through one pass (peek) and back: does a
+  /// float target of this size hold its numbers at all?
+  static Future<String> _copy(Fe2GpuDevice dev, int w, int h) async {
+    final n = w * h;
+    final src = Float32List(n * 4);
+    for (var i = 0; i < n; i++) {
+      final x = i % w, y = i ~/ w;
+      src[i * 4] = x / w;
+      src[i * 4 + 1] = y / h;
+      src[i * 4 + 2] = ((x * 7 + y * 13) % 997) / 996 * 4; // (above 1 too)
+      src[i * 4 + 3] = 1;
+    }
+    try {
+      final img = await dev.floats(src, w, h);
+      final back = await Fe2GpuDevice.readFloats(dev.run(Fe2Kernel.peek, [img], [0], w, h));
+      var worst = 0.0, sum = 0.0, bad = 0;
+      for (var i = 0; i < n; i++) {
+        for (var c = 0; c < 3; c++) {
+          final e = (back[i * 4 + c] - src[i * 4 + c]).abs();
+          sum += e;
+          if (e > worst) worst = e;
+          if (e > 1e-3) bad++;
+        }
+      }
+      return '${bad == 0 ? 'ok' : 'WRONG'} worst ${worst.toStringAsFixed(4)}, '
+          'mean ${(sum / (n * 3)).toStringAsFixed(5)}, ${(bad * 100 / (n * 3)).toStringAsFixed(1)}% off';
+    } catch (e) {
+      return 'failed: $e';
+    } finally {
+      dev.reset();
+    }
+  }
+
   static String _avg(Uint8List px, int ch) {
     final s = [0.0, 0.0, 0.0];
     final n = px.length ~/ ch;
@@ -205,6 +239,15 @@ class Fe2SizeTest {
 }
 
 /// Keeps passes [from] to [to] alive (for reading back) and records them.
+// (Isolate.run closures made here, away from run(): a closure there would
+// carry run's whole context, the Debug window's callback included, which
+// can't be sent to an isolate)
+Future<(Fe2Meter, Uint8List, int, int, int, Uint8List)> _measureApart(String packJson, int w, int h) =>
+    Isolate.run(() => Fe2SizeTest._measure(packJson, w, h));
+
+Future<List<(Fe2Kernel, List<double>)>> _cpuPassesApart(String packJson, int w, int h, Fe2Meter meter) =>
+    Isolate.run(() => Fe2SizeTest._cpuPasses(packJson, w, h, meter));
+
 class _Rec implements Fe2Device {
   _Rec(this.inner, this.from, this.to);
 

@@ -96,7 +96,7 @@ class Fe2GpuDevice implements Fe2Device {
   /// The 8-bit source picture (RGB bytes).
   Future<Fe2Image> source(Uint8List rgb, int width, int height) async {
     // (in an isolate: a full frame is too long a loop for the screen's thread)
-    final rgba = width * height > 1 << 16 ? await Isolate.run(() => _rgba(rgb)) : _rgba(rgb);
+    final rgba = width * height > 1 << 16 ? await _rgbaApart(rgb) : _rgba(rgb);
     final buf = await ui.ImmutableBuffer.fromUint8List(rgba);
     final desc = ui.ImageDescriptor.raw(
       buf,
@@ -113,6 +113,10 @@ class Fe2GpuDevice implements Fe2Device {
     _live.add(img);
     return img;
   }
+
+  // (static: a closure in [source] would carry the device, which can't be
+  // sent to an isolate)
+  static Future<Uint8List> _rgbaApart(Uint8List rgb) => Isolate.run(() => _rgba(rgb));
 
   static Uint8List _rgba(Uint8List rgb) {
     final n = rgb.length ~/ 3;

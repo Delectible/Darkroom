@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:darkroom/core/processing/fe2/fe2_probe.dart';
@@ -17,7 +18,19 @@ void main() {
         return;
       }
       final json = File('assets/film_engine/fe2.json').readAsStringSync();
-      final r = await Fe2SizeTest.run(json, (_) {}, only: const [(96, 128), (300, 400)], passes: true);
+      // (a callback holding something that can't go to an isolate, like the
+      // Debug window's: the test must never send it along)
+      final unsendable = Completer<void>();
+      var said = 0;
+      final r = await Fe2SizeTest.run(
+        json,
+        (_) {
+          said++;
+          if (said < 0) unsendable.complete();
+        },
+        only: const [(96, 128), (300, 400)],
+        passes: true,
+      );
       // ignore: avoid_print
       print(r);
       expect(r, isNot(contains('WRONG')));

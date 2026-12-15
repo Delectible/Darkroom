@@ -144,7 +144,9 @@ class Fe2Photo {
       PhotoPipeline.oldFilm(job, st, glass: true);
       how = '$how; ${Fe2Engines.old}: $e';
     }
-    return PhotoPipeline.back(job, st).withEngine('front ${p.frontMs} ms; $how');
+    return PhotoPipeline.back(job, st).withEngine(
+      '${p.stock}, ${p.shot.light}${job.light == null ? ' (guessed)' : ''}; front ${p.frontMs} ms; $how',
+    );
   }
 
   /// Film Engine 2 all on the CPU (no GPU here: the background worker).

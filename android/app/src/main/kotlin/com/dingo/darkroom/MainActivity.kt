@@ -180,6 +180,45 @@ open class MainActivity : FlutterActivity() {
      * telephoto is one at least 1.8x longer, and its zoom ratio is how much
      * longer. Null fields where there's none (or before Android 9).
      */
+    /**
+     * The phone's white balance on the latest viewfinder frame (the camera
+     * plugin's DarkroomWhiteBalance): its gains, how old they are, and the
+     * sensor's colour matrices and their two reference lights, from which the
+     * app works out the light's colour temperature (Film Engine 2). Null if
+     * the viewfinder hasn't given any.
+     */
+    private fun whiteBalance(): Map<String, Any?>? {
+        val gains = io.flutter.plugins.camerax.DarkroomWhiteBalance.gains ?: return null
+        val out = mutableMapOf<String, Any?>(
+            "gains" to gains.map { it.toDouble() },
+            "ageMs" to android.os.SystemClock.elapsedRealtime() - io.flutter.plugins.camerax.DarkroomWhiteBalance.at,
+        )
+        try {
+            val cm = getSystemService(CAMERA_SERVICE) as android.hardware.camera2.CameraManager
+            fun mat(t: android.hardware.camera2.params.ColorSpaceTransform?): List<Double>? =
+                t?.let { m -> (0 until 9).map { m.getElement(it % 3, it / 3).toDouble() } }
+            val ids = listOfNotNull(
+                io.flutter.plugins.camerax.DarkroomLens.physicalId,
+                io.flutter.plugins.camerax.DarkroomWhiteBalance.cameraId,
+            )
+            for (id in ids) {
+                val c = cm.getCameraCharacteristics(id)
+                val cm1 = mat(c.get(android.hardware.camera2.CameraCharacteristics.SENSOR_COLOR_TRANSFORM1)) ?: continue
+                out["cm1"] = cm1
+                out["cm2"] = mat(c.get(android.hardware.camera2.CameraCharacteristics.SENSOR_COLOR_TRANSFORM2))
+                out["cal1"] = mat(c.get(android.hardware.camera2.CameraCharacteristics.SENSOR_CALIBRATION_TRANSFORM1))
+                out["cal2"] = mat(c.get(android.hardware.camera2.CameraCharacteristics.SENSOR_CALIBRATION_TRANSFORM2))
+                out["ill1"] = c.get(android.hardware.camera2.CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT1)
+                out["ill2"] = c.get(android.hardware.camera2.CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT2)?.toInt()
+                out["camera"] = id
+                break
+            }
+        } catch (e: Exception) {
+            out["error"] = e.toString()
+        }
+        return out
+    }
+
     /** One physical lens of the back camera (teleInfo). */
     private data class PhysLens(val id: String, val focal: Float, val sensor: Double, val eq: Double)
 
@@ -476,6 +515,8 @@ open class MainActivity : FlutterActivity() {
                     // which the phone's own camera switches to it (the film
                     // lenses' TELE), and what it found (Camera Log)
                     "tele" -> result.success(teleInfo())
+                    // the white balance at the shutter (Film Engine 2's light)
+                    "whiteBalance" -> result.success(whiteBalance())
                     // the back camera pinned to one physical lens (null: as
                     // the phone likes); the camera opened next takes it
                     "pinLens" -> {

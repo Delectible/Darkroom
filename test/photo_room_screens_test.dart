@@ -109,12 +109,22 @@ void main() {
         await tester.tap(find.text('Next >'));
         await tester.pumpAndSettle();
         expect(find.text('Pick your photos'), findsOneWidget);
-        await tester.tap(find.text('IMG_0012.JPG'));
-        await tester.tap(find.text('IMG_0010.JPG'));
-        await tester.pump();
-        expect(find.textContaining('2 of 7 picked'), findsOneWidget);
-        await tester.tap(find.text('IMG_0015.JPG'));
-        await tester.pump();
+        // (two from the first row, a small screen showing two photos a row,
+        // then one further down)
+        Future<void> pickThree({bool check = false}) async {
+          await tester.drag(find.byType(GridView), const Offset(0, 400));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('IMG_0011.JPG'));
+          await tester.tap(find.text('IMG_0010.JPG'));
+          await tester.pump();
+          if (check) expect(find.textContaining('2 of 7 picked'), findsOneWidget);
+          await tester.drag(find.byType(GridView), const Offset(0, -200));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('IMG_0015.JPG'));
+          await tester.pump();
+        }
+
+        await pickThree(check: true);
         await real(tester);
         await shoot(tester, 'pick');
         // Select All takes as many as a strip holds; Deselect All clears
@@ -124,10 +134,7 @@ void main() {
         await tester.tap(find.text('Deselect All'));
         await tester.pump();
         expect(find.textContaining('0 of 7 picked'), findsOneWidget);
-        for (final n in ['IMG_0012.JPG', 'IMG_0010.JPG', 'IMG_0015.JPG']) {
-          await tester.tap(find.text(n));
-        }
-        await tester.pump();
+        await pickThree();
         // (real time: the photos decode and the strip draws off the test clock)
         await tester.tap(find.text('Next >'));
         await tester.pump();

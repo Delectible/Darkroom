@@ -44,10 +44,34 @@ import Foundation
           // overlay shows the same
           if let a = call.arguments as? [String: Any] { shared.show(a) }
           result(nil)
+        case "whiteBalance":
+          // the light's colour temperature as the camera's auto white
+          // balance judged it (Film Engine 2)
+          result(shared.whiteBalance())
         default:
           result(FlutterMethodNotImplemented)
         }
       }
+    }
+
+    /// The running camera's white balance: its gains as a colour
+    /// temperature (kelvin) and tint. Nil without a camera.
+    func whiteBalance() -> [String: Any]? {
+      let s: AVCaptureSession? = queue.sync { self.session }
+      guard let session = s,
+        let device = session.inputs.compactMap({ ($0 as? AVCaptureDeviceInput)?.device })
+          .first(where: { $0.hasMediaType(.video) })
+      else { return nil }
+      var g = device.deviceWhiteBalanceGains
+      let top = device.maxWhiteBalanceGain
+      g.redGain = min(max(g.redGain, 1), top)
+      g.greenGain = min(max(g.greenGain, 1), top)
+      g.blueGain = min(max(g.blueGain, 1), top)
+      let tt = device.temperatureAndTintValues(for: g)
+      return [
+        "kelvin": Double(tt.temperature), "tint": Double(tt.tint),
+        "gains": [Double(g.redGain), Double(g.greenGain), Double(g.blueGain)],
+      ]
     }
 
     /// The plugin's session is closing (DefaultCamera.close): let go of it

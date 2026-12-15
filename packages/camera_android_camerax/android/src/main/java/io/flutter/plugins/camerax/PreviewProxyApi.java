@@ -57,11 +57,13 @@ class PreviewProxyApi extends PigeonApiPreview {
       builder.setResolutionSelector(resolutionSelector);
     }
 
+    Camera2Interop.Extender<Preview> extender = new Camera2Interop.Extender<>(builder);
     if (targetFpsRange != null) {
-      Camera2Interop.Extender<Preview> extender = new Camera2Interop.Extender<>(builder);
       extender.setCaptureRequestOption(
           CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, (Range<Integer>) targetFpsRange);
     }
+    // DARKROOM PATCH: the white balance of each viewfinder frame (DarkroomWhiteBalance)
+    extender.setSessionCaptureCallback(DarkroomWhiteBalance.callback);
 
     return builder.build();
   }

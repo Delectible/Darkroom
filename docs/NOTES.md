@@ -391,6 +391,43 @@ for video. Plus a tileable grain texture, halation and exposure drift.
   iteration: `dart run tool/film_preview.dart out.jpg photos...` (env STOCKS,
   GRAIN, RES, CROP=1 for 1:1 crops).
 
+## Film Engine 2 (`lib/core/processing/fe2/`, 2.6.5, Debug switch)
+
+The new film engine for photos (video stays on the old one), ported from the
+Film Lab (`tool/film_lab/README.md`, reference) and off by default: Debug >
+Film Engine 2 (Off / GPU / CPU only; saved, `PrefKeys.fe2`). A shot taken with
+it on carries `PhotoJob.fe2` (and the light, `PhotoJob.light`).
+
+- Pack: `assets/film_engine/fe2.json` (lab `bake.py`). App stock ids map to
+  the pack's in `Fe2App.stocks`. Grain setting: ×0.6 / 1 / 1.6 grain size.
+- Size: the frame is cut to the stock's scan size (2000 px short side, 1600
+  instant, 1500 single-use) before the film, not the old 8192 cap.
+- Flow (`Fe2Engine.develop`): isolate (`Fe2Photo.front`: load, crop, lens,
+  leak, flash; the meter on a small copy, which also renders a reference
+  picture) -> main isolate (GPU: `Fe2Program` on `Fe2GpuDevice`, ~45 float
+  passes, one shot at a time) -> isolate (`Fe2Photo.back`: check, else CPU;
+  then the rim, date, file). The background worker has no GPU: all CPU
+  (`Fe2Photo.run`).
+- The Colour filter glass is part of the engine (not `FilterGlass.apply`).
+- Light: the phone's white balance at the shutter (`WhiteBalance`: iPhone
+  gives kelvin; Android the viewfinder frame's gains through the sensor's
+  colour matrices, camera plugin patches), else a guess from the EV.
+- Safety nets: the GPU check (`Fe2Probe`: float targets, every stock against
+  the CPU) once per app version and pack, saved (`PrefKeys.fe2Probe`; a check
+  the app died in counts as failed); low-RAM phones and frames over ~900 MB
+  of float images go to the CPU; a GPU picture over 30 s, or off the meter's
+  reference picture (`Fe2Check`: 8×8-block means, mean ≤ 6 and worst ≤ 34
+  levels; real renders 0.3–2.4 / 5–17, a wrong channel, half-black or 80%
+  frame 10+ / 50+), is made again on the CPU; two such and the GPU is off
+  until the next version (Debug: Check GPU). Film Engine 2 failing outright
+  falls back to the old engine on the same frame. Each shot's path and times
+  are in the Debug window (copy to send).
+- GPU facts that bit: uploads premultiply by alpha (the noise tile is
+  uploaded 1024×2048 with alpha 1), unused uniforms and samplers are stripped
+  and shift the indices (every one used; contract test), samplers can't be
+  function parameters (macros), float readback needs Impeller.
+- Before it can be the default: the viewfinder needs a look that matches it.
+
 ## Adding a stock / camera
 
 Pro-only stocks / cameras (1.9) set `pro: true` on their `CameraSpec`: the

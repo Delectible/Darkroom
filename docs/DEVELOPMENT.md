@@ -256,6 +256,13 @@ on GLES as on Vulkan, so the shaders must **not** flip `uv.y` under
 `IMPELLER_TARGET_OPENGLES` (the dart:ui docs still say to; doing so turned
 the viewfinder upside down on GLES phones such as the Galaxy S10+).
 
+Film Engine 2's `shaders/fe2/*.frag` are offscreen passes (`Fe2Kernel` in
+`fe2_device.dart` lists each one's float and sampler counts, `uSize` first).
+Every uniform must be used (the compiler drops unused ones and the rest
+shift); `test/fe2_contract_test.dart` checks counts, use, the pubspec and
+no y-flip. Run `flutter test --enable-impeller test/fe2_gpu_test.dart` after
+changing one (plain `flutter test` has no float targets and skips it).
+
 ## 7. Dev tools
 
 ```bash

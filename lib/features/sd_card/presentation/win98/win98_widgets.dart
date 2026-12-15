@@ -1397,7 +1397,8 @@ class Win98Radio extends StatelessWidget {
           children: [
             CustomPaint(size: const Size(12, 12), painter: _RadioPainter(selected)),
             const SizedBox(width: 6),
-            Text(label, style: onTap == null ? W98.disabledText : W98.text),
+            // (wraps in a narrow window rather than running out of it)
+            Flexible(child: Text(label, style: onTap == null ? W98.disabledText : W98.text)),
           ],
         ),
       ),

@@ -20,6 +20,11 @@ dependencies are dropped from its pubspec.
   marked `DARKROOM PATCH`: register the channel; attach the controls each
   time the session starts running.
 
+Also (2.6.5): `whiteBalance` on the same channel returns the running
+camera's white balance gains as a colour temperature and tint
+(`temperatureAndTintValues(for:)`), the light for Film Engine 2
+(`lib/core/device/white_balance.dart`).
+
 The shutter press itself is AppDelegate's `AVCaptureEventInteraction`
 (`captureButtons`), not this plugin; it logs every button event to the same
 channel.

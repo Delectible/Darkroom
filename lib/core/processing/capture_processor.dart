@@ -20,6 +20,7 @@ import 'crop_math.dart';
 import 'develop_heartbeat.dart';
 import 'film/film_profile.dart';
 import 'filter_glass.dart';
+import '../device/white_balance.dart';
 import 'fe2/fe2_engine.dart';
 import 'fe2/fe2_photo.dart';
 import 'isolate_jobs.dart';
@@ -235,6 +236,9 @@ class CaptureProcessor {
         : await _moveIntoCache(firstExposure.$1, '${id}_first', '.jpg');
     final fileName = await _nameFor(ctx, MediaKind.photo, id);
     final outDir = _outDir(ctx);
+    // Film Engine 2 (Debug switch): the light, from the phone's white balance
+    final fe2 = Fe2Engine.mode != Fe2Mode.off && Fe2App.stockFor(spec.id) != null;
+    final light = fe2 ? await WhiteBalance.light() : null;
     final job = PhotoJob(
       id: id,
       cameraId: spec.id,
@@ -251,7 +255,8 @@ class CaptureProcessor {
       exposureComp: ctx.exposureComp,
       lens: ctx.lens,
       glass: ctx.glass,
-      fe2: Fe2Engine.mode != Fe2Mode.off && Fe2App.stockFor(spec.id) != null,
+      fe2: fe2,
+      light: light,
       leak: ctx.leak,
       colorFx: ctx.colorFx,
       firstPath: first,

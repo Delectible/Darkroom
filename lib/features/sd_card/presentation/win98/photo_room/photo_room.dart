@@ -325,12 +325,12 @@ class _PhotoRoomWizardState extends ConsumerState<PhotoRoomWizard> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                Win98Button(minWidth: 72, onPressed: back, child: const Text('< Back')),
+                Win98Button(minWidth: 64, onPressed: back, child: const Text('< Back')),
                 const SizedBox(width: 4),
-                Win98Button(minWidth: 72, onPressed: next, child: Text(nextLabel)),
-                const SizedBox(width: 10),
+                Win98Button(minWidth: 64, onPressed: next, child: Text(nextLabel)),
+                const SizedBox(width: 6),
                 Win98Button(
-                  minWidth: 72,
+                  minWidth: 64,
                   onPressed: _step == _Step.saving || _step == _Step.done
                       ? null
                       : () => Navigator.of(context).pop(),

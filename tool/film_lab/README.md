@@ -152,9 +152,27 @@ changes with the seed.
 - **Instant** night shots have lifted blue-grey blacks (by design, from the
   film's own black).
 - `scenes.json` EV and light are estimates; in the app they come from the
-  capture metadata (exposure, white-balance gains). Flash is not modelled
-  yet.
+  capture metadata (exposure; the phone's white balance, `WhiteBalance`).
+  Flash (`Shot.flash`): the subject in daylight, exposed as the camera means.
 - Noir 400's toners, soft focus and infrared glow go beyond a real filter
   on purpose, so each glass is worth switching to.
-- CPU only; the GPU port (same stages, per-pixel apart from the blurs and
-  the grain noise fields) is the next step.
+
+## The app port (`lib/core/processing/fe2/`)
+
+The lab is the reference; the app runs the same chain on the GPU and the CPU.
+For that the lab uses only operations both can repeat exactly (`fe2/ops.py`):
+blurs (exact Gaussian under σ 3, else box-down by a power of two, Gaussian,
+bilinear up), a fixed 1024² noise tile from an integer hash with per-field
+offsets, bilinear remap, and a meter run on a small copy (`measure`: the
+chain at ~384 px short side without grain gives the median, the lens's mean
+light and the scan's white for the full frame).
+
+- `python3 bake.py` writes the compiled stocks and glasses to
+  `assets/film_engine/fe2.json` (its `source` hash is the lab files';
+  `test/fe2_contract_test.dart` fails if they drift). `--fixtures` also
+  writes `test/fixtures/fe2/` (10 synthetic shots, lab output).
+- `test/fe2_parity_test.dart` (CPU) and `test/fe2_gpu_test.dart` (GPU, needs
+  `flutter test --enable-impeller`; CI runs it) hold the app within 1 level
+  of the lab on every fixture.
+- Change the engine here, re-bake with `--fixtures`, and port the change to
+  `fe2_program.dart` / `shaders/fe2/` until both tests pass.

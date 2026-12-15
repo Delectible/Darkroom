@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../features/camera/application/camera_ui_state.dart' show PrefKeys;
 import '../../app_info.dart';
 import '../../device/device_memory.dart';
+import '../../device/white_balance.dart';
 import '../isolate_jobs.dart';
 import '../photo_pipeline.dart';
 import 'fe2_gpu.dart';
@@ -64,7 +65,8 @@ class Fe2Engine {
   static SharedPreferencesWithCache? prefs;
 
   /// The Debug switch (saved).
-  static Fe2Mode get mode => _mode ??= Fe2Mode.values.asNameMap()[prefs?.getString(PrefKeys.fe2)] ?? Fe2Mode.off;
+  static Fe2Mode get mode =>
+      _mode ??= Fe2Mode.values.asNameMap()[prefs?.getString(PrefKeys.fe2)] ?? Fe2Mode.off;
   static Fe2Mode? _mode;
   static Future<void> setMode(Fe2Mode m) async {
     _mode = m;
@@ -242,6 +244,7 @@ class Fe2Engine {
       gpuNote ??
           (s == null ? 'GPU not checked yet (on the first shot)' : 'GPU check saved: ${jsonEncode(s)}'),
       'RAM: ${DeviceMemory.gb?.toStringAsFixed(1) ?? '?'} GB${DeviceMemory.low ? ' (low: CPU)' : ''}',
+      'Light at the last shutter: ${WhiteBalance.last ?? '-'}',
       '',
       if (log.isEmpty) 'No shots yet this run.',
       for (final e in log.reversed) e.toString(),

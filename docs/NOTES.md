@@ -447,8 +447,12 @@ it on carries `PhotoJob.fe2` (and the light, `PhotoJob.light`).
   finished (a one-pixel read) before the next, and every upload (source,
   floats, the noise tile) read back until it holds what was sent. The saved
   GPU check carries `/g2`, so phones that switched the GPU off check again.
-  The Size Test runs every size both ways (queued | careful) and checks
-  pass by pass in careful mode, reading each pass as soon as it's done.
+  If careful isn't enough on a phone, strict mode (`thorough`: each pass
+  also read back in full, a few seconds slower) comes first: the GPU check
+  tries it before failing, and the first rejected picture switches to it
+  (saved); only two more rejects there turn the GPU off. The Size Test
+  runs every size three ways (queued | careful | strict) and checks pass by
+  pass in careful mode, reading each pass as soon as it's done.
 - Background: no GPU pass is drawn or read while the app isn't in front
   (`Fe2GpuDevice.away`, `GpuGate`; reading back in the background crashes
   some drivers, CHANGELOG 162). The shot finishes on the CPU, not counted

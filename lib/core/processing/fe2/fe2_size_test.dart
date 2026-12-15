@@ -94,7 +94,8 @@ class Fe2SizeTest {
     final pack = Fe2Pack.parse(packJson);
     final lines = <String>[
       'GPU Size Test ($_stock, ${_shot.light}): each line queued (as before) | careful (each pass '
-          'finished, uploads checked: the app now)',
+          'finished, uploads checked: the app now) | strict (each pass also read back in full: the '
+          "app's fallback)",
       if (last != null) 'Last shot: ${last.width}x${last.height}, ${last.stock}, ${last.shot.light}',
     ];
     void say(String s) {
@@ -105,7 +106,7 @@ class Fe2SizeTest {
     final dev = await Fe2GpuDevice.create()
       ..away = (() => !GpuGate.inFront);
     final bad = <Fe2SizeCase>[];
-    var queuedBad = 0, carefulBad = 0;
+    var queuedBad = 0, carefulBad = 0, strictBad = 0;
     try {
       say(
         'Noise tile: ${dev.tileWaits == 0 ? 'arrived at once' : 'read back ${dev.tileWaits}x before it arrived'}',
@@ -117,10 +118,14 @@ class Fe2SizeTest {
         dev.careful = true;
         final copy1 = await _copy(dev, c.width, c.height);
         final (ok1, line1) = await _check(dev, pack, c);
+        dev.thorough = true;
+        final (ok2, line2) = await _check(dev, pack, c);
+        dev.thorough = false;
         say('${c.name} float copy: $copy0 | $copy1');
-        say('${c.name}: $line0 | $line1');
+        say('${c.name}: $line0 | $line1 | $line2');
         if (!ok0) queuedBad++;
         if (!ok1) carefulBad++;
+        if (!ok2) strictBad++;
         if (!ok1 || pick) bad.add(c);
       }
 
@@ -131,9 +136,8 @@ class Fe2SizeTest {
       }
       if (last != null) await one(last, passes);
       say(
-        carefulBad == 0
-            ? 'Careful matches everywhere (queued wrong $queuedBad times).'
-            : 'Careful still wrong $carefulBad times: pass by pass below.',
+        'Wrong: queued $queuedBad, careful $carefulBad, strict $strictBad times.'
+        '${carefulBad > 0 ? ' Careful pass by pass below.' : ''}',
       );
       for (final c in bad) {
         await _passes(dev, pack, packJson, c, say);

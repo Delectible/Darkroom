@@ -181,6 +181,20 @@ void main() {
         expect((await Fe2Engine.develop(job('back$i'))).engine, contains('check'));
       }
 
+      // A failed picture: strict mode first (saved), the GPU still on; only
+      // two more in strict mode turn it off.
+      await Fe2Engine.rejectForTest('a picture failed the check');
+      expect(Fe2Engine.gpuNote, contains('strict'));
+      expect((await Fe2Engine.gpu())!.thorough, isTrue);
+      final s = await Fe2Engine.develop(job('strict'));
+      expect(s.engine, contains('check'));
+      expect(s.engine, isNot(contains('CPU')));
+      await Fe2Engine.rejectForTest('a picture failed the check');
+      expect(await Fe2Engine.gpu(), isNotNull);
+      await Fe2Engine.rejectForTest('a picture failed the check');
+      expect(await Fe2Engine.gpu(), isNull);
+      expect(Fe2Engine.gpuNote, contains('GPU off'));
+
       // Debug's Size Test runs the last shot again, pass by pass.
       final last = Fe2Engine.lastShot!;
       final r = await Fe2SizeTest.run(

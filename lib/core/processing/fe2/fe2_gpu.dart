@@ -70,6 +70,10 @@ class Fe2GpuDevice implements Fe2Device {
   /// Each pass finished before the next, and uploads checked (see above).
   bool careful = false;
 
+  /// Stricter still (with [careful]): each pass read back in full before
+  /// the next. Slower; for phones where careful isn't enough.
+  bool thorough = false;
+
   /// Times an upload was read back before it had arrived (careful only;
   /// since the last [reset]), and the noise tile's.
   int uploadWaits = 0, tileWaits = 0;
@@ -260,6 +264,7 @@ class Fe2GpuDevice implements Fe2Device {
       // Wait for the pass itself (a one-pixel read), then for the screen.
       _check();
       await _finish(drawn);
+      if (careful && thorough) await drawn.toByteData();
       final seen = onDrawn;
       if (careful && seen != null) await seen(i, drawn);
       if (p != null) await p();

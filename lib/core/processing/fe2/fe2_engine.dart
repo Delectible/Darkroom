@@ -139,19 +139,30 @@ class Fe2Engine {
       final dev = made = await Fe2GpuDevice.create()
         ..pace = _frame
         ..careful = true
+        ..thorough = saved?['thorough'] == true
         ..away = _away;
       if (saved == null) {
         await _save({'ok': false, 'state': 'running'});
-        final r = await Fe2Probe.run(dev, pack: p).timeout(const Duration(seconds: 60));
-        await _save({...r.toJson(), 'state': 'done'});
+        var r = await Fe2Probe.run(dev, pack: p).timeout(const Duration(seconds: 60));
+        if (!r.ok) {
+          // once more, stricter (each pass read back in full)
+          dev
+            ..reset()
+            ..thorough = true;
+          r = await Fe2Probe.run(dev, pack: p).timeout(const Duration(seconds: 90));
+        }
+        await _save({...r.toJson(), 'state': 'done', 'thorough': dev.thorough});
         if (!r.ok) {
           dev.dispose();
           gpuNote = 'GPU off: ${r.reason}';
           return null;
         }
-        gpuNote = 'GPU checked: ${r.ms} ms, within ${r.worst} levels of the CPU';
+        gpuNote =
+            'GPU checked: ${r.ms} ms, within ${r.worst} levels of the CPU${dev.thorough ? ' (strict mode)' : ''}';
       } else {
-        gpuNote = 'GPU checked earlier: within ${saved['worst']} levels of the CPU';
+        gpuNote =
+            'GPU checked earlier: within ${saved['worst']} levels of the CPU'
+            '${dev.thorough ? ' (strict mode)' : ''}';
       }
       return _gpu = dev;
     } on Fe2Away {
@@ -214,7 +225,20 @@ class Fe2Engine {
     changed.value++;
   }
 
+  @visibleForTesting
+  static Future<void> rejectForTest(String why) => _reject(why);
+
   static Future<void> _reject(String why) async {
+    final dev0 = _gpu;
+    if (dev0 != null && !dev0.thorough) {
+      // First try the stricter mode (each pass read back in full) before
+      // giving up on the GPU; saved for next time.
+      dev0.thorough = true;
+      _rejects = 0;
+      gpuNote = 'GPU in strict mode: $why';
+      await _save({...?savedCheck, 'thorough': true});
+      return;
+    }
     if (++_rejects < 2) return;
     gpuNote = 'GPU off: $why twice';
     _starting = Future.value();

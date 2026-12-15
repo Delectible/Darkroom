@@ -4,14 +4,17 @@ import 'dart:typed_data';
 
 import 'package:darkroom/core/processing/crop_math.dart';
 import 'package:darkroom/core/processing/fe2/fe2_cpu_engine.dart';
+import 'package:darkroom/core/processing/fe2/fe2_device.dart';
 import 'package:darkroom/core/processing/fe2/fe2_engine.dart';
 import 'package:darkroom/core/processing/fe2/fe2_gpu.dart';
 import 'package:darkroom/core/processing/fe2/fe2_math.dart';
 import 'package:darkroom/core/processing/fe2/fe2_pack.dart';
 import 'package:darkroom/core/processing/fe2/fe2_probe.dart';
 import 'package:darkroom/core/processing/fe2/fe2_program.dart';
+import 'package:darkroom/core/processing/fe2/fe2_size_test.dart';
 import 'package:darkroom/core/processing/filter_glass.dart';
 import 'package:darkroom/core/processing/photo_pipeline.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -79,6 +82,33 @@ void main() {
     });
   });
 
+  testWidgets('the GPU stops when the app leaves the front', (tester) async {
+    await tester.runAsync(() async {
+      final dev = await Fe2GpuDevice.create();
+      final probe = await Fe2Probe.run(dev);
+      if (!probe.ok) {
+        if (Platform.environment['FE2_GPU_REQUIRED'] != null) fail('no float render targets');
+        markTestSkipped('no float render targets here: run with --enable-impeller');
+        return;
+      }
+      var calls = 0;
+      dev
+        ..pace = (() async {})
+        ..away = (() => ++calls > 3);
+      final src = await dev.floats(Float32List(64 * 48 * 4), 64, 48);
+      var img = src;
+      for (var i = 0; i < 6; i++) {
+        img = dev.run(Fe2Kernel.peek, [img], [0], 64, 48);
+      }
+      await expectLater(Fe2GpuDevice.readFloats(img), throwsA(isA<Fe2Away>()));
+      dev.reset();
+      dev.away = null;
+      img = dev.run(Fe2Kernel.peek, [await dev.floats(Float32List(64 * 48 * 4), 64, 48)], [0], 64, 48);
+      expect((await Fe2GpuDevice.readFloats(img)).length, 64 * 48 * 4);
+      dev.dispose();
+    });
+  });
+
   testWidgets('a shot through the front door, on the GPU', (tester) async {
     await tester.runAsync(() async {
       final probe = await Fe2Probe.run(await Fe2GpuDevice.create());
@@ -134,6 +164,37 @@ void main() {
       }
       expect(d / (3 * x.width * x.height), lessThan(0.5), reason: 'GPU and CPU shots differ');
       expect(Fe2Engine.log.length, 2);
+
+      // In the background: no GPU work (some drivers crash reading back
+      // then), the CPU instead, and the GPU stays on.
+      await Fe2Engine.setMode(Fe2Mode.gpu);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      final c = await Fe2Engine.develop(job('away'));
+      expect(c.engine, contains('background'));
+      expect(c.engine, contains('CPU'));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      for (var i = 0; i < 2; i++) {
+        expect((await Fe2Engine.develop(job('back$i'))).engine, contains('check'));
+      }
+
+      // Debug's Size Test runs the last shot again, pass by pass.
+      final last = Fe2Engine.lastShot!;
+      final r = await Fe2SizeTest.run(
+        File('assets/film_engine/fe2.json').readAsStringSync(),
+        (_) {},
+        only: const [(96, 128)],
+        last: Fe2SizeCase.shot(last.$1, last.$2),
+        passes: true,
+      );
+      expect(r, contains('Last shot: 480x360'));
+      expect(r, contains('Last shot: ok'));
+      expect(r, contains('Passes of Last shot'));
+      expect(r, isNot(contains('WRONG')));
+      expect(r, isNot(contains('First pass off')));
       dir.deleteSync(recursive: true);
     });
   });

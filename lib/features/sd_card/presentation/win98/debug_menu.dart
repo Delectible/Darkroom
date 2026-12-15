@@ -704,9 +704,10 @@ class _Fe2ViewState extends State<_Fe2View> {
                               _checking = true;
                               _sizeTest = 'GPU Size Test: running (a minute or two)...';
                             });
+                            final last = Fe2Engine.lastShot;
                             final r = await Fe2SizeTest.run(await Fe2Engine.packJson(), (t) {
                               if (mounted) setState(() => _sizeTest = '$t\n...');
-                            });
+                            }, last: last == null ? null : Fe2SizeCase.shot(last.$1, last.$2));
                             if (mounted) {
                               setState(() {
                                 _checking = false;

@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../features/camera/application/camera_ui_state.dart' show PrefKeys;
 import '../../app_info.dart';
 import '../../device/device_memory.dart';
+import '../../device/gpu_gate.dart';
 import '../../device/white_balance.dart';
 import '../isolate_jobs.dart';
 import '../photo_pipeline.dart';
@@ -112,10 +113,18 @@ class Fe2Engine {
   static Future<void> _save(Map<String, Object?> j) async =>
       prefs?.setString(PrefKeys.fe2Probe, jsonEncode({...j, 'version': _version}));
 
+  /// The last shot's front half (Debug: the Size Test runs it again).
+  static (Fe2Prepared, int)? lastShot;
+
   /// The GPU, checked; null if this phone's isn't fit for it.
-  static Future<Fe2GpuDevice?> gpu() => _starting ??= _start();
+  /// (Not checked from the background: the check waits for a shot in front.)
+  static Future<Fe2GpuDevice?> gpu() {
+    if (_starting == null && savedCheck == null && !GpuGate.inFront) return Future.value();
+    return _starting ??= _start();
+  }
 
   static Future<Fe2GpuDevice?> _start() async {
+    Fe2GpuDevice? made;
     try {
       final p = await pack();
       final saved = savedCheck;
@@ -126,8 +135,9 @@ class Fe2Engine {
         if (saved['state'] == 'running') await _save({'ok': false, 'reason': 'its check never finished'});
         return null;
       }
-      final dev = await Fe2GpuDevice.create()
-        ..pace = _frame;
+      final dev = made = await Fe2GpuDevice.create()
+        ..pace = _frame
+        ..away = _away;
       if (saved == null) {
         await _save({'ok': false, 'state': 'running'});
         final r = await Fe2Probe.run(dev, pack: p).timeout(const Duration(seconds: 60));
@@ -142,12 +152,21 @@ class Fe2Engine {
         gpuNote = 'GPU checked earlier: within ${saved['worst']} levels of the CPU';
       }
       return _gpu = dev;
+    } on Fe2Away {
+      // Not the GPU's fault: check again on a later shot.
+      made?.dispose();
+      gpuNote = 'GPU check put off: the app went to the background';
+      await prefs?.remove(PrefKeys.fe2Probe);
+      _starting = null;
+      return null;
     } catch (e) {
       gpuNote = 'GPU off: $e';
       await _save({'ok': false, 'reason': '$e', 'state': 'done'});
       return null;
     }
   }
+
+  static bool _away() => !GpuGate.inFront;
 
   /// Forgets the GPU check (Debug: check again).
   static Future<void> recheck() async {
@@ -175,6 +194,7 @@ class Fe2Engine {
       return r;
     }
     if (p == null) return renderPhotoInIsolate(job);
+    lastShot = (p, job.seed);
     final (gpu, note) = mode == Fe2Mode.gpu ? await _onGpu(job, p) : (null, 'CPU only');
     final r = await fe2BackInIsolate(job, p, json, gpu, note);
     if (gpu != null && (r.engine ?? '').contains(Fe2Engines.rejected)) {
@@ -216,6 +236,7 @@ class Fe2Engine {
     if (dev == null) return (null, gpuNote ?? 'GPU off');
     final st = p.stage;
     if (DeviceMemory.low) return (null, 'low RAM: CPU');
+    if (_away()) return (null, 'app in the background: CPU');
     if (st.width * st.height * 16 * 6 > maxGpuBytes) return (null, 'too big for the GPU: CPU');
     final pk = await pack();
     final done = Completer<(Uint8List?, String)>();
@@ -236,6 +257,8 @@ class Fe2Engine {
         bytes,
         'GPU ${t.elapsedMilliseconds} ms, ${dev.passes} passes, ${dev.peakBytes >> 20} MB',
       ));
+    } on Fe2Away {
+      done.complete((null, 'GPU stopped (${t.elapsedMilliseconds} ms): app went to the background; CPU'));
     } catch (e) {
       done.complete((null, 'GPU failed (${t.elapsedMilliseconds} ms): $e'));
       unawaited(_reject(e is TimeoutException ? 'too slow' : 'it failed'));

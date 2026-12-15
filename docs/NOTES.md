@@ -432,7 +432,16 @@ it on carries `PhotoJob.fe2` (and the light, `PhotoJob.light`).
   matches here (Impeller on SwiftShader). Debug > Film Engine 2 > Size Test
   (`Fe2SizeTest`) finds the size where it starts and the first pass that
   goes wrong on the phone (read through `peek.frag`: a readback divides
-  colour by alpha), and tries the frame with nothing freed early.
+  colour by alpha), and tries the frame with nothing freed early. It also
+  copies a plain float image at each size (does a big float target hold its
+  numbers at all?) and runs the last real shot again (`Fe2Engine.lastShot`,
+  kept in memory), pass by pass if it fails. Isolate work there is in
+  top-level helpers: a closure inside `run` carried the Debug window's
+  callback and couldn't be sent (2.6.5 build 307).
+- Background: no GPU pass is drawn or read while the app isn't in front
+  (`Fe2GpuDevice.away`, `GpuGate`; reading back in the background crashes
+  some drivers, CHANGELOG 162). The shot finishes on the CPU, not counted
+  against the GPU; a GPU check cut short this way runs again later.
 - The screen comes first: the GPU device only records passes and draws them
   at the readback, one at a time, each finished (a one-pixel read) and then
   a screen frame waited for (`Fe2GpuDevice.pace`; 40 ms if no frame comes),

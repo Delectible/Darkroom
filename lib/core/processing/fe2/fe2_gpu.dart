@@ -22,6 +22,15 @@ class Fe2GpuImage implements Fe2Image {
   final int height;
 }
 
+/// The app left the front while the GPU was busy: reading back from the GPU
+/// in the background crashes some drivers (CHANGELOG 162), so the work
+/// stops; not the GPU's fault.
+class Fe2Away implements Exception {
+  const Fe2Away();
+  @override
+  String toString() => 'the app went to the background';
+}
+
 /// Film Engine 2 on the GPU: each pass a fragment shader drawn into a float
 /// render target (dart:ui, Impeller). Main isolate only. [run] only records
 /// a pass; the passes are drawn when a result is read back ([flush]). With
@@ -51,6 +60,14 @@ class Fe2GpuDevice implements Fe2Device {
 
   /// Awaited between passes; null draws them all at once.
   Future<void> Function()? pace;
+
+  /// True while the app is in the background: no pass is drawn or read
+  /// then ([Fe2Away]).
+  bool Function()? away;
+
+  void _check() {
+    if (away?.call() ?? false) throw const Fe2Away();
+  }
 
   /// Peak bytes of float images alive at once.
   int peakBytes = 0;
@@ -215,10 +232,12 @@ class Fe2GpuDevice implements Fe2Device {
 
   Future<void> _drain() async {
     while (_todo.isNotEmpty) {
+      _check();
       final drawn = _todo.removeAt(0)();
       final p = pace;
       if (p == null || drawn == null) continue;
       // Wait for the pass itself (a one-pixel read), then for the screen.
+      _check();
       await _finish(drawn);
       await p();
     }
@@ -239,7 +258,11 @@ class Fe2GpuDevice implements Fe2Device {
     }
   }
 
-  static Future<void> _ready(Fe2Image image) async => (image as Fe2GpuImage)._owner?.flush();
+  static Future<void> _ready(Fe2Image image) async {
+    final o = (image as Fe2GpuImage)._owner;
+    await o?.flush();
+    o?._check();
+  }
 
   /// RGBA bytes of the 8-bit final picture.
   static Future<Uint8List> rgba(Fe2Image image) async {

@@ -2,6 +2,7 @@ import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import '../../device/gpu_gate.dart';
 import 'fe2_check.dart';
 import 'fe2_cpu.dart';
 import 'fe2_cpu_engine.dart';
@@ -9,14 +10,62 @@ import 'fe2_device.dart';
 import 'fe2_gpu.dart';
 import 'fe2_math.dart';
 import 'fe2_pack.dart';
+import 'fe2_photo.dart';
 import 'fe2_probe.dart';
 import 'fe2_program.dart';
 
+/// One frame to try: the test picture at a size, or the last real shot.
+class Fe2SizeCase {
+  Fe2SizeCase({
+    required this.name,
+    required this.stock,
+    required this.shot,
+    required this.seed,
+    required this.rgb,
+    required this.width,
+    required this.height,
+    required this.meter,
+    required this.proxy,
+    required this.lw,
+    required this.lh,
+    required this.f,
+    this.grainScale = 1,
+  });
+
+  /// The last Film Engine 2 shot (its front half, as the GPU got it).
+  factory Fe2SizeCase.shot(Fe2Prepared p, int seed) => Fe2SizeCase(
+    name: 'Last shot',
+    stock: p.stock,
+    shot: p.shot,
+    seed: seed,
+    rgb: p.stage.data,
+    width: p.stage.width,
+    height: p.stage.height,
+    meter: p.meter,
+    proxy: p.proxy,
+    lw: p.lw,
+    lh: p.lh,
+    f: p.f,
+    grainScale: p.grainScale,
+  );
+
+  final String name, stock;
+  final Fe2Shot shot;
+  final int seed, width, height, lw, lh, f;
+  final Uint8List rgb, proxy;
+  final Fe2Meter meter;
+  final double grainScale;
+
+  Fe2Frame frame(Fe2Pack pack) =>
+      Fe2Frame(pack, pack.stocks[stock]!, shot, width, height, grainScale: grainScale);
+}
+
 /// Debug > Film Engine 2 > GPU Size Test: where on this phone the GPU stops
-/// matching the CPU. First the test picture at growing sizes against the CPU
-/// meter copy; then, at the first size that fails, every pass's average
-/// colour (whole frame and its four quarters) on the GPU against the CPU,
-/// naming the first pass that goes wrong.
+/// matching the CPU. First a plain float copy and the test picture at
+/// growing sizes against the CPU meter copy, then the last real shot (if
+/// any); then, for the first size that fails and for the last shot if it
+/// fails, every pass's average colour (whole frame and its four quarters)
+/// on the GPU against the CPU, naming the first pass that goes wrong.
 class Fe2SizeTest {
   const Fe2SizeTest._();
 
@@ -34,120 +83,42 @@ class Fe2SizeTest {
   static const _seed = 7;
 
   /// [only] and [passes] for tests: other sizes, and the pass check at
-  /// the last size even if it matches.
+  /// the last size even if it matches. [last]: the last real shot.
   static Future<String> run(
     String packJson,
     void Function(String) progress, {
     List<(int, int)> only = sizes,
     bool passes = false,
+    Fe2SizeCase? last,
   }) async {
     final pack = Fe2Pack.parse(packJson);
-    final stock = pack.stocks[_stock]!;
-    final lines = <String>['GPU Size Test ($_stock, ${_shot.light})'];
+    final lines = <String>[
+      'GPU Size Test ($_stock, ${_shot.light})',
+      if (last != null) 'Last shot: ${last.width}x${last.height}, ${last.stock}, ${last.shot.light}',
+    ];
     void say(String s) {
       lines.add(s);
       progress(lines.join('\n'));
     }
 
-    final dev = await Fe2GpuDevice.create();
-    (int, int)? bad;
-    Fe2Meter? badMeter;
+    final dev = await Fe2GpuDevice.create()
+      ..away = (() => !GpuGate.inFront);
+    final bad = <Fe2SizeCase>[];
     try {
       for (final (w, h) in only) {
         say('${w}x$h float copy: ${await _copy(dev, w, h)}');
-        final (meter, proxy, lw, lh, f, rgb) = await _measureApart(packJson, w, h);
-        final t = Stopwatch()..start();
-        final frame = Fe2Frame(pack, stock, _shot, w, h);
-        final (out, _) = Fe2Program(
-          dev,
-          frame,
-          seed: _seed,
-          meter: meter,
-        ).render(await dev.source(rgb, w, h));
-        final px = await Fe2GpuDevice.rgba(out);
-        final ms = t.elapsedMilliseconds, mb = dev.peakBytes >> 20;
-        dev.reset();
-        dev.peakBytes = 0;
-        final (mean, worst) = Fe2Check.compare(px, 4, w, h, proxy, lw, lh, f);
-        final ok = Fe2Check.verdict(mean, worst) == null;
-        say(
-          '${w}x$h: ${ok ? 'ok' : 'WRONG'} ${mean.toStringAsFixed(1)}/${worst.toStringAsFixed(0)}, '
-          'GPU ${_avg(px, 4)} vs ${_avg(proxy, 3)}, $ms ms, $mb MB',
-        );
-        if ((!ok || (passes && (w, h) == only.last)) && bad == null) {
-          bad = (w, h);
-          badMeter = meter;
-        }
+        final c = await _measureApart(packJson, w, h);
+        final ok = await _check(dev, pack, c, say);
+        if ((!ok || (passes && (w, h) == only.last)) && bad.isEmpty) bad.add(c);
       }
-      if (bad == null) {
-        say('Every size matches.');
-        return lines.join('\n');
+      if (bad.isEmpty) say('Every size matches.');
+      if (last != null) {
+        say('${last.width}x${last.height} float copy: ${await _copy(dev, last.width, last.height)}');
+        if (!await _check(dev, pack, last, say) || passes) bad.add(last);
       }
-
-      // every pass at the first size that failed
-      final (w, h) = bad;
-      final meter = badMeter!;
-      // the same with nothing freed until the end (if it fits): does an
-      // image freed early go wrong?
-      if (w * h * 16 * 60 < (1600 << 20)) {
-        final (_, proxy, lw, lh, f, rgb) = await _measureApart(packJson, w, h);
-        final rec = _Rec(dev, 0, 1 << 30);
-        final (out, _) = Fe2Program(
-          rec,
-          Fe2Frame(pack, stock, _shot, w, h),
-          seed: _seed,
-          meter: meter,
-        ).render(await dev.source(rgb, w, h));
-        final px = await Fe2GpuDevice.rgba(out);
-        dev.reset();
-        final (mean, worst) = Fe2Check.compare(px, 4, w, h, proxy, lw, lh, f);
-        say('Nothing freed early: ${mean.toStringAsFixed(1)}/${worst.toStringAsFixed(0)}');
+      for (final c in bad) {
+        await _passes(dev, pack, packJson, c, say);
       }
-      say('\nPasses at ${w}x$h (CPU takes a while)...');
-      final cpu = await _cpuPassesApart(packJson, w, h, meter);
-      final rgb = Fe2Probe.testFrame(w, h);
-      final frame = Fe2Frame(pack, stock, _shot, w, h);
-      final gpu = List<List<double>?>.filled(cpu.length, null);
-      const window = 8;
-      for (var a = 0; a < cpu.length; a += window) {
-        final rec = _Rec(dev, a, a + window);
-        Fe2Program(rec, frame, seed: _seed, meter: meter).render(await dev.source(rgb, w, h));
-        for (final (i, img) in rec.kept) {
-          // (through peek: a readback divides colour by alpha)
-          final iw = img.width, ih = img.height;
-          final d = await Fe2GpuDevice.readFloats(dev.run(Fe2Kernel.peek, [img], [0], iw, ih));
-          final al = await Fe2GpuDevice.readFloats(dev.run(Fe2Kernel.peek, [img], [1], iw, ih));
-          for (var q = 3; q < d.length; q += 4) {
-            d[q] = al[q - 3];
-          }
-          gpu[i] = _stats(d, iw, ih);
-        }
-        dev.reset();
-      }
-      var first = -1;
-      for (var i = 0; i < cpu.length; i++) {
-        final (k, c) = cpu[i];
-        final g = gpu[i];
-        if (g == null) {
-          say('$i ${k.name}: not read');
-          continue;
-        }
-        var off = 0.0;
-        // (alpha only where the GPU pass keeps data there: rgb-only passes
-        // write 1 on the GPU and leave the CPU's as it was)
-        final alpha = (g[3] - 1).abs() > 1e-4;
-        for (var j = 0; j < c.length; j++) {
-          if (j % 4 == 3 && !alpha) continue;
-          off = math.max(off, (g[j] - c[j]).abs() / math.max(c[j].abs(), 0.02));
-        }
-        final wrong = off > 0.05;
-        if (wrong && first < 0) first = i;
-        say(
-          '$i ${k.name}: ${(off * 100).toStringAsFixed(1)}%'
-          '${wrong ? '  GPU ${_fmt(g.sublist(0, 4))} CPU ${_fmt(c.sublist(0, 4))}' : ''}',
-        );
-      }
-      say(first < 0 ? 'No pass off by over 5%.' : 'First pass off: $first ${cpu[first].$1.name}');
     } catch (e) {
       say('Stopped: $e');
     } finally {
@@ -156,19 +127,123 @@ class Fe2SizeTest {
     return lines.join('\n');
   }
 
-  static (Fe2Meter, Uint8List, int, int, int, Uint8List) _measure(String packJson, int w, int h) {
+  /// [c] on the GPU against its meter copy; true if it matches.
+  static Future<bool> _check(Fe2GpuDevice dev, Fe2Pack pack, Fe2SizeCase c, void Function(String) say) async {
+    final t = Stopwatch()..start();
+    final (out, _) = Fe2Program(
+      dev,
+      c.frame(pack),
+      seed: c.seed,
+      meter: c.meter,
+    ).render(await dev.source(c.rgb, c.width, c.height));
+    final px = await Fe2GpuDevice.rgba(out);
+    final ms = t.elapsedMilliseconds, mb = dev.peakBytes >> 20;
+    dev.reset();
+    dev.peakBytes = 0;
+    final (mean, worst) = Fe2Check.compare(px, 4, c.width, c.height, c.proxy, c.lw, c.lh, c.f);
+    final ok = Fe2Check.verdict(mean, worst) == null;
+    say(
+      '${c.name}: ${ok ? 'ok' : 'WRONG'} ${mean.toStringAsFixed(1)}/${worst.toStringAsFixed(0)}, '
+      'GPU ${_avg(px, 4)} vs ${_avg(c.proxy, 3)}, $ms ms, $mb MB',
+    );
+    return ok;
+  }
+
+  /// Every pass of [c], GPU against CPU.
+  static Future<void> _passes(
+    Fe2GpuDevice dev,
+    Fe2Pack pack,
+    String packJson,
+    Fe2SizeCase c,
+    void Function(String) say,
+  ) async {
+    final w = c.width, h = c.height;
+    // the same with nothing freed until the end (if it fits): does an
+    // image freed early go wrong?
+    if (w * h * 16 * 60 < (1600 << 20)) {
+      final rec = _Rec(dev, 0, 1 << 30);
+      final (out, _) = Fe2Program(
+        rec,
+        c.frame(pack),
+        seed: c.seed,
+        meter: c.meter,
+      ).render(await dev.source(c.rgb, w, h));
+      final px = await Fe2GpuDevice.rgba(out);
+      dev.reset();
+      final (mean, worst) = Fe2Check.compare(px, 4, w, h, c.proxy, c.lw, c.lh, c.f);
+      say('${c.name}, nothing freed early: ${mean.toStringAsFixed(1)}/${worst.toStringAsFixed(0)}');
+    }
+    say('\nPasses of ${c.name} (CPU takes a while)...');
+    final cpu = await _cpuPassesApart(packJson, c);
+    final frame = c.frame(pack);
+    final gpu = List<List<double>?>.filled(cpu.length, null);
+    const window = 8;
+    for (var a = 0; a < cpu.length; a += window) {
+      final rec = _Rec(dev, a, a + window);
+      Fe2Program(rec, frame, seed: c.seed, meter: c.meter).render(await dev.source(c.rgb, w, h));
+      for (final (i, img) in rec.kept) {
+        // (through peek: a readback divides colour by alpha)
+        final iw = img.width, ih = img.height;
+        final d = await Fe2GpuDevice.readFloats(dev.run(Fe2Kernel.peek, [img], [0], iw, ih));
+        final al = await Fe2GpuDevice.readFloats(dev.run(Fe2Kernel.peek, [img], [1], iw, ih));
+        for (var q = 3; q < d.length; q += 4) {
+          d[q] = al[q - 3];
+        }
+        gpu[i] = _stats(d, iw, ih);
+      }
+      dev.reset();
+    }
+    var first = -1;
+    for (var i = 0; i < cpu.length; i++) {
+      final (k, cs) = cpu[i];
+      final g = gpu[i];
+      if (g == null) {
+        say('$i ${k.name}: not read');
+        continue;
+      }
+      var off = 0.0;
+      // (alpha only where the GPU pass keeps data there: rgb-only passes
+      // write 1 on the GPU and leave the CPU's as it was)
+      final alpha = (g[3] - 1).abs() > 1e-4;
+      for (var j = 0; j < cs.length; j++) {
+        if (j % 4 == 3 && !alpha) continue;
+        off = math.max(off, (g[j] - cs[j]).abs() / math.max(cs[j].abs(), 0.02));
+      }
+      final wrong = off > 0.05;
+      if (wrong && first < 0) first = i;
+      say(
+        '$i ${k.name}: ${(off * 100).toStringAsFixed(1)}%'
+        '${wrong ? '  GPU ${_fmt(g.sublist(0, 4))} CPU ${_fmt(cs.sublist(0, 4))}' : ''}',
+      );
+    }
+    say(first < 0 ? 'No pass off by over 5%.' : 'First pass off: $first ${cpu[first].$1.name}');
+  }
+
+  static Fe2SizeCase _measure(String packJson, int w, int h) {
     final pack = Fe2Pack.parse(packJson);
     final rgb = Fe2Probe.testFrame(w, h);
     final (meter, proxy, lw, lh) = Fe2Cpu.measure(pack, pack.stocks[_stock]!, _shot, rgb, w, h);
-    return (meter, proxy, lw, lh, Fe2Cpu.factor(pack, w, h), rgb);
+    return Fe2SizeCase(
+      name: '${w}x$h',
+      stock: _stock,
+      shot: _shot,
+      seed: _seed,
+      rgb: rgb,
+      width: w,
+      height: h,
+      meter: meter,
+      proxy: proxy,
+      lw: lw,
+      lh: lh,
+      f: Fe2Cpu.factor(pack, w, h),
+    );
   }
 
-  static List<(Fe2Kernel, List<double>)> _cpuPasses(String packJson, int w, int h, Fe2Meter meter) {
+  static List<(Fe2Kernel, List<double>)> _cpuPasses(String packJson, Fe2SizeCase c) {
     final pack = Fe2Pack.parse(packJson);
     final cpu = Fe2CpuDevice();
     final rec = _CpuStats(cpu);
-    final frame = Fe2Frame(pack, pack.stocks[_stock]!, _shot, w, h);
-    Fe2Program(rec, frame, seed: _seed, meter: meter).render(cpu.source(Fe2Probe.testFrame(w, h), w, h));
+    Fe2Program(rec, c.frame(pack), seed: c.seed, meter: c.meter).render(cpu.source(c.rgb, c.width, c.height));
     return rec.out;
   }
 
@@ -238,16 +313,16 @@ class Fe2SizeTest {
   static String _fmt(List<double> v) => v.map((x) => x.toStringAsPrecision(3)).join('/');
 }
 
-/// Keeps passes [from] to [to] alive (for reading back) and records them.
 // (Isolate.run closures made here, away from run(): a closure there would
 // carry run's whole context, the Debug window's callback included, which
 // can't be sent to an isolate)
-Future<(Fe2Meter, Uint8List, int, int, int, Uint8List)> _measureApart(String packJson, int w, int h) =>
+Future<Fe2SizeCase> _measureApart(String packJson, int w, int h) =>
     Isolate.run(() => Fe2SizeTest._measure(packJson, w, h));
 
-Future<List<(Fe2Kernel, List<double>)>> _cpuPassesApart(String packJson, int w, int h, Fe2Meter meter) =>
-    Isolate.run(() => Fe2SizeTest._cpuPasses(packJson, w, h, meter));
+Future<List<(Fe2Kernel, List<double>)>> _cpuPassesApart(String packJson, Fe2SizeCase c) =>
+    Isolate.run(() => Fe2SizeTest._cpuPasses(packJson, c));
 
+/// Keeps passes [from] to [to] alive (for reading back) and records them.
 class _Rec implements Fe2Device {
   _Rec(this.inner, this.from, this.to);
 

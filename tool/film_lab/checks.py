@@ -28,8 +28,11 @@ STOPS = np.arange(-7, 6.5, 1.0)
 
 # Display grain (sRGB 0..1 std at mid grey, after the scan) each stock aims for.
 # Roughly what lab scans of the real stocks measure in an even mid-tone.
-GRAIN = {'sunny100': 0.008, 'soft400': 0.012, 'summer200': 0.013, 'neon800t': 0.018, 'postcard50': 0.007,
-         'noir400': 0.032, 'instant': 0.003, 'snapshot27': 0.016}
+# Grain at grey as seen on a phone-sized lab scan: about twice the measured
+# granularity of the real films, so it stays visible once a photo is shown
+# small (the owner: grain must be noticeable, or it reads as a colour filter).
+GRAIN = {'sunny100': 0.018, 'soft400': 0.023, 'summer200': 0.028, 'neon800t': 0.040, 'postcard50': 0.011,
+         'noir400': 0.057, 'instant': 0.003, 'snapshot27': 0.033}
 
 
 def still(st):
@@ -86,8 +89,11 @@ def colour(sid, st):
     neg = st.type in ('negative', 'mono')
     memory = ('light skin', 'dark skin', 'blue sky', 'foliage', 'clear sky', 'bright foliage', 'lantern',
               'red light')
+    # A stock with a deliberate colour cast (Summer's gold) moves pale colours
+    # a little more on top.
+    other = (15 if neg else 25) + (5 if greys > 0.02 else 0)
     lim = np.array([(10 if neg else 15) if n in memory else (30 if neg else 35) if n == 'cyan'
-                    else (15 if neg else 25) for n in names])
+                    else other for n in names])
     bad = [f'{n} {o:+.0f}' for n, o, l in zip(names, off, lim) if abs(o) >= l]
     if bad:
         print('           over the limit: ' + ', '.join(bad))

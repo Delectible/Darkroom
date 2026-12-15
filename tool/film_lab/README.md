@@ -85,20 +85,23 @@ photos:
 ## Measured (`checks.py`)
 
 All 8 stocks pass. Tone is monotonic and neutral (grey RGB within ±2).
-Blacks ~7 sRGB; Soft 400 is 14 and Instant 30, by design.
+Blacks ~7 sRGB; Soft 400 is 32 and Instant 30, by design (faded blacks).
 
-| Stock | Grain σ at grey (×1000 sRGB, target) | MTF50 (cy/px) | Hue error rms / worst |
-|---|---|---|---|
-| Sunny 100 | 8.7 (8) | 0.30 | 5.5° / cyan +17 |
-| Soft 400 | 12.9 (12) | 0.28 | 3.7° / bluish green +8 |
-| Summer 200 | 14.0 (13) | 0.28 | 4.6° / cyan +10 |
-| Neon 800T | 19.3 (18) | 0.24 | 3.6° / yellow green −8 |
-| Postcard 50 | 6.9 (7) | 0.33 | 8.5° / cyan +28 |
-| Noir 400 | 34.3 (32) | 0.30 | — |
-| Instant Square | 2.4 (3) | 0.18 | 5.5° / cyan +14 |
-| Snapshot 27 | 15.7 (16) | 0.24 | 4.7° / bluish green +11 |
+| Stock | Signature | Grain σ at grey (×1000 sRGB) |
+|---|---|---|
+| Sunny 100 | vivid, punchy colour, hard paper | 18 |
+| Soft 400 | washed-out pastels, soft contrast, lifted blacks | 23 |
+| Summer 200 | golden warmth, warm light left warm | 28 |
+| Neon 800T | red halos round lights, stays cool in daylight, coarse grain | 40 |
+| Postcard 50 | slide: deep, saturated, unforgiving exposure | 11 |
+| Noir 400 | gritty black and white, hard print | 57 |
+| Instant Square | creamy, soft, faded blacks, fall-off, mottle | 3 |
+| Snapshot 27 | heavy vignette, soft corners, flare, grainy | 33 |
 
-Lab scans measure 0.20–0.30 cy/px; a phone photo 0.4–0.5. Skin, sky,
+Grain is about twice the real films' measured granularity, in bigger clumps,
+so it stays visible when a photo is shown at phone size (the owner: grain
+must be noticeable, or it reads as a colour filter). Sharpness (MTF50
+0.18–0.33 cy/px) matches lab scans; a phone photo measures 0.4–0.5. Skin, sky,
 foliage and bright lights hold within 10° on every negative. The test photos
 agree: paper lanterns under tungsten keep their hue within ±4° on every
 negative stock.

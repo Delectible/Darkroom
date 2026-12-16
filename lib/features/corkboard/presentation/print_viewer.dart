@@ -880,10 +880,13 @@ class _PrintPhotoState extends State<_PrintPhoto> {
   /// stays (it popped back to the small copy and out again).
   bool _shown = false;
 
+  /// The small copy showed first: the full one fades in over it.
+  bool _fromSmall = false;
+
   @override
   void didUpdateWidget(_PrintPhoto old) {
     super.didUpdateWidget(old);
-    if (old.path != widget.path) _shown = false;
+    if (old.path != widget.path) _shown = _fromSmall = false;
   }
 
   @override
@@ -911,11 +914,33 @@ class _PrintPhotoState extends State<_PrintPhoto> {
           filterQuality: FilterQuality.medium,
           gaplessPlayback: true,
           frameBuilder: (context, child, frame, sync) {
+            // (the board's size, so it's the copy it already decoded)
+            Widget small() =>
+                Image.file(File(thumb!), fit: BoxFit.cover, cacheWidth: 420, gaplessPlayback: true);
             if (frame != null || sync) _shown = true;
-            return _shown || thumb == null
-                ? child
-                // (the board's size, so it's the copy it already decoded)
-                : Image.file(File(thumb), fit: BoxFit.cover, cacheWidth: 420, gaplessPlayback: true);
+            if (!_shown && thumb != null) {
+              _fromSmall = true;
+              return small();
+            }
+            if (!_fromSmall || thumb == null) return child;
+            // the full one fades in over the small copy (a cut from the soft
+            // copy to the sharp one was a noticeable jump)
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                small(),
+                TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0, end: 1),
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOut,
+                  onEnd: () {
+                    if (mounted) setState(() => _fromSmall = false);
+                  },
+                  builder: (context, v, child) => Opacity(opacity: v, child: child),
+                  child: child,
+                ),
+              ],
+            );
           },
         );
       },

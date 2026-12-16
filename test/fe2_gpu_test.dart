@@ -91,6 +91,9 @@ void main() {
         return;
       }
       dev.careful = true;
+      Fe2GpuDevice.bands = true;
+      Fe2GpuDevice.strips = true;
+      addTearDown(() => Fe2GpuDevice.bands = Fe2GpuDevice.strips = false);
       final c = cases.cast<Map<String, dynamic>>().first;
       final stock = pack.stocks[c['stock']]!;
       // (big enough for bands, and three strips)

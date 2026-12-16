@@ -98,14 +98,16 @@ class Fe2GpuDevice implements Fe2Device {
 
   /// Uploads checked and the picture read back in strips, a screen frame
   /// between them (one whole read of a 6 MP picture held the screen for
-  /// 384 ms on the Pixel, 2.6.6); false: whole, as before (Debug).
-  static bool strips = true;
+  /// 384 ms on the Pixel, 2.6.6, but that was four prints at once); the
+  /// Pixel's upload check never matched this way (build 311). Off; Debug.
+  static bool strips = false;
 
   /// Big passes (careful only) drawn in bands of about a megapixel, each
   /// finished and a screen frame between them, then put together: one
   /// 6 MP pass is a single job the screen's own frames wait behind (a
-  /// full-size blur is the slowest). False: whole, as before (Debug).
-  static bool bands = true;
+  /// full-size blur is the slowest). Off: on the Pixel the pictures came
+  /// out 16-37 levels wrong (build 311), though exact here. Debug only.
+  static bool bands = false;
 
   /// How long each step took since the last [reset] (ms): uploads, checks,
   /// each pass (drawn and finished), the read back.

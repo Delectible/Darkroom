@@ -481,6 +481,17 @@ it on carries `PhotoJob.fe2` (and the light, `PhotoJob.light`).
   check reads eight 8-row strips; the result is read back in ~1 MP strips
   with a frame between. Debug > Film Engine 2 "Split: All / Reads / Off"
   compares; each shot's note lists its slowest GPU steps (`steps`).
+- Build 311 (Split All, four prints at once): on the Pixel the row-strip
+  upload check never matched and banded pictures came out 16-37 levels
+  off (exact under lavapipe; not found why), so the GPU turned itself off;
+  raster still 412 ms. Split Off, one print at a time: worst frame 66 ms,
+  the slowest steps full-size blurs (50-105 ms), then halation, develop,
+  lens2. So: Split is Off by default (Debug only); Engine 2 prints develop
+  one at a time (`Fe2Engine.develop` chains them: front, GPU and back of
+  the next wait); blur weights are worked out once per pass in Dart
+  (`Fe2Program.blurUniforms`, plain uniforms uW0..uW18: SkSL rejects a
+  uniform array with a computed index) instead of an exp() per tap per
+  pixel (GPU tests ~30% faster, same pictures).
 - Background: no GPU pass is drawn or read while the app isn't in front
   (`Fe2GpuDevice.away`, `GpuGate`; reading back in the background crashes
   some drivers, CHANGELOG 162). The shot finishes on the CPU, not counted

@@ -47,20 +47,41 @@ class Fe2Program {
     return d.run(k, inputs, u, width, height);
   }
 
+  /// The blur pass's uniforms: direction, then each tap's weight (taps 0 to
+  /// 18 from the middle; four channels each, normalised; a sigma under 0.25
+  /// leaves its channel alone), then the radius [r]. Worked out once here,
+  /// not per pixel on the GPU (an exp per tap per pixel made the full-size
+  /// blurs the slowest passes, 50-105 ms each on the Pixel, 2.6.6).
+  static List<double> blurUniforms(double dx, double dy, List<double> sigma, int r) {
+    final w = List<double>.filled(maxTaps * 4, 0);
+    for (var k = 0; k < 4; k++) {
+      final s = sigma[k];
+      if (s < 0.25) {
+        w[k] = 1;
+        continue;
+      }
+      final g = [for (var i = 0; i <= r; i++) math.exp(-i * i / (2 * s * s))];
+      var sum = g[0];
+      for (var i = 1; i <= r; i++) {
+        sum += 2 * g[i];
+      }
+      for (var i = 0; i <= r; i++) {
+        w[i * 4 + k] = g[i] / sum;
+      }
+    }
+    return [dx, dy, ...w, r.toDouble()];
+  }
+
+  /// Taps on each side of the middle a blur may have, plus the middle.
+  static const maxTaps = 19;
+
   /// Separable Gaussian, one sigma per channel (all share the radius).
   Fe2Image gauss(Fe2Image img, List<double> sigma) {
     final top = sigma.reduce(math.max);
     if (top < 0.25) return img;
     final r = (3 * top).ceil();
-    final norm = [
-      for (final s in sigma)
-        if (s < 0.25)
-          1.0
-        else
-          1 / [for (var i = -r; i <= r; i++) math.exp(-i * i / (2 * s * s))].reduce((a, b) => a + b),
-    ];
-    final hp = _run(Fe2Kernel.blur, [img], [1, 0, ...sigma, ...norm, r.toDouble()], img.width, img.height);
-    final vp = _run(Fe2Kernel.blur, [hp], [0, 1, ...sigma, ...norm, r.toDouble()], img.width, img.height);
+    final hp = _run(Fe2Kernel.blur, [img], blurUniforms(1, 0, sigma, r), img.width, img.height);
+    final vp = _run(Fe2Kernel.blur, [hp], blurUniforms(0, 1, sigma, r), img.width, img.height);
     d.free(hp);
     return vp;
   }

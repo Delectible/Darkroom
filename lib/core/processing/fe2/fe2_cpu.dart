@@ -252,13 +252,12 @@ class Fe2CpuDevice implements Fe2Device, Fe2Measure {
 
   void _blur(Fe2CpuImage out, Fe2CpuImage src, Float64List u) {
     final dx = u[0].toInt();
-    final r = u[10].toInt();
+    final r = u[78].toInt();
     final wts = <Float64List>[];
     for (var k = 0; k < 4; k++) {
-      final s = u[2 + k], norm = u[6 + k];
       final wk = Float64List(2 * r + 1);
       for (var i = -r; i <= r; i++) {
-        wk[i + r] = s < 0.25 ? (i == 0 ? 1.0 : 0.0) : math.exp(-i * i / (2 * s * s)) * norm;
+        wk[i + r] = u[2 + i.abs() * 4 + k];
       }
       wts.add(wk);
     }

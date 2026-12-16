@@ -4,7 +4,7 @@
 enum Fe2Kernel {
   prep(3, 1),
   down(5, 1),
-  blur(13, 1),
+  blur(81, 1),
   undo(8, 3),
   light(40, 2),
   glow(8, 2),

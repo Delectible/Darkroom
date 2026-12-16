@@ -45,7 +45,7 @@ class Fe2Probe {
         };
       }
       final src = await dev.floats(px, w, h);
-      final out = dev.run(Fe2Kernel.blur, [src], [1, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0], w, h);
+      final out = dev.run(Fe2Kernel.blur, [src], Fe2Program.blurUniforms(1, 0, const [0, 0, 0, 0], 0), w, h);
       final back = await Fe2GpuDevice.readFloats(out);
       dev.reset();
       if (back.length != px.length) return Fe2ProbeResult(false, 'read back ${back.length} of ${px.length}');

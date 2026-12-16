@@ -202,7 +202,19 @@ class Fe2Engine {
   }
 
   /// Develops [job] (a film camera, job.fe2) through Film Engine 2.
-  static Future<PhotoResult> develop(PhotoJob job) async {
+  /// One Film Engine 2 print at a time (front, GPU and back): with four at
+  /// once (the cores' worth) the screen froze for up to 412 ms at a time
+  /// on the Pixel; one at a time, its worst frame was 66 ms (2.6.6 reports).
+  static Future<PhotoResult> develop(PhotoJob job) {
+    final prev = _one;
+    final r = prev.then((_) => _develop(job));
+    _one = r.then((_) {}, onError: (_) {});
+    return r;
+  }
+
+  static Future<void> _one = Future.value();
+
+  static Future<PhotoResult> _develop(PhotoJob job) async {
     final t = Stopwatch()..start();
     String json;
     Fe2Prepared? p;
@@ -324,7 +336,7 @@ class Fe2Engine {
       'Film Engine 2: ${mode.label}',
       gpuNote ??
           (s == null ? 'GPU not checked yet (on the first shot)' : 'GPU check saved: ${jsonEncode(s)}'),
-      'Prints developing at once: up to ${CaptureProcessor.maxWorkers}',
+      'Prints developing at once: one (old engine: up to ${CaptureProcessor.maxWorkers})',
       'RAM: ${DeviceMemory.gb?.toStringAsFixed(1) ?? '?'} GB${DeviceMemory.low ? ' (low: CPU)' : ''}',
       'Light at the last shutter: ${WhiteBalance.last ?? '-'}',
       ...Fe2Jank.report(),

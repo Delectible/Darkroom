@@ -453,6 +453,11 @@ it on carries `PhotoJob.fe2` (and the light, `PhotoJob.light`).
   (saved); only two more rejects there turn the GPU off. The Size Test
   runs every size three ways (queued | careful | strict) and checks pass by
   pass in careful mode, reading each pass as soon as it's done.
+- Third phone test (build 309, Pixel 9 Pro): careful fixed it. GPU check
+  passed (3 levels); 4 shots at 2000x3000 all on the GPU (2.6-3.1 s, check
+  0.5/6); Size Test queued wrong 7 of 8, careful and strict 0 (strict ~3x
+  slower, not needed there). Shots still took 20-27 s end to end: the
+  front half alone was 4.7-5.6 s.
 - Background: no GPU pass is drawn or read while the app isn't in front
   (`Fe2GpuDevice.away`, `GpuGate`; reading back in the background crashes
   some drivers, CHANGELOG 162). The shot finishes on the CPU, not counted

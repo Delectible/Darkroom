@@ -11,6 +11,7 @@ import '../../app_info.dart';
 import '../../device/device_memory.dart';
 import '../../device/gpu_gate.dart';
 import '../../device/white_balance.dart';
+import '../capture_processor.dart' show CaptureProcessor;
 import '../isolate_jobs.dart';
 import '../photo_pipeline.dart';
 import 'fe2_gpu.dart';
@@ -322,6 +323,7 @@ class Fe2Engine {
       'Film Engine 2: ${mode.label}',
       gpuNote ??
           (s == null ? 'GPU not checked yet (on the first shot)' : 'GPU check saved: ${jsonEncode(s)}'),
+      'Prints developing at once: up to ${CaptureProcessor.maxWorkers}',
       'RAM: ${DeviceMemory.gb?.toStringAsFixed(1) ?? '?'} GB${DeviceMemory.low ? ' (low: CPU)' : ''}',
       'Light at the last shutter: ${WhiteBalance.last ?? '-'}',
       ...Fe2Jank.report(),

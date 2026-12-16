@@ -669,6 +669,30 @@ class _Fe2ViewState extends State<_Fe2View> {
                   ],
                 ],
               ),
+              const SizedBox(height: 6),
+              // (this run only: to compare the lag with fewer prints at once)
+              Row(
+                children: [
+                  Text('At once:', style: W98.text),
+                  const SizedBox(width: 6),
+                  for (final (n, label) in [(1, '1'), (2, '2'), (CaptureProcessor.coreWorkers, 'Auto')]) ...[
+                    Win98Button(
+                      minWidth: 44,
+                      onPressed: () {
+                        CaptureProcessor.maxWorkers = n;
+                        Fe2Engine.changed.value++;
+                      },
+                      child: Text(
+                        CaptureProcessor.maxWorkers == n &&
+                                (label == 'Auto' || n != CaptureProcessor.coreWorkers)
+                            ? '[$label]'
+                            : label,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                ],
+              ),
               const SizedBox(height: 8),
               Win98Bevel(
                 style: BevelStyle.window,

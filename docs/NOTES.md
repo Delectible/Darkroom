@@ -469,6 +469,18 @@ it on carries `PhotoJob.fe2` (and the light, `PhotoJob.light`).
   UI or raster thread, counted by what was running (front, waiting for the
   GPU, GPU, GPU check, back, 3 s after, old engine), from FrameTiming
   mapped onto our clock (smallest report gap).
+- Build 310 report (one print at a time): few slow frames, but single
+  raster frames of 384 ms at the end of the GPU stage and 174 ms after.
+  A GPU job can't be interrupted, so the screen's frame waits behind any
+  long one: a whole 6 MP readback, and each full-size pass (blurs are the
+  slowest, ~5x the others under lavapipe). Now (`Fe2GpuDevice.bands`,
+  `strips`): passes of 2 MP or more are drawn in ~1 MP bands (the same
+  shader moved up into a shorter target; `FlutterFragCoord` is the pass's
+  own, so shaders are unchanged), each finished, a screen frame between,
+  then copied 1:1 into one picture (bit-identical, GPU test); the upload
+  check reads eight 8-row strips; the result is read back in ~1 MP strips
+  with a frame between. Debug > Film Engine 2 "Split: All / Reads / Off"
+  compares; each shot's note lists its slowest GPU steps (`steps`).
 - Background: no GPU pass is drawn or read while the app isn't in front
   (`Fe2GpuDevice.away`, `GpuGate`; reading back in the background crashes
   some drivers, CHANGELOG 162). The shot finishes on the CPU, not counted

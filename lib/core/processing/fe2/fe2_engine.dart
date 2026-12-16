@@ -303,7 +303,8 @@ class Fe2Engine {
         bytes,
         '${waited > 50 ? 'waited $waited ms for the GPU, ' : ''}'
             'GPU ${t.elapsedMilliseconds} ms, ${dev.passes} passes, ${dev.peakBytes >> 20} MB'
-            '${dev.uploadWaits > 0 ? ', uploads waited ${dev.uploadWaits}x' : ''}',
+            '${dev.uploadWaits > 0 ? ', uploads waited ${dev.uploadWaits}x' : ''}'
+            ' (slowest: ${dev.slowest()})',
       ));
     } on Fe2Away {
       done.complete((null, 'GPU stopped (${t.elapsedMilliseconds} ms): app went to the background; CPU'));

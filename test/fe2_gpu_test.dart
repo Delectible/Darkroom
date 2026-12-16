@@ -82,6 +82,59 @@ void main() {
     });
   });
 
+  testWidgets('read in strips: the same bytes as a whole read; uploads checked by rows', (tester) async {
+    await tester.runAsync(() async {
+      final dev = await Fe2GpuDevice.create();
+      if (!(await Fe2Probe.run(dev)).ok) {
+        if (Platform.environment['FE2_GPU_REQUIRED'] != null) fail('no float render targets');
+        markTestSkipped('no float render targets here: run with --enable-impeller');
+        return;
+      }
+      dev.careful = true;
+      final c = cases.cast<Map<String, dynamic>>().first;
+      final stock = pack.stocks[c['stock']]!;
+      // (big enough for bands, and three strips)
+      const w = 1400, h = 1600;
+      final src = Uint8List(w * h * 3);
+      for (var i = 0; i < w * h; i++) {
+        src[i * 3] = (i % w) * 255 ~/ w;
+        src[i * 3 + 1] = (i ~/ w) * 255 ~/ h;
+        src[i * 3 + 2] = (i * 7) % 251;
+      }
+      const shot = Fe2Shot();
+      final (meter, _, _, _) = Fe2Cpu.measure(pack, stock, shot, src, w, h);
+      final (out, _) = Fe2Program(
+        dev,
+        Fe2Frame(pack, stock, shot, w, h),
+        seed: 3,
+        meter: meter,
+      ).render(await dev.source(src, w, h));
+      expect(dev.steps.map((e) => e.$1), contains('upload check'));
+      Fe2GpuDevice.strips = true;
+      final a = await Fe2GpuDevice.rgba(out);
+      Fe2GpuDevice.strips = false;
+      final b = await Fe2GpuDevice.rgba(out);
+      Fe2GpuDevice.strips = true;
+      expect(a, b);
+      expect(dev.steps.where((e) => e.$1.startsWith('blur 1400x1600')), isNotEmpty);
+      // passes in bands: exactly the same picture as whole passes
+      dev.reset();
+      Fe2GpuDevice.bands = false;
+      final (whole, _) = Fe2Program(
+        dev,
+        Fe2Frame(pack, stock, shot, w, h),
+        seed: 3,
+        meter: meter,
+      ).render(await dev.source(src, w, h));
+      final c2 = await Fe2GpuDevice.rgba(whole);
+      Fe2GpuDevice.bands = true;
+      expect(c2, a);
+      expect(dev.steps.map((e) => e.$1), contains('read back'));
+      dev.reset();
+      dev.dispose();
+    });
+  });
+
   testWidgets('the GPU stops when the app leaves the front', (tester) async {
     await tester.runAsync(() async {
       final dev = await Fe2GpuDevice.create();

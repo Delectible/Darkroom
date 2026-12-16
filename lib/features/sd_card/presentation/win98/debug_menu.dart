@@ -18,6 +18,7 @@ import '../../../../core/app_info.dart';
 import '../../../../core/device/battery.dart';
 import '../../../../core/device/device_memory.dart';
 import '../../../../core/processing/fe2/fe2_engine.dart';
+import '../../../../core/processing/fe2/fe2_gpu.dart';
 import '../../../../core/processing/fe2/fe2_size_test.dart';
 import '../../../../core/diagnostics/crash_log.dart';
 import '../../../../core/diagnostics/develop_stats.dart';
@@ -687,6 +688,33 @@ class _Fe2ViewState extends State<_Fe2View> {
                                 (label == 'Auto' || n != CaptureProcessor.coreWorkers)
                             ? '[$label]'
                             : label,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 6),
+              // (this run only: big passes in bands and reads in strips, a
+              // screen frame between; or whole as in 2.6.6; to compare the lag)
+              Row(
+                children: [
+                  Text('Split:', style: W98.text),
+                  const SizedBox(width: 6),
+                  for (final (bands, strips, label) in [
+                    (true, true, 'All'),
+                    (false, true, 'Reads'),
+                    (false, false, 'Off'),
+                  ]) ...[
+                    Win98Button(
+                      minWidth: 52,
+                      onPressed: () {
+                        Fe2GpuDevice.bands = bands;
+                        Fe2GpuDevice.strips = strips;
+                        Fe2Engine.changed.value++;
+                      },
+                      child: Text(
+                        Fe2GpuDevice.bands == bands && Fe2GpuDevice.strips == strips ? '[$label]' : label,
                       ),
                     ),
                     const SizedBox(width: 6),

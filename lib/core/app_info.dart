@@ -3,15 +3,13 @@ class AppInfo {
   const AppInfo._();
 
   static const name = 'Darkroom';
-  static const version = '2.6.6';
+  static const version = '2.6.7';
   static const build = '1998.10.05';
 
   /// What changed in this build, in plain words: Google Play's "What's new"
   /// (tool/play/whats_new.py). Replace it every build.
   static const latest =
-      'Prints no longer show a fine grid of dots in their paper and shading. Swiping to a print or zooming '
-      'in no longer flashes a blurry copy first. On Android, each photo in the photo widget\'s collage now '
-      'opens that photo.';
+      'Swiping between prints in the corkboard viewer no longer makes a print grow slightly as it loads.';
 
   /// Help > About: the main ideas of each version, a few words each.
   static const revisions = <(String, List<String>)>[

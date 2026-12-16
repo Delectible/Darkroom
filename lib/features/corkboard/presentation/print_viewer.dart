@@ -578,6 +578,11 @@ class _Print extends StatelessWidget {
         aspectRatio: aspect,
         child: AnimatedSwitcher(
           duration: const Duration(milliseconds: 220),
+          // (filling the print's shape: the default loose stack let the
+          // print take its picture's own size, smaller while the board's
+          // small copy showed, then growing when the full one came)
+          layoutBuilder: (current, previous) =>
+              Stack(fit: StackFit.expand, children: [...previous, ?current]),
           child: FramedPrint(
             key: ValueKey(PrintFrames.frameOf(frames, item.id)),
             frame: PrintFrames.frameOf(frames, item.id),

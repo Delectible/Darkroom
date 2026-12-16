@@ -458,6 +458,17 @@ it on carries `PhotoJob.fe2` (and the light, `PhotoJob.light`).
   0.5/6); Size Test queued wrong 7 of 8, careful and strict 0 (strict ~3x
   slower, not needed there). Shots still took 20-27 s end to end: the
   front half alone was 4.7-5.6 s.
+- Where the time goes (build 309 log): 4 shots started together (the
+  darkroom timer), the first also ran the one-off GPU check (10 s), the rest
+  queued on the GPU lock (~3 s each). One shot alone: front ~5 s, GPU ~3 s,
+  back ~2 s. Here (x86, 12 MP capture): decode 0.5 s, front 1.2-1.5 s
+  (measure ~0.6), back 0.3-0.45 s (JPEG encode 0.3). The log now splits
+  front (load), GPU wait, back (film, file); small GPU passes (< 1 MP) no
+  longer wait for a screen frame (test shot GPU 2.1 → 0.7 s).
+- Slow frames (`Fe2Jank`, in the Debug report): frames over 16 ms on the
+  UI or raster thread, counted by what was running (front, waiting for the
+  GPU, GPU, GPU check, back, 3 s after, old engine), from FrameTiming
+  mapped onto our clock (smallest report gap).
 - Background: no GPU pass is drawn or read while the app isn't in front
   (`Fe2GpuDevice.away`, `GpuGate`; reading back in the background crashes
   some drivers, CHANGELOG 162). The shot finishes on the CPU, not counted

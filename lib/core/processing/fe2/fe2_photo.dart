@@ -73,7 +73,7 @@ class Fe2Prepared {
   final Fe2Meter meter;
   final Uint8List proxy;
   final int lw, lh, f;
-  int frontMs = 0;
+  int frontMs = 0, loadMs = 0;
 }
 
 /// Film Engine 2's isolate side: before the GPU ([front]) and after it
@@ -91,11 +91,13 @@ class Fe2Photo {
     final pack = Fe2Pack.parse(packJson);
     final stock = pack.stocks[id]!;
     final st = PhotoPipeline.front(job, short: stock.scanPx, glass: false);
+    final load = t.elapsedMilliseconds;
     final shot = Fe2App.shot(job, st.sceneEv, st.flashFired);
     final (meter, proxy, lw, lh) = Fe2Cpu.measure(pack, stock, shot, st.data, st.width, st.height);
     final f = Fe2Cpu.factor(pack, st.width, st.height);
     return Fe2Prepared(st, id, shot, Fe2App.grainScale(job.grain), meter, proxy, lw, lh, f)
-      ..frontMs = t.elapsedMilliseconds;
+      ..frontMs = t.elapsedMilliseconds
+      ..loadMs = load;
   }
 
   /// The film from the GPU's picture ([gpu], RGBA) if it passes the check,
@@ -147,8 +149,12 @@ class Fe2Photo {
       PhotoPipeline.oldFilm(job, st, glass: true);
       how = '$how; ${Fe2Engines.old}: $e';
     }
-    return PhotoPipeline.back(job, st).withEngine(
-      '${p.stock}, ${p.shot.light}${job.light == null ? ' (guessed)' : ''}; front ${p.frontMs} ms; $how',
+    final film = t.elapsedMilliseconds;
+    final r = PhotoPipeline.back(job, st);
+    return r.withEngine(
+      '${p.stock}, ${p.shot.light}${job.light == null ? ' (guessed)' : ''}; '
+      'front ${p.frontMs} ms (load ${p.loadMs}); $how; back ${t.elapsedMilliseconds} ms '
+      '(film $film, file ${t.elapsedMilliseconds - film})',
     );
   }
 

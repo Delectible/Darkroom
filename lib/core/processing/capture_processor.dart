@@ -22,6 +22,7 @@ import 'film/film_profile.dart';
 import 'filter_glass.dart';
 import '../device/white_balance.dart';
 import 'fe2/fe2_engine.dart';
+import 'fe2/fe2_jank.dart';
 import 'fe2/fe2_photo.dart';
 import 'isolate_jobs.dart';
 import 'photo_pipeline.dart';
@@ -402,7 +403,18 @@ class CaptureProcessor {
       await repo.bumpAttempts(job.id);
       // Heavy lifting (decode, crop, grade, grain, encode) never touches the
       // UI isolate.
-      final r = job.fe2 ? await Fe2Engine.develop(job) : await renderPhotoInIsolate(job);
+      final PhotoResult r;
+      if (job.fe2) {
+        r = await Fe2Engine.develop(job);
+      } else {
+        // (Debug: the Film Engine 2 report counts slow frames here too)
+        final j = Fe2Jank.start('old engine');
+        try {
+          r = await renderPhotoInIsolate(job);
+        } finally {
+          Fe2Jank.end(j);
+        }
+      }
       await repo.markReady(
         id: job.id,
         outputPath: job.outputPath,

@@ -267,7 +267,9 @@ class Fe2GpuDevice implements Fe2Device {
       if (careful && thorough) await drawn.toByteData();
       final seen = onDrawn;
       if (careful && seen != null) await seen(i, drawn);
-      if (p != null) await p();
+      // (small passes are quick: no need to give the screen a frame after
+      // each of them)
+      if (p != null && drawn.width * drawn.height >= 1 << 20) await p();
     }
   }
 

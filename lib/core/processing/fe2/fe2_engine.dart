@@ -14,6 +14,7 @@ import '../../device/white_balance.dart';
 import '../isolate_jobs.dart';
 import '../photo_pipeline.dart';
 import 'fe2_gpu.dart';
+import 'fe2_jank.dart';
 import 'fe2_math.dart';
 import 'fe2_pack.dart';
 import 'fe2_photo.dart';
@@ -143,13 +144,19 @@ class Fe2Engine {
         ..away = _away;
       if (saved == null) {
         await _save({'ok': false, 'state': 'running'});
-        var r = await Fe2Probe.run(dev, pack: p).timeout(const Duration(seconds: 60));
-        if (!r.ok) {
-          // once more, stricter (each pass read back in full)
-          dev
-            ..reset()
-            ..thorough = true;
-          r = await Fe2Probe.run(dev, pack: p).timeout(const Duration(seconds: 90));
+        final jc = Fe2Jank.start('GPU check');
+        Fe2ProbeResult r;
+        try {
+          r = await Fe2Probe.run(dev, pack: p).timeout(const Duration(seconds: 60));
+          if (!r.ok) {
+            // once more, stricter (each pass read back in full)
+            dev
+              ..reset()
+              ..thorough = true;
+            r = await Fe2Probe.run(dev, pack: p).timeout(const Duration(seconds: 90));
+          }
+        } finally {
+          Fe2Jank.end(jc);
         }
         await _save({...r.toJson(), 'state': 'done', 'thorough': dev.thorough});
         if (!r.ok) {
@@ -198,18 +205,24 @@ class Fe2Engine {
     final t = Stopwatch()..start();
     String json;
     Fe2Prepared? p;
+    final jf = Fe2Jank.start('front');
     try {
       json = await packJson();
       p = await fe2FrontInIsolate(job, json);
     } catch (e) {
+      Fe2Jank.end(jf);
       final r = (await renderPhotoInIsolate(job)).withEngine('${Fe2Engines.old}: $e');
       _note(job, r, t);
       return r;
     }
+    Fe2Jank.end(jf);
     if (p == null) return renderPhotoInIsolate(job);
     lastShot = (p, job.seed);
     final (gpu, note) = mode == Fe2Mode.gpu ? await _onGpu(job, p) : (null, 'CPU only');
+    final jb = Fe2Jank.start('back');
     final r = await fe2BackInIsolate(job, p, json, gpu, note);
+    Fe2Jank.end(jb);
+    Fe2Jank.lasting('3 s after', const Duration(seconds: 3));
     if (gpu != null && (r.engine ?? '').contains(Fe2Engines.rejected)) {
       await _reject('a picture failed the check');
     }
@@ -268,7 +281,13 @@ class Fe2Engine {
     final done = Completer<(Uint8List?, String)>();
     final prev = _lock;
     _lock = done.future.then((_) {}, onError: (_) {});
+    final w0 = Stopwatch()..start();
+    final jw = Fe2Jank.start('waiting for the GPU');
     await prev;
+    Fe2Jank.end(jw);
+    final waited = w0.elapsedMilliseconds;
+    final jg = Fe2Jank.start('GPU');
+    done.future.whenComplete(() => Fe2Jank.end(jg)).ignore();
     if (!identical(_gpu, dev)) {
       done.complete((null, gpuNote ?? 'GPU off'));
       return done.future;
@@ -281,7 +300,8 @@ class Fe2Engine {
       final bytes = await Fe2GpuDevice.rgba(out).timeout(timeout);
       done.complete((
         bytes,
-        'GPU ${t.elapsedMilliseconds} ms, ${dev.passes} passes, ${dev.peakBytes >> 20} MB'
+        '${waited > 50 ? 'waited $waited ms for the GPU, ' : ''}'
+            'GPU ${t.elapsedMilliseconds} ms, ${dev.passes} passes, ${dev.peakBytes >> 20} MB'
             '${dev.uploadWaits > 0 ? ', uploads waited ${dev.uploadWaits}x' : ''}',
       ));
     } on Fe2Away {
@@ -304,6 +324,7 @@ class Fe2Engine {
           (s == null ? 'GPU not checked yet (on the first shot)' : 'GPU check saved: ${jsonEncode(s)}'),
       'RAM: ${DeviceMemory.gb?.toStringAsFixed(1) ?? '?'} GB${DeviceMemory.low ? ' (low: CPU)' : ''}',
       'Light at the last shutter: ${WhiteBalance.last ?? '-'}',
+      ...Fe2Jank.report(),
       '',
       if (log.isEmpty) 'No shots yet this run.',
       for (final e in log.reversed) e.toString(),

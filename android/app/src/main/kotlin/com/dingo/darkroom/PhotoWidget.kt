@@ -100,17 +100,37 @@ class PhotoWidget : AppWidgetProvider() {
                 if (list.isEmpty()) emptyText(source, all.isNotEmpty()) else null)
         }
 
+        /// The picture's size in px for a [wDp] x [hDp] widget: square, up
+        /// to 1.4 wide; a tall widget gets a square in its middle.
+        private fun shape(context: Context, wDp: Int, hDp: Int): Pair<Float, Float> {
+            val d = context.resources.displayMetrics.density
+            val ratio = (wDp.toFloat() / hDp.coerceAtLeast(1)).coerceIn(1f, 1.4f)
+            var w = wDp * d
+            var h = w / ratio
+            if (h > hDp * d) { h = hDp * d; w = h * ratio }
+            return w to h
+        }
+
+        /// How many photos the picture shows: four in a grid, three across,
+        /// or one.
+        private fun tiles(context: Context, wDp: Int, hDp: Int, photos: Int, collage: Boolean): Int {
+            val d = context.resources.displayMetrics.density
+            val (w, h) = shape(context, wDp, hDp)
+            return when {
+                !collage -> 1
+                minOf(w, h) >= 200 * d && photos >= 4 -> 4
+                w >= 250 * d && photos >= 3 -> 3
+                else -> 1
+            }
+        }
+
         /// The whole widget as one picture, [wDp] x [hDp] at most, kept square
         /// or a little wider (never stretched to the widget's own shape):
         /// one photo in [style], or (when [collage] and there's room) three
         /// across or four in a grid; [empty]: the message instead.
         fun render(context: Context, wDp: Int, hDp: Int, photos: List<Photo>, style: String, showDate: Boolean, collage: Boolean, empty: String?): Bitmap {
             val d = context.resources.displayMetrics.density
-            // (square, up to 1.4 wide; a tall widget gets a square in its middle)
-            val ratio = (wDp.toFloat() / hDp.coerceAtLeast(1)).coerceIn(1f, 1.4f)
-            var w = wDp * d
-            var h = w / ratio
-            if (h > hDp * d) { h = hDp * d; w = h * ratio }
+            val (w, h) = shape(context, wDp, hDp)
             // (kept under the size a widget picture may be)
             val cap = 720f / maxOf(w, h)
             val k = if (cap < 1f) cap else 1f
@@ -192,12 +212,7 @@ class PhotoWidget : AppWidgetProvider() {
             }
 
             // a collage, when it's on and there's room
-            val tiles = when {
-                !collage -> 1
-                minOf(bw, bh) >= 200 * u && photos.size >= 4 -> 4
-                bw >= 250 * u && photos.size >= 3 -> 3
-                else -> 1
-            }
+            val tiles = tiles(context, wDp, hDp, photos.size, collage)
             if (tiles > 1) {
                 val print = style == "print"
                 c.drawColor(if (print) Color.rgb(243, 238, 230) else Color.rgb(14, 14, 18))
@@ -335,6 +350,30 @@ class PhotoWidget : AppWidgetProvider() {
             val first = photos.firstOrNull()
             val tap = if (first == null || list.isEmpty()) "camera" else if (first.digital) "photo/${first.id}" else "print/${first.id}"
             views.setOnClickPendingIntent(R.id.photo_root, link(context, tap, 4000 + id))
+            // A collage: each photo a tap to itself (the picture is one
+            // bitmap; clear cells over it, sized to its cells: it sits in the
+            // widget's middle, kept to its own shape)
+            val n = if (list.isEmpty()) 1 else tiles(context, wDp, hDp, photos.size, collage)
+            views.setViewVisibility(R.id.photo_taps, if (n > 1) View.VISIBLE else View.GONE)
+            if (n > 1) {
+                val d = context.resources.displayMetrics.density
+                val (pw, ph) = shape(context, wDp, hDp)
+                val across = if (n == 4) 2 else 3
+                val down = if (n == 4) 2 else 1
+                views.setFloat(R.id.photo_taps, "setWeightSum", down * maxOf(1f, hDp * d / ph))
+                for (row in listOf(R.id.photo_row1, R.id.photo_row2)) {
+                    views.setFloat(row, "setWeightSum", across * maxOf(1f, wDp * d / pw))
+                }
+                views.setViewVisibility(R.id.photo_row2, if (down == 2) View.VISIBLE else View.GONE)
+                views.setViewVisibility(R.id.photo_tap2, if (across == 3) View.VISIBLE else View.GONE)
+                val cells = if (n == 4) listOf(R.id.photo_tap0, R.id.photo_tap1, R.id.photo_tap3, R.id.photo_tap4)
+                    else listOf(R.id.photo_tap0, R.id.photo_tap1, R.id.photo_tap2)
+                for ((i, cell) in cells.withIndex()) {
+                    val ph2 = photos[i]
+                    val route = if (ph2.digital) "photo/${ph2.id}" else "print/${ph2.id}"
+                    views.setOnClickPendingIntent(cell, link(context, route, 100_000 + id * 8 + i))
+                }
+            }
             views.setContentDescription(R.id.photo_root, if (first == null) "Darkroom photo" else "Your photo")
             manager.updateAppWidget(id, views)
         }

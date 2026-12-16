@@ -111,30 +111,20 @@ class PaperWear {
     final bow = 0.045 + 0.03 * h;
     final lightFrom = Alignment(r.nextDouble() * 2 - 1, -1);
     if (tone) {
-      canvas.drawRect(
-        rect,
-        Paint()
-          ..shader = LinearGradient(
-            begin: across ? Alignment.centerLeft : Alignment.topCenter,
-            end: across ? Alignment.centerRight : Alignment.bottomCenter,
-            colors: [
-              Color.fromRGBO(0, 0, 0, bow),
-              const Color(0x00000000),
-              const Color(0x00000000),
-              Color.fromRGBO(0, 0, 0, bow * 0.7),
-            ],
-            stops: const [0, 0.22, 0.7, 1],
-          ).createShader(rect),
-      );
-      canvas.drawRect(
-        rect,
-        Paint()
-          ..shader = LinearGradient(
-            begin: lightFrom,
-            end: -lightFrom,
-            colors: const [Color(0x14FFFFFF), Color(0x00FFFFFF), Color(0x0A000000)],
-          ).createShader(rect),
-      );
+      final a = across ? Alignment.centerLeft : Alignment.topCenter;
+      final b = across ? Alignment.centerRight : Alignment.bottomCenter;
+      // (black, then clear from 0.22 to 0.7, then black: exact on four lines)
+      _ramp(canvas, rect, a, b, [
+        (0, Color.fromRGBO(0, 0, 0, bow)),
+        (0.22, const Color(0x00000000)),
+        (0.7, const Color(0x00000000)),
+        (1, Color.fromRGBO(0, 0, 0, bow * 0.7)),
+      ], 3);
+      _ramp(canvas, rect, lightFrom, -lightFrom, const [
+        (0, Color(0x14FFFFFF)),
+        (0.5, Color(0x00FFFFFF)),
+        (1, Color(0x0A000000)),
+      ], 16);
     }
     if (h <= 0.02) {
       if (marks) _edge(canvas, size, u, corner);
@@ -142,34 +132,22 @@ class PaperWear {
     }
     // a little yellowing, deepest at the edges
     if (yellow && !SpeedTests.noYellowing.value) {
-      canvas.drawRect(
-        rect,
-        Paint()
-          ..blendMode = BlendMode.multiply
-          ..shader = RadialGradient(
-            radius: 0.85,
-            colors: [
-              const Color(0xFFFFFFFF),
-              Color.lerp(const Color(0xFFFFFFFF), const Color(0xFFFFFCF5), h)!,
-              Color.lerp(const Color(0xFFFFFFFF), const Color(0xFFF7EEDC), h)!,
-            ],
-            stops: const [0, 0.6, 1],
-          ).createShader(rect),
-      );
+      final c1 = Color.lerp(const Color(0xFFFFFFFF), const Color(0xFFFFFCF5), h)!;
+      final c2 = Color.lerp(const Color(0xFFFFFFFF), const Color(0xFFF7EEDC), h)!;
+      final radius = 0.85 * rect.shortestSide;
+      _grid(canvas, rect, 16, 16, Paint()..blendMode = BlendMode.multiply, (p) {
+        final t = (p - rect.center).distance / radius;
+        return t < 0.6
+            ? Color.lerp(const Color(0xFFFFFFFF), c1, t / 0.6)!
+            : Color.lerp(c1, c2, (t - 0.6) / 0.4)!;
+      });
     }
     // worn corners: the fibres show, lighter
     for (var i = 0; i < 2; i++) {
       final c = [rect.topLeft, rect.topRight, rect.bottomRight, rect.bottomLeft][r.nextInt(4)];
       final rad = u * (0.03 + r.nextDouble() * 0.03);
       if (!tone || SpeedTests.noThumbprint.value) continue;
-      canvas.drawCircle(
-        c,
-        rad,
-        Paint()
-          ..shader = RadialGradient(
-            colors: [Color.fromRGBO(255, 255, 255, 0.33 * h), const Color(0x00FFFFFF)],
-          ).createShader(Rect.fromCircle(center: c, radius: rad)),
-      );
+      _disc(canvas, c, rad, Color.fromRGBO(255, 255, 255, 0.33 * h), const Color(0x00FFFFFF));
     }
     if (!marks) return;
     // a thumbprint, where a print is held
@@ -220,6 +198,99 @@ class PaperWear {
         ..color = const Color(0x22FFFFFF),
     );
     canvas.restore();
+  }
+
+  // The soft shading is drawn as meshes with a colour at each corner, not
+  // with Flutter's gradients: those are dithered with a fixed 8x8 pattern
+  // (Impeller's, about 2 levels either way) that a saved print keeps and
+  // that shows as a fine grid of dots once the file is scaled on screen.
+
+  /// [rect] shaded along [from] → [to] through [stops] (t, colour), in
+  /// [n] bands per gap between stops (1 is exact for a straight ramp along
+  /// an edge).
+  static void _ramp(
+    Canvas canvas,
+    Rect rect,
+    Alignment from,
+    Alignment to,
+    List<(double, Color)> stops,
+    int n,
+  ) {
+    final a = from.withinRect(rect), d = to.withinRect(rect) - a;
+    final len2 = d.dx * d.dx + d.dy * d.dy;
+    Color at(Offset p) {
+      final o = p - a;
+      final t = len2 == 0 ? 0.0 : ((o.dx * d.dx + o.dy * d.dy) / len2).clamp(0.0, 1.0);
+      for (var i = 1; i < stops.length; i++) {
+        final (t1, c1) = stops[i];
+        if (t <= t1 || i == stops.length - 1) {
+          final (t0, c0) = stops[i - 1];
+          return Color.lerp(c0, c1, t1 > t0 ? ((t - t0) / (t1 - t0)).clamp(0.0, 1.0) : 1)!;
+        }
+      }
+      return stops.last.$2;
+    }
+
+    final along = d.dx.abs() < 1e-6 || d.dy.abs() < 1e-6;
+    if (along) {
+      // along an edge: lines at the stops themselves, so the ramp is exact
+      final ts = <double>[0];
+      for (var i = 1; i < stops.length; i++) {
+        for (var k = 1; k <= n; k++) {
+          ts.add(stops[i - 1].$1 + (stops[i].$1 - stops[i - 1].$1) * k / n);
+        }
+      }
+      final vertical = d.dx.abs() < 1e-6;
+      final ps = <Offset>[], cs = <Color>[];
+      for (final t in ts) {
+        final p = a + d * t;
+        final (e1, e2) = vertical
+            ? (Offset(rect.left, p.dy), Offset(rect.right, p.dy))
+            : (Offset(p.dx, rect.top), Offset(p.dx, rect.bottom));
+        ps.addAll([e1, e2]);
+        cs.addAll([at(e1), at(e2)]);
+      }
+      canvas.drawVertices(ui.Vertices(VertexMode.triangleStrip, ps, colors: cs), BlendMode.dst, Paint());
+      return;
+    }
+    _grid(canvas, rect, n, n, Paint(), at);
+  }
+
+  /// [rect] as an [nx] by [ny] grid, coloured [at] each point.
+  static void _grid(Canvas canvas, Rect rect, int nx, int ny, Paint paint, Color Function(Offset p) at) {
+    final ps = <Offset>[], cs = <Color>[];
+    final idx = <int>[];
+    for (var j = 0; j <= ny; j++) {
+      for (var i = 0; i <= nx; i++) {
+        final p = Offset(rect.left + rect.width * i / nx, rect.top + rect.height * j / ny);
+        ps.add(p);
+        cs.add(at(p));
+      }
+    }
+    for (var j = 0; j < ny; j++) {
+      for (var i = 0; i < nx; i++) {
+        final k = j * (nx + 1) + i;
+        idx.addAll([k, k + 1, k + nx + 1, k + 1, k + nx + 2, k + nx + 1]);
+      }
+    }
+    canvas.drawVertices(
+      ui.Vertices(VertexMode.triangles, ps, colors: cs, indices: idx),
+      BlendMode.dst,
+      paint,
+    );
+  }
+
+  /// A disc at [c] fading straight from [inner] at its middle to [outer] at
+  /// [rad].
+  static void _disc(Canvas canvas, Offset c, double rad, Color inner, Color outer) {
+    const segs = 32;
+    final ps = <Offset>[c], cs = <Color>[inner];
+    for (var i = 0; i <= segs; i++) {
+      final a = i / segs * 2 * math.pi;
+      ps.add(c + Offset(math.cos(a), math.sin(a)) * rad);
+      cs.add(outer);
+    }
+    canvas.drawVertices(ui.Vertices(VertexMode.triangleFan, ps, colors: cs), BlendMode.dst, Paint());
   }
 
   /// [paintOver]'s soft shading (bow, light, worn corners) drawn once into
@@ -281,21 +352,21 @@ class PaperWear {
         ..maskFilter = MaskFilter.blur(BlurStyle.normal, math.max(0.4, s * 0.0015)),
     );
     // sunk below the paper: a soft shadow just inside the top and left
-    canvas.drawRect(
+    _ramp(
+      canvas,
       Rect.fromLTWH(rect.left, rect.top, s, s * 0.02),
-      Paint()
-        ..shader = ui.Gradient.linear(rect.topLeft, rect.topLeft + Offset(0, s * 0.02), const [
-          Color(0x2E000000),
-          Color(0x00000000),
-        ]),
+      Alignment.topCenter,
+      Alignment.bottomCenter,
+      const [(0, Color(0x2E000000)), (1, Color(0x00000000))],
+      1,
     );
-    canvas.drawRect(
+    _ramp(
+      canvas,
       Rect.fromLTWH(rect.left, rect.top, s * 0.014, rect.height),
-      Paint()
-        ..shader = ui.Gradient.linear(rect.topLeft, rect.topLeft + Offset(s * 0.014, 0), const [
-          Color(0x22000000),
-          Color(0x00000000),
-        ]),
+      Alignment.centerLeft,
+      Alignment.centerRight,
+      const [(0, Color(0x22000000)), (1, Color(0x00000000))],
+      1,
     );
     // round inner corners: the paper's mask over the picture's corners
     final rad = s * 0.016;

@@ -2,7 +2,8 @@
 <!-- The photo widget (PhotoWidget.kt): the whole widget drawn as one
      picture (square or a little wider, whatever the widget's shape), on two
      sides of a flipper so a new one crossfades in (only then: the flipper
-     replays its fade whenever told which side to show, even the same one). -->
+     replays its fade whenever told which side to show, even the same one).
+     A collage's photos each have their own tap (photo_taps). -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/photo_root"
     android:layout_width="match_parent"
@@ -27,4 +28,55 @@
             android:importantForAccessibility="no"
             android:scaleType="fitCenter" />
     </ViewFlipper>
+    <!-- A collage's taps: clear cells over the picture's (PhotoWidget sets
+         the weight sums so they match the picture in the widget's middle). -->
+    <LinearLayout
+        android:id="@+id/photo_taps"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:visibility="gone">
+        <LinearLayout
+            android:id="@+id/photo_row1"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="horizontal">
+            <FrameLayout
+                android:id="@+id/photo_tap0"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1" />
+            <FrameLayout
+                android:id="@+id/photo_tap1"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1" />
+            <FrameLayout
+                android:id="@+id/photo_tap2"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1" />
+        </LinearLayout>
+        <LinearLayout
+            android:id="@+id/photo_row2"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="horizontal">
+            <FrameLayout
+                android:id="@+id/photo_tap3"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1" />
+            <FrameLayout
+                android:id="@+id/photo_tap4"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1" />
+        </LinearLayout>
+    </LinearLayout>
 </FrameLayout>

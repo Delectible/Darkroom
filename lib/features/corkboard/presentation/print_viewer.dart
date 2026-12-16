@@ -540,53 +540,23 @@ class _Print extends StatelessWidget {
   final Animation<double>? fly;
   final PrintSpot? Function()? origin;
 
+  static PrintSpot? _noSpot() => null;
+
   Widget _held(Widget print) => Center(
     child: Padding(
       padding: const EdgeInsets.all(22),
       child: KeyedSubtree(
         key: printKey,
-        child: fly == null ? print : _FlyFrom(progress: fly!, origin: origin!, child: print),
+        // (always wrapped, flying or not: a print swiped to became current,
+        // and a new wrapper rebuilt it from scratch, its picture flashing
+        // back to the board's small copy)
+        child: _FlyFrom(progress: fly ?? kAlwaysCompleteAnimation, origin: origin ?? _noSpot, child: print),
       ),
     ),
   );
 
-  /// The photo; until it has decoded (a big print takes a moment the
-  /// first time), the board's small copy of it, already in memory.
-  ///
-  /// Decoded at the screen's size (a full 8192 px print is ~180 MB once
-  /// decoded, ten times what the screen can show), and at full size only
-  /// while it's zoomed in (capped at 4096 on phones with little RAM).
-  Widget _photo(BuildContext context, String path) {
-    final thumb = item.thumbPath;
-    final mq = MediaQuery.of(context);
-    final screen = (mq.size.longestSide * mq.devicePixelRatio).round();
-    return ValueListenableBuilder<double>(
-      valueListenable: PhotoPager.zoom,
-      builder: (context, zoom, _) {
-        final detail = current && zoom > 1.15;
-        final cap = detail ? (DeviceMemory.low ? 4096 : null) : screen;
-        final ImageProvider file = FileImage(File(path));
-        return Image(
-          image: cap == null
-              ? file
-              : ResizeImage(
-                  file,
-                  width: cap,
-                  height: cap,
-                  policy: ResizeImagePolicy.fit,
-                  allowUpscaling: false,
-                ),
-          fit: BoxFit.cover,
-          filterQuality: FilterQuality.medium,
-          gaplessPlayback: true,
-          frameBuilder: (context, child, frame, sync) => frame == null && !sync && thumb != null
-              // (the board's size, so it's the copy it already decoded)
-              ? Image.file(File(thumb), fit: BoxFit.cover, cacheWidth: 420, gaplessPlayback: true)
-              : child,
-        );
-      },
-    );
-  }
+  Widget _photo(BuildContext context, String path) =>
+      _PrintPhoto(path: path, thumb: item.thumbPath, current: current);
 
   @override
   Widget build(BuildContext context) {
@@ -885,4 +855,70 @@ class _RenderFlyFrom extends RenderProxyBox {
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
       _progress.value >= 1 && super.hitTestChildren(result, position: position);
+}
+
+/// The photo; until it has decoded (a big print takes a moment the first
+/// time), the board's small copy of it, already in memory.
+///
+/// Decoded at the screen's size (a full 8192 px print is ~180 MB once
+/// decoded, ten times what the screen can show), and at full size only
+/// while it's zoomed in (capped at 4096 on phones with little RAM).
+class _PrintPhoto extends StatefulWidget {
+  const _PrintPhoto({required this.path, required this.thumb, required this.current});
+
+  final String path;
+  final String? thumb;
+  final bool current;
+
+  @override
+  State<_PrintPhoto> createState() => _PrintPhotoState();
+}
+
+class _PrintPhotoState extends State<_PrintPhoto> {
+  /// Once the photo has shown, never the small copy again: zooming in
+  /// swaps to the full size, and until that decodes the screen-size one
+  /// stays (it popped back to the small copy and out again).
+  bool _shown = false;
+
+  @override
+  void didUpdateWidget(_PrintPhoto old) {
+    super.didUpdateWidget(old);
+    if (old.path != widget.path) _shown = false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final thumb = widget.thumb;
+    final mq = MediaQuery.of(context);
+    final screen = (mq.size.longestSide * mq.devicePixelRatio).round();
+    return ValueListenableBuilder<double>(
+      valueListenable: PhotoPager.zoom,
+      builder: (context, zoom, _) {
+        final detail = widget.current && zoom > 1.15;
+        final cap = detail ? (DeviceMemory.low ? 4096 : null) : screen;
+        final ImageProvider file = FileImage(File(widget.path));
+        return Image(
+          image: cap == null
+              ? file
+              : ResizeImage(
+                  file,
+                  width: cap,
+                  height: cap,
+                  policy: ResizeImagePolicy.fit,
+                  allowUpscaling: false,
+                ),
+          fit: BoxFit.cover,
+          filterQuality: FilterQuality.medium,
+          gaplessPlayback: true,
+          frameBuilder: (context, child, frame, sync) {
+            if (frame != null || sync) _shown = true;
+            return _shown || thumb == null
+                ? child
+                // (the board's size, so it's the copy it already decoded)
+                : Image.file(File(thumb), fit: BoxFit.cover, cacheWidth: 420, gaplessPlayback: true);
+          },
+        );
+      },
+    );
+  }
 }

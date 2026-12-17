@@ -38,7 +38,7 @@ jobs:
       - run: flutter test
       # Film Engine 2 on the GPU (Impeller's float render targets), against
       # the lab: fails here rather than skipping.
-      - run: flutter test --enable-impeller test/fe2_gpu_test.dart test/fe2_size_test_test.dart
+      - run: flutter test --enable-impeller test/fe2_gpu_test.dart
         env: { FE2_GPU_REQUIRED: '1' }
 
   android:

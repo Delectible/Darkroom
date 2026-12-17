@@ -11,7 +11,6 @@ import 'package:darkroom/core/processing/fe2/fe2_math.dart';
 import 'package:darkroom/core/processing/fe2/fe2_pack.dart';
 import 'package:darkroom/core/processing/fe2/fe2_probe.dart';
 import 'package:darkroom/core/processing/fe2/fe2_program.dart';
-import 'package:darkroom/core/processing/fe2/fe2_size_test.dart';
 import 'package:darkroom/core/processing/filter_glass.dart';
 import 'package:darkroom/core/processing/photo_pipeline.dart';
 import 'package:flutter/widgets.dart';
@@ -78,62 +77,6 @@ void main() {
         expect(off / got.length, lessThan(1e-3), reason: '${c['name']} share off by more than 1');
         expect(mean, lessThan(0.05), reason: '${c['name']} mean difference');
       }
-      dev.dispose();
-    });
-  });
-
-  testWidgets('read in strips: the same bytes as a whole read; uploads checked by rows', (tester) async {
-    await tester.runAsync(() async {
-      final dev = await Fe2GpuDevice.create();
-      if (!(await Fe2Probe.run(dev)).ok) {
-        if (Platform.environment['FE2_GPU_REQUIRED'] != null) fail('no float render targets');
-        markTestSkipped('no float render targets here: run with --enable-impeller');
-        return;
-      }
-      dev.careful = true;
-      Fe2GpuDevice.bands = true;
-      Fe2GpuDevice.strips = true;
-      addTearDown(() => Fe2GpuDevice.bands = Fe2GpuDevice.strips = false);
-      final c = cases.cast<Map<String, dynamic>>().first;
-      final stock = pack.stocks[c['stock']]!;
-      // (big enough for bands, and three strips)
-      const w = 1400, h = 1600;
-      final src = Uint8List(w * h * 3);
-      for (var i = 0; i < w * h; i++) {
-        src[i * 3] = (i % w) * 255 ~/ w;
-        src[i * 3 + 1] = (i ~/ w) * 255 ~/ h;
-        src[i * 3 + 2] = (i * 7) % 251;
-      }
-      const shot = Fe2Shot();
-      final (meter, _, _, _) = Fe2Cpu.measure(pack, stock, shot, src, w, h);
-      final (out, _) = Fe2Program(
-        dev,
-        Fe2Frame(pack, stock, shot, w, h),
-        seed: 3,
-        meter: meter,
-      ).render(await dev.source(src, w, h));
-      expect(dev.steps.map((e) => e.$1), contains('upload check'));
-      Fe2GpuDevice.strips = true;
-      final a = await Fe2GpuDevice.rgba(out);
-      Fe2GpuDevice.strips = false;
-      final b = await Fe2GpuDevice.rgba(out);
-      Fe2GpuDevice.strips = true;
-      expect(a, b);
-      expect(dev.steps.where((e) => e.$1.startsWith('blur 1400x1600')), isNotEmpty);
-      // passes in bands: exactly the same picture as whole passes
-      dev.reset();
-      Fe2GpuDevice.bands = false;
-      final (whole, _) = Fe2Program(
-        dev,
-        Fe2Frame(pack, stock, shot, w, h),
-        seed: 3,
-        meter: meter,
-      ).render(await dev.source(src, w, h));
-      final c2 = await Fe2GpuDevice.rgba(whole);
-      Fe2GpuDevice.bands = true;
-      expect(c2, a);
-      expect(dev.steps.map((e) => e.$1), contains('read back'));
-      dev.reset();
       dev.dispose();
     });
   });
@@ -251,20 +194,6 @@ void main() {
       expect(await Fe2Engine.gpu(), isNull);
       expect(Fe2Engine.gpuNote, contains('GPU off'));
 
-      // Debug's Size Test runs the last shot again, pass by pass.
-      final last = Fe2Engine.lastShot!;
-      final r = await Fe2SizeTest.run(
-        File('assets/film_engine/fe2.json').readAsStringSync(),
-        (_) {},
-        only: const [(96, 128)],
-        last: Fe2SizeCase.shot(last.$1, last.$2),
-        passes: true,
-      );
-      expect(r, contains('Last shot: 480x360'));
-      expect(r, contains('Last shot: ok'));
-      expect(r, contains('Passes of Last shot'));
-      expect(r, isNot(contains('WRONG')));
-      expect(r, isNot(contains('First pass off')));
       dir.deleteSync(recursive: true);
     });
   });

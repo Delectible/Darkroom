@@ -116,9 +116,6 @@ class Fe2Engine {
   static Future<void> _save(Map<String, Object?> j) async =>
       prefs?.setString(PrefKeys.fe2Probe, jsonEncode({...j, 'version': _version}));
 
-  /// The last shot's front half (Debug: the Size Test runs it again).
-  static (Fe2Prepared, int)? lastShot;
-
   /// The GPU, checked; null if this phone's isn't fit for it.
   /// (Not checked from the background: the check waits for a shot in front.)
   static Future<Fe2GpuDevice?> gpu() {
@@ -230,7 +227,6 @@ class Fe2Engine {
     }
     Fe2Jank.end(jf);
     if (p == null) return renderPhotoInIsolate(job);
-    lastShot = (p, job.seed);
     final (gpu, note) = mode == Fe2Mode.gpu ? await _onGpu(job, p) : (null, 'CPU only');
     final jb = Fe2Jank.start('back');
     final r = await Fe2Jank.step('back (isolate)', () => fe2BackInIsolate(job, p!, json, gpu, note));

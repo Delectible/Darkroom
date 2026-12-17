@@ -18,8 +18,6 @@ import '../../../../core/app_info.dart';
 import '../../../../core/device/battery.dart';
 import '../../../../core/device/device_memory.dart';
 import '../../../../core/processing/fe2/fe2_engine.dart';
-import '../../../../core/processing/fe2/fe2_gpu.dart';
-import '../../../../core/processing/fe2/fe2_size_test.dart';
 import '../../../../core/diagnostics/crash_log.dart';
 import '../../../../core/diagnostics/develop_stats.dart';
 import '../../../../core/diagnostics/fps_meter.dart';
@@ -640,15 +638,12 @@ class _Fe2View extends StatefulWidget {
 class _Fe2ViewState extends State<_Fe2View> {
   bool _checking = false;
 
-  /// The GPU Size Test's text while it runs and after (null: the report).
-  String? _sizeTest;
-
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<int>(
       valueListenable: Fe2Engine.changed,
       builder: (context, _, _) {
-        final text = _sizeTest ?? Fe2Engine.report();
+        final text = Fe2Engine.report();
         return Padding(
           padding: const EdgeInsets.all(8),
           child: Column(
@@ -665,57 +660,6 @@ class _Fe2ViewState extends State<_Fe2View> {
                         Fe2Engine.changed.value++;
                       },
                       child: Text(Fe2Engine.mode == m ? '[${m.label}]' : m.label),
-                    ),
-                    const SizedBox(width: 6),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 6),
-              // (this run only: to compare the lag with fewer prints at once)
-              Row(
-                children: [
-                  Text('At once:', style: W98.text),
-                  const SizedBox(width: 6),
-                  for (final (n, label) in [(1, '1'), (2, '2'), (CaptureProcessor.coreWorkers, 'Auto')]) ...[
-                    Win98Button(
-                      minWidth: 44,
-                      onPressed: () {
-                        CaptureProcessor.maxWorkers = n;
-                        Fe2Engine.changed.value++;
-                      },
-                      child: Text(
-                        CaptureProcessor.maxWorkers == n &&
-                                (label == 'Auto' || n != CaptureProcessor.coreWorkers)
-                            ? '[$label]'
-                            : label,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 6),
-              // (this run only: big passes in bands and reads in strips, a
-              // screen frame between; or whole as in 2.6.6; to compare the lag)
-              Row(
-                children: [
-                  Text('Split:', style: W98.text),
-                  const SizedBox(width: 6),
-                  for (final (bands, strips, label) in [
-                    (true, true, 'All'),
-                    (false, true, 'Reads'),
-                    (false, false, 'Off'),
-                  ]) ...[
-                    Win98Button(
-                      minWidth: 52,
-                      onPressed: () {
-                        Fe2GpuDevice.bands = bands;
-                        Fe2GpuDevice.strips = strips;
-                        Fe2Engine.changed.value++;
-                      },
-                      child: Text(
-                        Fe2GpuDevice.bands == bands && Fe2GpuDevice.strips == strips ? '[$label]' : label,
-                      ),
                     ),
                     const SizedBox(width: 6),
                   ],
@@ -744,30 +688,6 @@ class _Fe2ViewState extends State<_Fe2View> {
                             if (mounted) setState(() => _checking = false);
                           },
                     child: Text(_checking ? 'Checking...' : 'Check GPU'),
-                  ),
-                  const SizedBox(width: 6),
-                  Win98Button(
-                    minWidth: 64,
-                    onPressed: _checking
-                        ? null
-                        : () async {
-                            if (_sizeTest != null) return setState(() => _sizeTest = null);
-                            setState(() {
-                              _checking = true;
-                              _sizeTest = 'GPU Size Test: running (a minute or two)...';
-                            });
-                            final last = Fe2Engine.lastShot;
-                            final r = await Fe2SizeTest.run(await Fe2Engine.packJson(), (t) {
-                              if (mounted) setState(() => _sizeTest = '$t\n...');
-                            }, last: last == null ? null : Fe2SizeCase.shot(last.$1, last.$2));
-                            if (mounted) {
-                              setState(() {
-                                _checking = false;
-                                _sizeTest = r;
-                              });
-                            }
-                          },
-                    child: Text(_sizeTest != null && !_checking ? 'Report' : 'Size Test'),
                   ),
                   const SizedBox(width: 6),
                   Win98Button(

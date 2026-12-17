@@ -19,7 +19,7 @@ enum Fe2Kernel {
   view(35, 2),
   scan(17, 3),
 
-  /// Debug only (Fe2SizeTest): a pass's colour or alpha, opaque.
+  /// Tests only: a pass's colour or alpha, opaque.
   peek(3, 1);
 
   const Fe2Kernel(this.floats, this.samplers);

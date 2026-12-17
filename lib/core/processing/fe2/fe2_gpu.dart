@@ -97,19 +97,6 @@ class Fe2GpuDevice implements Fe2Device {
   /// Passes drawn since the last [reset].
   int passes = 0;
 
-  /// Uploads checked and the picture read back in strips, a screen frame
-  /// between them (one whole read of a 6 MP picture held the screen for
-  /// 384 ms on the Pixel, 2.6.6, but that was four prints at once); the
-  /// Pixel's upload check never matched this way (build 311). Off; Debug.
-  static bool strips = false;
-
-  /// Big passes (careful only) drawn in bands of about a megapixel, each
-  /// finished and a screen frame between them, then put together: one
-  /// 6 MP pass is a single job the screen's own frames wait behind (a
-  /// full-size blur is the slowest). Off: on the Pixel the pictures came
-  /// out 16-37 levels wrong (build 311), though exact here. Debug only.
-  static bool bands = false;
-
   /// How long each step took since the last [reset] (ms): uploads, checks,
   /// each pass (drawn and finished), the read back.
   final steps = <(String, int)>[];
@@ -190,10 +177,7 @@ class Fe2GpuDevice implements Fe2Device {
     final img = Fe2GpuImage(frame.image);
     _live.add(img);
     if (careful) {
-      uploadWaits += await _timed(
-        'upload check',
-        () => strips ? _arrivedRows(frame.image, rgba) : _arrived8(frame.image, rgba),
-      );
+      uploadWaits += await _timed('upload check', () => _arrived8(frame.image, rgba));
     }
     return img;
   }
@@ -235,9 +219,7 @@ class Fe2GpuDevice implements Fe2Device {
     _made.add(out);
     _todo.add((
       '${kernel.name} ${width}x$height',
-      () => careful && bands && width * height >= 2 << 20
-          ? _drawBanded(kernel, ins, u, width, height, eight).then((img) => out._image = img)
-          : out._image = _draw(kernel, ins, u, width, height, eight),
+      () => out._image = _draw(kernel, ins, u, width, height, eight),
     ));
     passes++;
     _live.add(out);
@@ -254,10 +236,8 @@ class Fe2GpuDevice implements Fe2Device {
     List<double> uniforms,
     int width,
     int height,
-    bool eight, {
-    int y0 = 0,
-    int? rows,
-  }) {
+    bool eight,
+  ) {
     final sh = _programs[kernel]!.fragmentShader();
     _shaders.add(sh);
     sh.setFloat(0, width.toDouble());
@@ -269,11 +249,7 @@ class Fe2GpuDevice implements Fe2Device {
       sh.setImageSampler(i, inputs[i].image);
     }
     final rec = ui.PictureRecorder();
-    // (a band: the same pass moved up, the target only [rows] tall; the
-    // shaders' coordinates are the pass's own, so nothing else changes)
-    final c = ui.Canvas(rec);
-    if (y0 != 0) c.translate(0, -y0.toDouble());
-    c.drawRect(
+    ui.Canvas(rec).drawRect(
       ui.Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
       ui.Paint()
         ..shader = sh
@@ -282,58 +258,11 @@ class Fe2GpuDevice implements Fe2Device {
     final pic = rec.endRecording();
     final img = pic.toImageSync(
       width,
-      rows ?? height,
+      height,
       targetFormat: eight ? ui.TargetPixelFormat.dontCare : ui.TargetPixelFormat.rgbaFloat32,
     );
     pic.dispose();
     return img;
-  }
-
-  /// [_draw] in bands of about a megapixel (see [bands]), then copied 1:1
-  /// into one picture.
-  Future<ui.Image> _drawBanded(
-    Fe2Kernel kernel,
-    List<Fe2GpuImage> inputs,
-    List<double> uniforms,
-    int width,
-    int height,
-    bool eight,
-  ) async {
-    final rows = math.max(1, (1 << 20) ~/ width);
-    final parts = <(int, ui.Image)>[];
-    try {
-      for (var y = 0; y < height; y += rows) {
-        _check();
-        final h = math.min(rows, height - y);
-        final b = _draw(kernel, inputs, uniforms, width, height, eight, y0: y, rows: h);
-        parts.add((y, b));
-        await _finish(b);
-        if (y + h < height) await pace?.call();
-      }
-      _check();
-      final rec = ui.PictureRecorder();
-      final c = ui.Canvas(rec);
-      final paint = ui.Paint()
-        ..filterQuality = ui.FilterQuality.none
-        ..blendMode = ui.BlendMode.src;
-      for (final (y, b) in parts) {
-        c.drawImage(b, ui.Offset(0, y.toDouble()), paint);
-      }
-      final pic = rec.endRecording();
-      final img = pic.toImageSync(
-        width,
-        height,
-        targetFormat: eight ? ui.TargetPixelFormat.dontCare : ui.TargetPixelFormat.rgbaFloat32,
-      );
-      pic.dispose();
-      // (the bands are freed only once the copy is done)
-      await _finish(img);
-      return img;
-    } finally {
-      for (final (_, b) in parts) {
-        b.dispose();
-      }
-    }
   }
 
   @override
@@ -409,30 +338,6 @@ class Fe2GpuDevice implements Fe2Device {
     throw StateError('FE2: an upload never arrived on the GPU');
   }
 
-  /// [_arrived8] on eight strips of 8 rows spread down the picture, read
-  /// together (a whole read held the screen).
-  static Future<int> _arrivedRows(ui.Image img, Uint8List want) async {
-    final h = math.min(8, img.height);
-    final ys = {for (var k = 0; k < 8; k++) ((img.height - h) * k / 7).round()}.toList();
-    final row = img.width * 4;
-    for (var i = 0; i < 40; i++) {
-      final got = await _rowsOf(img, ys, h);
-      var same = true;
-      for (var k = 0; k < ys.length && same; k++) {
-        final a = ys[k] * row, b = k * h * row;
-        for (var j = 0; j < h * row; j++) {
-          if (got[b + j] != want[a + j]) {
-            same = false;
-            break;
-          }
-        }
-      }
-      if (same) return i;
-      await Future<void>.delayed(const Duration(milliseconds: 25));
-    }
-    throw StateError('FE2: an upload never arrived on the GPU');
-  }
-
   static Future<int> _arrived8(ui.Image img, Uint8List want) =>
       _arrived(img, ui.ImageByteFormat.rawRgba, (bd) {
         if (bd.lengthInBytes != want.length) return false;
@@ -482,54 +387,12 @@ class Fe2GpuDevice implements Fe2Device {
     final i = g.image;
     final o = g._owner;
     Future<Uint8List> read() async {
-      if (!strips) {
-        final bd = await i.toByteData(format: ui.ImageByteFormat.rawRgba);
-        if (bd == null) throw StateError('FE2: the picture could not be read back');
-        return bd.buffer.asUint8List(bd.offsetInBytes, bd.lengthInBytes);
-      }
-      final out = Uint8List(i.width * i.height * 4);
-      final rows = math.max(1, (1 << 20) ~/ i.width);
-      for (var y = 0; y < i.height; y += rows) {
-        o?._check();
-        final h = math.min(rows, i.height - y);
-        out.setAll(y * i.width * 4, await _rowsOf(i, [y], h));
-        // (the screen gets a frame between strips)
-        if (y + h < i.height) await o?.pace?.call();
-      }
-      return out;
+      final bd = await i.toByteData(format: ui.ImageByteFormat.rawRgba);
+      if (bd == null) throw StateError('FE2: the picture could not be read back');
+      return bd.buffer.asUint8List(bd.offsetInBytes, bd.lengthInBytes);
     }
 
     return o == null ? read() : o._timed('read back', read);
-  }
-
-  /// Rows [y0] (each) to + [h] of the 8-bit [img], stacked, as RGBA bytes:
-  /// copied 1:1 into a small picture and read (a whole read holds the
-  /// screen).
-  static Future<Uint8List> _rowsOf(ui.Image img, List<int> y0, int h) async {
-    final rec = ui.PictureRecorder();
-    final c = ui.Canvas(rec);
-    final w = img.width.toDouble();
-    final paint = ui.Paint()
-      ..filterQuality = ui.FilterQuality.none
-      ..blendMode = ui.BlendMode.src;
-    for (var k = 0; k < y0.length; k++) {
-      c.drawImageRect(
-        img,
-        ui.Rect.fromLTWH(0, y0[k].toDouble(), w, h.toDouble()),
-        ui.Rect.fromLTWH(0, (k * h).toDouble(), w, h.toDouble()),
-        paint,
-      );
-    }
-    final pic = rec.endRecording();
-    final part = pic.toImageSync(img.width, h * y0.length);
-    pic.dispose();
-    try {
-      final bd = await part.toByteData(format: ui.ImageByteFormat.rawRgba);
-      if (bd == null) throw StateError('FE2: the picture could not be read back');
-      return bd.buffer.asUint8List(bd.offsetInBytes, bd.lengthInBytes);
-    } finally {
-      part.dispose();
-    }
   }
 
   /// RGB bytes of the 8-bit final picture.

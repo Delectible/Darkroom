@@ -499,6 +499,13 @@ it on carries `PhotoJob.fe2` (and the light, `PhotoJob.light`).
   (over 50 ms) with the steps that ran then (`Fe2Jank.step`: each pass and
   its wait on the GPU, upload, upload check, read back, front, back, and
   the 150 ms after a shot's pictures are freed).
+- Cleanup (2.6.7): the experiments that served their purpose are gone:
+  Split (bands / strips: wrong on the Pixel), the "At once" row (Engine 2
+  is always one at a time), and the Size Test (`fe2_size_test.dart`; real
+  shots and the per-shot check now cover big sizes). Debug > Film Engine
+  2 is the mode switch, Check GPU, the report and Copy. The old engine
+  stays: it is still the default, the fallback when the GPU or Engine 2
+  fails, and what the viewfinder and video use.
 - Background: no GPU pass is drawn or read while the app isn't in front
   (`Fe2GpuDevice.away`, `GpuGate`; reading back in the background crashes
   some drivers, CHANGELOG 162). The shot finishes on the CPU, not counted

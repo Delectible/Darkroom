@@ -69,10 +69,14 @@ lessons stay in each repo's own lessons file.
   several phone (upright and sideways) and desktop sizes, PNGs every few
   hundred ms, plus a per-frame programmatic check (e.g. overlapping
   rects); then read the images.
-- Scripted edits that cut a block out of a big file by index: find the
-  end marker from the start (`s.index(end, a)`) and assert `a < b`; check
-  `git diff --stat` before committing (a marker that also appeared earlier
-  once silently duplicated ~200 lines).
+- Scripted edits to big files: replace an exact, asserted-unique string;
+  when slicing, `s.index(end, a)` and assert `a < b`; check
+  `git diff --stat` before committing.
+- Layout clashes (bubbles, chips, lifted pieces) can pass every test and
+  only show in screenshots: for any layout change, read the smallest
+  upright and sideways PNGs at the busiest moment, and give anything that
+  pops up its own room (a fixed slot smaller than its content spills under
+  the next widget).
 - Browser bugs: Playwright on a local release build (served with the
   site's real headers), screenshots after each step.
 - Keep a persistent debug log in the app (kept over restarts, flushed on

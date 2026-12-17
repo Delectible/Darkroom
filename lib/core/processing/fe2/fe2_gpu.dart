@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'fe2_device.dart';
+import 'fe2_jank.dart';
 import 'fe2_noise.dart';
 
 class Fe2GpuImage implements Fe2Image {
@@ -122,7 +123,7 @@ class Fe2GpuDevice implements Fe2Device {
   Future<T> _timed<T>(String label, Future<T> Function() f) async {
     final t = Stopwatch()..start();
     try {
-      return await f();
+      return await Fe2Jank.step(label, f);
     } finally {
       steps.add((label, t.elapsedMilliseconds));
     }
@@ -175,10 +176,15 @@ class Fe2GpuDevice implements Fe2Device {
       pixelFormat: ui.PixelFormat.rgba8888,
     );
     final t = Stopwatch()..start();
-    final codec = await desc.instantiateCodec();
-    final frame = await codec.getNextFrame();
+    final frame = await Fe2Jank.step('upload', () async {
+      final codec = await desc.instantiateCodec();
+      try {
+        return await codec.getNextFrame();
+      } finally {
+        codec.dispose();
+      }
+    });
     steps.add(('upload', t.elapsedMilliseconds));
-    codec.dispose();
     desc.dispose();
     buf.dispose();
     final img = Fe2GpuImage(frame.image);
@@ -358,14 +364,17 @@ class Fe2GpuDevice implements Fe2Device {
       _check();
       final (label, step) = _todo.removeAt(0);
       final t = Stopwatch()..start();
-      final drawn = await step();
-      if (drawn == null) continue;
+      final drawn = await Fe2Jank.step(label, step);
+      if (drawn == null) {
+        if (label == 'free') Fe2Jank.after('free', const Duration(milliseconds: 30));
+        continue;
+      }
       final i = _drawn++;
       final p = pace;
       if (!careful && p == null) continue;
       // Wait for the pass itself (a one-pixel read), then for the screen.
       _check();
-      await _finish(drawn);
+      await Fe2Jank.step('$label (on the GPU)', () => _finish(drawn));
       if (careful && thorough) await drawn.toByteData();
       steps.add((label, t.elapsedMilliseconds));
       final seen = onDrawn;
@@ -547,6 +556,9 @@ class Fe2GpuDevice implements Fe2Device {
 
   /// Frees every image and shader of the last frame (the tile stays).
   void reset() {
+    if (_live.isNotEmpty || _made.isNotEmpty) {
+      Fe2Jank.after('freeing the shot', const Duration(milliseconds: 150));
+    }
     steps.clear();
     _todo.clear();
     for (final i in [..._live, ..._made]) {

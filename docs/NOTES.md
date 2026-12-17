@@ -492,6 +492,13 @@ it on carries `PhotoJob.fe2` (and the light, `PhotoJob.light`).
   (`Fe2Program.blurUniforms`, plain uniforms uW0..uW18: SkSL rejects a
   uniform array with a computed index) instead of an exp() per tap per
   pixel (GPU tests ~30% faster, same pictures).
+- Build 312 (one at a time, four shots in 16 s, indoors): still a 629 ms
+  raster frame on the GPU/back boundary and a 203 ms build frame; the
+  first shot's passes ~2.5x slower than the rest (warm-up or heat). The
+  timings can't say which step, so the report now lists the worst frames
+  (over 50 ms) with the steps that ran then (`Fe2Jank.step`: each pass and
+  its wait on the GPU, upload, upload check, read back, front, back, and
+  the 150 ms after a shot's pictures are freed).
 - Background: no GPU pass is drawn or read while the app isn't in front
   (`Fe2GpuDevice.away`, `GpuGate`; reading back in the background crashes
   some drivers, CHANGELOG 162). The shot finishes on the CPU, not counted

@@ -221,7 +221,7 @@ class Fe2Engine {
     final jf = Fe2Jank.start('front');
     try {
       json = await packJson();
-      p = await fe2FrontInIsolate(job, json);
+      p = await Fe2Jank.step('front (isolate)', () => fe2FrontInIsolate(job, json));
     } catch (e) {
       Fe2Jank.end(jf);
       final r = (await renderPhotoInIsolate(job)).withEngine('${Fe2Engines.old}: $e');
@@ -233,7 +233,7 @@ class Fe2Engine {
     lastShot = (p, job.seed);
     final (gpu, note) = mode == Fe2Mode.gpu ? await _onGpu(job, p) : (null, 'CPU only');
     final jb = Fe2Jank.start('back');
-    final r = await fe2BackInIsolate(job, p, json, gpu, note);
+    final r = await Fe2Jank.step('back (isolate)', () => fe2BackInIsolate(job, p!, json, gpu, note));
     Fe2Jank.end(jb);
     Fe2Jank.lasting('3 s after', const Duration(seconds: 3));
     if (gpu != null && (r.engine ?? '').contains(Fe2Engines.rejected)) {

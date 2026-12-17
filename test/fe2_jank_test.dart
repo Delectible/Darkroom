@@ -31,4 +31,19 @@ void main() {
     Fe2Jank.feed([frame(now - 10000000, 40, 40)]);
     expect(Fe2Jank.report().join('\n'), contains('GPU: 1 of 3'));
   });
+
+  test('the worst frames say which step ran', () async {
+    Fe2Jank.clear();
+    final id = Fe2Jank.start('GPU');
+    final t0 = DateTime.now().microsecondsSinceEpoch;
+    await Fe2Jank.step('blur 2000x3000', () => Future<void>.delayed(const Duration(milliseconds: 120)));
+    final t1 = DateTime.now().microsecondsSinceEpoch;
+    sleep(const Duration(milliseconds: 20));
+    final now = DateTime.now().microsecondsSinceEpoch;
+    Fe2Jank.feed([frame(t0 + 10000, 2, 90), frame(t1 + 5000, 1, 1), frame(now - 1000, 1, 1)]);
+    Fe2Jank.end(id);
+    final r = Fe2Jank.report().join('\n');
+    expect(r, contains('Worst frames, and what ran then:'));
+    expect(r, contains('90 ms raster: blur 2000x3000'));
+  });
 }

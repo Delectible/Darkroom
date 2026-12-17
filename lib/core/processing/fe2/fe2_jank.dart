@@ -45,6 +45,30 @@ class Fe2Jank {
   }
 
   /// A span of [kind] from now for [d] (the screen right after a shot).
+  /// What exactly was running (a GPU step, a read), for the worst frames.
+  static final _steps = <(int, int, String)>[];
+
+  /// The worst frames over [_worstMs]: (ms, build or raster, what ran).
+  static final _worst = <(int, String, String)>[];
+  static const _worstMs = 50;
+
+  /// Times [f] as step [label] (see [_worst]).
+  static Future<T> step<T>(String label, FutureOr<T> Function() f) async {
+    final a = _now();
+    try {
+      return await f();
+    } finally {
+      _steps.add((a, _now(), label));
+      if (_steps.length > 600) _steps.removeRange(0, 200);
+    }
+  }
+
+  /// Marks the next [d] as step [label] (work the GPU does after we ask).
+  static void after(String label, Duration d) {
+    final a = _now();
+    _steps.add((a, a + d.inMicroseconds, label));
+  }
+
   static void lasting(String kind, Duration d) {
     final id = start(kind);
     Timer(d, () => end(id));
@@ -71,6 +95,17 @@ class Fe2Jank {
       if (kinds.isEmpty) continue;
       final build = f.buildDuration.inMilliseconds, raster = f.rasterDuration.inMilliseconds;
       final slow = build > slowMs || raster > slowMs;
+      final ms = build > raster ? build : raster;
+      if (ms > _worstMs) {
+        final what = {
+          for (final s in _steps)
+            if (s.$1 <= b && s.$2 >= a) s.$3,
+        };
+        _worst
+          ..add((ms, build > raster ? 'build' : 'raster', what.isEmpty ? kinds.join(', ') : what.join(', ')))
+          ..sort((x, y) => y.$1 - x.$1);
+        if (_worst.length > 5) _worst.removeLast();
+      }
       for (final k in kinds) {
         final (n, s, wb, wr) = _tally[k] ?? (0, 0, 0, 0);
         _tally[k] = (n + 1, s + (slow ? 1 : 0), build > wb ? build : wb, raster > wr ? raster : wr);
@@ -84,7 +119,12 @@ class Fe2Jank {
     if (_tally.isNotEmpty) 'Slow frames (over $slowMs ms) while:',
     for (final e in _tally.entries)
       '  ${e.key}: ${e.value.$2} of ${e.value.$1}, worst build ${e.value.$3} ms, raster ${e.value.$4} ms',
+    if (_worst.isNotEmpty) 'Worst frames, and what ran then:',
+    for (final (ms, kind, what) in _worst) '  $ms ms $kind: $what',
   ];
 
-  static void clear() => _tally.clear();
+  static void clear() {
+    _tally.clear();
+    _worst.clear();
+  }
 }

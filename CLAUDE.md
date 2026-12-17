@@ -3,6 +3,8 @@
 Retro film + digital camera app (Flutter). This page is the rules; read the
 matching section of **`docs/NOTES.md`** before changing an area
 (`docs/DEVELOPMENT.md`: setup, structure, shader contract).
+Generic habits shared with Luca's other app (Duel): **`docs/dev/STRATEGIES.md`**
+(this page wins where they differ; send new generic lessons to Duel's session).
 
 ## How we work
 

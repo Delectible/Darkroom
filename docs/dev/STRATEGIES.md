@@ -20,14 +20,14 @@ lessons stay in each repo's own lessons file.
 
 ## Builds: fewer, and never wasted
 - Work collects on the session's work branch (pushed as a backup:
-  containers are ephemeral). Only Luca's "push to main" pushes `main`,
-  which makes one build per batch.
+  containers are ephemeral). Only Luca's push word (Duel: "push to main";
+  Darkroom: "push") pushes `main`, which makes one build per batch.
 - The build workflow ignores docs, `*.md` and server-only paths, so
   changelog, lessons and doc commits never build: push those to `main`
   freely. Know which paths trigger which workflow before pushing.
 - One release commit (version + build number + in-app version + What's
-  new); unpushed changes share one version. Then a docs-only
-  "Changelog: x.y.z" commit with the hash.
+  new); unpushed changes share one version. The changelog follows each
+  repo's own format.
 - Never ship a guess to fix in the next build: prove it here first with a
   test that measures the thing (log rects / sizes frame by frame through
   the gesture), screenshots, the data in hand. (Darkroom: "print grows on
@@ -100,7 +100,13 @@ lessons stay in each repo's own lessons file.
   take their intrinsic size; give it a tight one when size must hold.
 
 ## Docs as memory
-- CLAUDE.md stays short: the rules for every session and a map of
-  `docs/dev/*.md` to read when a task touches that area.
-- Every requested change gets a numbered CHANGELOG item (`[~]` while in
-  progress, `[x] → version · date · commit` once landed).
+- Keep CLAUDE.md and the lessons current and lean as you go, not at the
+  end: a new strategy, a gotcha, a changed rule goes in the same session
+  (docs-only commits need no permission and don't build). Prune what's
+  stale or duplicated when you touch a file.
+- A problem that has come up twice gets a lessons entry: never make the
+  same mistake a third time.
+- CLAUDE.md stays short: the rules for every session and a map of the
+  docs to read per area.
+- Every requested change gets a numbered changelog item, in each repo's
+  own format.

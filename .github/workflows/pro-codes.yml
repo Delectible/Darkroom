@@ -9,8 +9,8 @@ on:
   workflow_dispatch:
     inputs:
       count:
-        description: How many codes
-        default: '20'
+        description: How many codes (Apple makes 500, 1000, 1500, 2000, 2500, 5000, 7500 or 10000)
+        default: '500'
       days:
         description: Days they can be redeemed (max 180)
         default: '90'

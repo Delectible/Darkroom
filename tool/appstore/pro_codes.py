@@ -51,8 +51,10 @@ def values(batch):
 
 
 def main(count, days, out):
-    if not 1 <= count <= 25000:
-        fail('Between 1 and 25,000 codes at a time.')
+    # (Apple makes one-time codes only in these batch sizes)
+    sizes = [500, 1000, 1500, 2000, 2500, 5000, 7500, 10000]
+    if count not in sizes:
+        fail(f'Apple makes one-time codes only in batches of {sizes}.')
     days = max(1, min(days, 180))
 
     status, apps = call('GET', f'/apps?filter[bundleId]={BUNDLE}')

@@ -572,7 +572,8 @@ an entry is incomplete. The owner sends requests on `docs/NEW_CAMERA_FORM.md`.
   are useless, the app is free). One-time setup in App Store Connect: an
   offer code named "Friend Code" (free, every country). Then on request:
   make an RSA key pair in the scratchpad (`openssl genpkey -algorithm RSA
-  -pkeyopt rsa_keygen_bits:3072`), run `pro-codes.yml` with count, days
+  -pkeyopt rsa_keygen_bits:3072`), run `pro-codes.yml` with count (Apple makes batches of 500 and up only;
+  unused codes cost nothing: give him one, keep the rest in his file), days
   (max 180) and `pubkey` = base64 of the public PEM, download the
   `pro-codes` artifact, decrypt (`openssl pkeyutl -decrypt ... oaep` the
   key.enc, then `openssl enc -d -aes-256-cbc -pbkdf2`), delete the

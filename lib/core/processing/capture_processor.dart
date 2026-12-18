@@ -289,9 +289,10 @@ class CaptureProcessor {
         await Isolate.run(() => PhotoPipeline.preview(job), debugName: 'preview-$id');
       }).catchError((Object _) {}),
     );
-    _enqueue(_readyAt(ctx, now), () async {
+    final due = _readyAt(ctx, now);
+    _enqueue(due, () async {
       await ready;
-      await _runPhoto(repo, job);
+      await _runPhoto(repo, job, due: due);
     });
     return id;
   }
@@ -397,7 +398,7 @@ class CaptureProcessor {
     }
   }
 
-  Future<void> _runPhoto(MediaRepository repo, PhotoJob job, {bool resumed = false}) async {
+  Future<void> _runPhoto(MediaRepository repo, PhotoJob job, {bool resumed = false, DateTime? due}) async {
     final started = DateTime.now();
     try {
       await repo.bumpAttempts(job.id);
@@ -405,7 +406,7 @@ class CaptureProcessor {
       // UI isolate.
       final PhotoResult r;
       if (job.fe2) {
-        r = await Fe2Engine.develop(job);
+        r = await Fe2Engine.develop(job, due: due);
       } else {
         // (Debug: the Film Engine 2 report counts slow frames here too)
         final j = Fe2Jank.start('old engine');
@@ -432,7 +433,7 @@ class CaptureProcessor {
         await _saveOriginalToGallery(r.originalCopyPath!);
       }
     } catch (e) {
-      await _handleFailure(repo, job.id, job.rawPath, e, retry: () => _runPhoto(repo, job));
+      await _handleFailure(repo, job.id, job.rawPath, e, retry: () => _runPhoto(repo, job, due: due));
     } finally {
       _inFlightRaw.remove(job.rawPath);
       if (identical(repo, film)) unawaited(onFilmQueueChanged());
@@ -547,7 +548,7 @@ class CaptureProcessor {
           _enqueue(item.readyAt, () => _runVideo(repo, job, resumed: true));
         } else {
           final job = PhotoJob.fromJson(map);
-          _enqueue(item.readyAt, () => _runPhoto(repo, job, resumed: true));
+          _enqueue(item.readyAt, () => _runPhoto(repo, job, resumed: true, due: item.readyAt));
         }
       }
     }

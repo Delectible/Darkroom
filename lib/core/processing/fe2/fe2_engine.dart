@@ -13,6 +13,7 @@ import '../../device/gpu_gate.dart';
 import '../../device/white_balance.dart';
 import '../capture_processor.dart' show CaptureProcessor;
 import '../isolate_jobs.dart';
+import '../due_gate.dart';
 import '../photo_pipeline.dart';
 import 'fe2_gpu.dart';
 import 'fe2_jank.dart';
@@ -202,14 +203,14 @@ class Fe2Engine {
   /// One Film Engine 2 print at a time (front, GPU and back): with four at
   /// once (the cores' worth) the screen froze for up to 412 ms at a time
   /// on the Pixel; one at a time, its worst frame was 66 ms (2.6.6 reports).
-  static Future<PhotoResult> develop(PhotoJob job) {
-    final prev = _one;
-    final r = prev.then((_) => _develop(job));
-    _one = r.then((_) {}, onError: (_) {});
-    return r;
-  }
+  ///
+  /// [due]: when the print comes out of the darkroom; while one develops,
+  /// the waiting print due soonest goes next (an instant before a roll's
+  /// frames).
+  static Future<PhotoResult> develop(PhotoJob job, {DateTime? due}) =>
+      _turns.run(due ?? DateTime.now(), () => _develop(job));
 
-  static Future<void> _one = Future.value();
+  static final _turns = DueGate();
 
   static Future<PhotoResult> _develop(PhotoJob job) async {
     final t = Stopwatch()..start();

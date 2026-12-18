@@ -506,6 +506,13 @@ it on carries `PhotoJob.fe2` (and the light, `PhotoJob.light`).
   2 is the mode switch, Check GPU, the report and Copy. The old engine
   stays: it is still the default, the fallback when the GPU or Engine 2
   fails, and what the viewfinder and video use.
+- Build 313 report: the worst frames (552, 520, 264 ms raster) all ran
+  while a shot's pictures were freed (~450 MB of float pictures at once,
+  and big frees between passes). Now big pictures are freed one per
+  screen frame (`Fe2GpuDevice._retire`), small ones at once.
+- Engine 2's one-at-a-time line (`DueGate`) lets the print due out of the
+  darkroom soonest go next, like the capture queue: an instant shot after
+  a roll's frames no longer waits for all of them.
 - Background: no GPU pass is drawn or read while the app isn't in front
   (`Fe2GpuDevice.away`, `GpuGate`; reading back in the background crashes
   some drivers, CHANGELOG 162). The shot finishes on the CPU, not counted

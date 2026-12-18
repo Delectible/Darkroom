@@ -273,7 +273,7 @@ class Fe2GpuDevice implements Fe2Device {
     _todo.add((
       'free',
       () {
-        i._image?.dispose();
+        _retire(i._image);
         i._image = null;
         return null;
       },
@@ -425,7 +425,7 @@ class Fe2GpuDevice implements Fe2Device {
     steps.clear();
     _todo.clear();
     for (final i in [..._live, ..._made]) {
-      i._image?.dispose();
+      _retire(i._image);
       i._image = null;
     }
     _made.clear();
@@ -440,8 +440,41 @@ class Fe2GpuDevice implements Fe2Device {
     uploadWaits = 0;
   }
 
+  /// Big pictures waiting to be freed, one per screen frame.
+  final _retired = <ui.Image>[];
+  bool _retiring = false;
+
+  /// Frees [img]: a big one after the others, a screen frame between them
+  /// (freeing a shot's ~450 MB at once held the Pixel's screen for 552 ms,
+  /// build 313); small ones, or with no [pace], at once.
+  void _retire(ui.Image? img) {
+    if (img == null) return;
+    final p = pace;
+    if (p == null || img.width * img.height < 1 << 20) return img.dispose();
+    _retired.add(img);
+    if (_retiring) return;
+    _retiring = true;
+    unawaited(() async {
+      try {
+        while (_retired.isNotEmpty) {
+          final i = _retired.removeAt(0);
+          await Fe2Jank.step('freeing ${i.width}x${i.height}', () async {
+            i.dispose();
+            await p();
+          });
+        }
+      } finally {
+        _retiring = false;
+      }
+    }());
+  }
+
   void dispose() {
     reset();
+    for (final i in _retired) {
+      i.dispose();
+    }
+    _retired.clear();
     _tile.image.dispose();
   }
 }

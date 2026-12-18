@@ -570,7 +570,7 @@ an entry is incomplete. The owner sends requests on `docs/NEW_CAMERA_FORM.md`.
   Settings > Darkroom Pro and the limit sheet; kept understated.
 - Giving Pro away: App Store offer codes on `darkroom_pro` (app promo codes
   are useless, the app is free). One-time setup in App Store Connect: an
-  offer code named "Free Pro" (free, every country). Then on request:
+  offer code named "Friend Code" (free, every country). Then on request:
   make an RSA key pair in the scratchpad (`openssl genpkey -algorithm RSA
   -pkeyopt rsa_keygen_bits:3072`), run `pro-codes.yml` with count, days
   (max 180) and `pubkey` = base64 of the public PEM, download the

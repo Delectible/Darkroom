@@ -8,7 +8,7 @@ leaves the runner (this repo is public: the codes must never show in a log
 or a plain artifact). This script never prints a code.
 
 Needs, once, in App Store Connect: an active offer code on Darkroom Pro
-named "Free Pro" (In-App Purchases > Darkroom Pro > Offer Codes: free, every
+named "Friend Code" (In-App Purchases > Darkroom Pro > Offer Codes: free, every
 country, any customer). This only adds batches of codes to it. A batch's
 codes can be redeemed until DAYS from now (Apple allows up to 6 months).
 
@@ -24,7 +24,7 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(__file__))
 from testflight_external import API, BUNDLE, call, token  # noqa: E402
 
-OFFER = os.environ.get('OFFER_NAME', 'Free Pro')
+OFFER = os.environ.get('OFFER_NAME', 'Friend Code')
 PRODUCT = 'darkroom_pro'
 ROOT = API.rsplit('/v1', 1)[0]
 

@@ -49,6 +49,10 @@ lessons stay in each repo's own lessons file.
 - A CI job cancelled for want of a runner: rerun only the failed jobs
   (`POST actions/runs/<id>/rerun-failed-jobs`), don't re-push.
 - Fast-forward `main` only (check `git merge-base --is-ancestor`).
+- A new test for a fix: break the fix once and run it; it must fail (new
+  tests have passed with and without the fix). In widget tests
+  `DateTime.now` doesn't advance with `pump()`: key rules on state, not
+  wall-clock time, where you can.
 - While iterating: analyze + the tests for what changed. Right before a
   main push, more (see below): most red builds came from a new overlay or
   a layout breaking on one screen size, not from logic.

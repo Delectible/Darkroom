@@ -65,6 +65,10 @@ lessons stay in each repo's own lessons file.
   files NOT to touch, tests to run, commit on its branch, report back.
   Merge with `git merge --no-edit`; changelog conflicts are resolved by
   hand. Look at an agent's screenshots before trusting "fixed".
+- Parallel agents: give each its own files. Merge conflicts land in
+  shared lists (route tables, CI config lines, the docs index): keep both
+  sides, then rerun version-gated tests (a new feature gate usually needs
+  the version bump first).
 - Visual bugs: reproduce by simulation, not guessing. Widget tests at
   several phone (upright and sideways) and desktop sizes, PNGs every few
   hundred ms, plus a per-frame programmatic check (e.g. overlapping
@@ -104,6 +108,11 @@ lessons stay in each repo's own lessons file.
   Skia test backend rejects some constructs (uniform arrays with a
   computed index): use plain uniforms. What passes only under lavapipe
   stays Debug-only until a phone confirms it.
+- Flutter 3.47+ Android page transitions: the default (predictive back,
+  FadeForwards fallback) takes 450 ms and slides the previous screen under
+  the finger, so taps feel ignored. A PredictiveBackPageTransitionsBuilder
+  subclass at ~280 ms forward / 220 ms back fixes it; keep
+  `android:enableOnBackInvokedCallback="true"` for the back peek.
 - AnimatedSwitcher's default layoutBuilder is a loose Stack: children can
   take their intrinsic size; give it a tight one when size must hold.
 

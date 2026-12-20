@@ -40,6 +40,10 @@ lessons stay in each repo's own lessons file.
   code path on the phone), data the app fetches from a branch (Darkroom's
   `speed-plan` branch). When a phone report can't pinpoint a problem,
   ship instrumentation that will with the next real change.
+- A slow frame the phone report can't explain: make the report name what
+  ran during each worst frame (a span per step, then frames over ~50 ms
+  with the steps they overlapped). One build of that beats several of
+  guessing.
 - Risky new paths go behind a Debug switch, default off, with a
   self-check and fallback: a failed experiment then costs no extra build.
 - A CI job cancelled for want of a runner: rerun only the failed jobs

@@ -359,6 +359,8 @@ class Fe2GpuDevice implements Fe2Device {
         return near(want.length - 2);
       });
 
+  static Future<void> finish(ui.Image img) => _finish(img);
+
   static Future<void> _finish(ui.Image img) async {
     final rec = ui.PictureRecorder();
     ui.Canvas(

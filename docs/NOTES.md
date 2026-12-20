@@ -513,6 +513,13 @@ it on carries `PhotoJob.fe2` (and the light, `PhotoJob.light`).
 - Engine 2's one-at-a-time line (`DueGate`) lets the print due out of the
   darkroom soonest go next, like the capture queue: an instant shot after
   a roll's frames no longer waits for all of them.
+- Build 314 report: freeing big pictures one per frame didn't help: each
+  single 2000x3000 free (and the final read back next to it) still came
+  with a 550-720 ms frame. Debug > Film Engine 2 > Memory Test
+  (`Fe2MemoryTest`) makes, reads and frees pictures (6 MP float, 6 MP
+  8-bit, 1.5 MP float; three times each; one freed 3 s later; three freed
+  at once) and gives the worst frame during each step, to find which one
+  holds the screen and whether size or format matters.
 - Background: no GPU pass is drawn or read while the app isn't in front
   (`Fe2GpuDevice.away`, `GpuGate`; reading back in the background crashes
   some drivers, CHANGELOG 162). The shot finishes on the CPU, not counted

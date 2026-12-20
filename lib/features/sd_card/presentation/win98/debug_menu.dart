@@ -638,12 +638,15 @@ class _Fe2View extends StatefulWidget {
 class _Fe2ViewState extends State<_Fe2View> {
   bool _checking = false;
 
+  /// The Memory Test's text while it runs and after (null: the report).
+  String? _test;
+
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<int>(
       valueListenable: Fe2Engine.changed,
       builder: (context, _, _) {
-        final text = Fe2Engine.report();
+        final text = _test ?? Fe2Engine.report();
         return Padding(
           padding: const EdgeInsets.all(8),
           child: Column(
@@ -688,6 +691,29 @@ class _Fe2ViewState extends State<_Fe2View> {
                             if (mounted) setState(() => _checking = false);
                           },
                     child: Text(_checking ? 'Checking...' : 'Check GPU'),
+                  ),
+                  const SizedBox(width: 6),
+                  Win98Button(
+                    minWidth: 64,
+                    onPressed: _checking
+                        ? null
+                        : () async {
+                            if (_test != null) return setState(() => _test = null);
+                            setState(() {
+                              _checking = true;
+                              _test = 'Memory Test: running (about a minute; keep the app open)...';
+                            });
+                            final r = await Fe2Engine.memoryTest((t) {
+                              if (mounted) setState(() => _test = 'Memory Test: $t...');
+                            });
+                            if (mounted) {
+                              setState(() {
+                                _checking = false;
+                                _test = r;
+                              });
+                            }
+                          },
+                    child: Text(_test != null && !_checking ? 'Report' : 'Memory Test'),
                   ),
                   const SizedBox(width: 6),
                   Win98Button(

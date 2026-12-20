@@ -7,6 +7,7 @@ import 'package:darkroom/core/processing/fe2/fe2_cpu_engine.dart';
 import 'package:darkroom/core/processing/fe2/fe2_device.dart';
 import 'package:darkroom/core/processing/fe2/fe2_engine.dart';
 import 'package:darkroom/core/processing/fe2/fe2_gpu.dart';
+import 'package:darkroom/core/processing/fe2/fe2_memory_test.dart';
 import 'package:darkroom/core/processing/fe2/fe2_math.dart';
 import 'package:darkroom/core/processing/fe2/fe2_pack.dart';
 import 'package:darkroom/core/processing/fe2/fe2_probe.dart';
@@ -195,6 +196,25 @@ void main() {
       expect(Fe2Engine.gpuNote, contains('GPU off'));
 
       dir.deleteSync(recursive: true);
+    });
+  });
+
+  testWidgets('the memory test times each step', (tester) async {
+    await tester.runAsync(() async {
+      final dev = await Fe2GpuDevice.create();
+      final ok = (await Fe2Probe.run(dev)).ok;
+      dev.dispose();
+      if (!ok) {
+        if (Platform.environment['FE2_GPU_REQUIRED'] != null) fail('no float render targets');
+        markTestSkipped('no float render targets here: run with --enable-impeller');
+        return;
+      }
+      final steps = <String>[];
+      final r = await Fe2MemoryTest.run(steps.add);
+      expect(steps, contains('free 6 MP float #1'));
+      expect(steps.last, 'free three 6 MP float at once');
+      expect(r, contains('free 6 MP float #1:'));
+      expect(r, contains('read 6 MP 8-bit #3:'));
     });
   });
 }

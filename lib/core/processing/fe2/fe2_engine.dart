@@ -18,6 +18,7 @@ import '../photo_pipeline.dart';
 import 'fe2_gpu.dart';
 import 'fe2_jank.dart';
 import 'fe2_math.dart';
+import 'fe2_memory_test.dart';
 import 'fe2_pack.dart';
 import 'fe2_photo.dart';
 import 'fe2_probe.dart';
@@ -188,6 +189,10 @@ class Fe2Engine {
   static bool _away() => !GpuGate.inFront;
 
   /// Forgets the GPU check (Debug: check again).
+  /// Debug > Memory Test (Fe2MemoryTest), never during a shot.
+  static Future<String> memoryTest(void Function(String) progress) =>
+      _turns.run(DateTime(2000), () => Fe2MemoryTest.run(progress));
+
   static Future<void> recheck() async {
     final old = _starting;
     _starting = null;

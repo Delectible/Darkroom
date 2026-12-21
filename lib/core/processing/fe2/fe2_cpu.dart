@@ -253,43 +253,44 @@ class Fe2CpuDevice implements Fe2Device, Fe2Measure {
   void _blur(Fe2CpuImage out, Fe2CpuImage src, Float64List u) {
     final dx = u[0].toInt();
     final r = u[78].toInt();
-    final wts = <Float64List>[];
-    for (var k = 0; k < 4; k++) {
-      final wk = Float64List(2 * r + 1);
-      for (var i = -r; i <= r; i++) {
-        wk[i + r] = u[2 + i.abs() * 4 + k];
-      }
-      wts.add(wk);
+    // each tap's weight from the middle out (the blur is symmetric: a pair
+    // of taps the same distance either side shares one multiply)
+    final w0 = Float64List(r + 1), w1 = Float64List(r + 1), w2 = Float64List(r + 1), w3 = Float64List(r + 1);
+    for (var i = 0; i <= r; i++) {
+      w0[i] = u[2 + i * 4];
+      w1[i] = u[3 + i * 4];
+      w2[i] = u[4 + i * 4];
+      w3[i] = u[5 + i * 4];
     }
     final w = src.width, h = src.height, sd = src.data, o = out.data;
-    final w0 = wts[0], w1 = wts[1], w2 = wts[2], w3 = wts[3];
     // a tap's step in floats, and how far along the blur's line a pixel is
-    // (taps clamp only within r of an edge; the sums run in the same order)
+    // (taps clamp only within r of an edge)
     final step = dx == 1 ? 4 : w * 4;
     final len = dx == 1 ? w : h;
     for (var y = 0; y < h; y++) {
       for (var x = 0; x < w; x++) {
-        var a0 = 0.0, a1 = 0.0, a2 = 0.0, a3 = 0.0;
         final at = dx == 1 ? x : y;
         final q = (y * w + x) * 4;
+        var a0 = sd[q] * w0[0], a1 = sd[q + 1] * w1[0], a2 = sd[q + 2] * w2[0], a3 = sd[q + 3] * w3[0];
         if (at >= r && at < len - r) {
-          var p = q - r * step;
-          for (var i = 0; i <= 2 * r; i++, p += step) {
-            a0 += sd[p] * w0[i];
-            a1 += sd[p + 1] * w1[i];
-            a2 += sd[p + 2] * w2[i];
-            a3 += sd[p + 3] * w3[i];
+          var lo = q, hi = q;
+          for (var i = 1; i <= r; i++) {
+            lo -= step;
+            hi += step;
+            a0 += (sd[lo] + sd[hi]) * w0[i];
+            a1 += (sd[lo + 1] + sd[hi + 1]) * w1[i];
+            a2 += (sd[lo + 2] + sd[hi + 2]) * w2[i];
+            a3 += (sd[lo + 3] + sd[hi + 3]) * w3[i];
           }
         } else {
-          for (var i = -r; i <= r; i++) {
-            var t = at + i;
-            if (t < 0) t = 0;
-            if (t > len - 1) t = len - 1;
-            final p = q + (t - at) * step;
-            a0 += sd[p] * w0[i + r];
-            a1 += sd[p + 1] * w1[i + r];
-            a2 += sd[p + 2] * w2[i + r];
-            a3 += sd[p + 3] * w3[i + r];
+          for (var i = 1; i <= r; i++) {
+            final tl = at - i < 0 ? 0 : at - i;
+            final th = at + i > len - 1 ? len - 1 : at + i;
+            final lo = q + (tl - at) * step, hi = q + (th - at) * step;
+            a0 += (sd[lo] + sd[hi]) * w0[i];
+            a1 += (sd[lo + 1] + sd[hi + 1]) * w1[i];
+            a2 += (sd[lo + 2] + sd[hi + 2]) * w2[i];
+            a3 += (sd[lo + 3] + sd[hi + 3]) * w3[i];
           }
         }
         o[q] = a0;
@@ -576,6 +577,86 @@ class Fe2CpuDevice implements Fe2Device, Fe2Measure {
         o[q + 3] = s;
       }
     }
+  }
+
+  /// A grain field: the noise pass and its Gaussian (Fe2Program's
+  /// noise, then gauss) in one, from a copy of the noise tile blurred once
+  /// per size (around the tile's wrap, cached per isolate), read at the
+  /// field's offset. The blur and the shared/own mix are both linear, so
+  /// this is the same field, but a 1024 x 1024 blur instead of a full-size
+  /// one; only the outermost few pixels differ (no clamping at the frame's
+  /// edge). The GPU keeps the two passes.
+  Fe2Image grainField(int ox, int oy, double rho, bool mono, double size, int width, int height) {
+    final r = (3 * size).ceil();
+    final bt = _blurredTiles[(size * 1e4).round()] ??= _blurTile(size, r);
+    final out = _alloc(width, height);
+    final a = math.sqrt(rho), b = math.sqrt(1 - rho);
+    final o = out.data;
+    const m = Fe2Noise.tile - 1;
+    for (var y = 0; y < height; y++) {
+      final row = ((y + oy) & m) * Fe2Noise.tile;
+      for (var x = 0; x < width; x++) {
+        final p = (row + ((x + ox) & m)) * 4;
+        final q = (y * width + x) * 4;
+        final s = bt[p];
+        if (mono) {
+          o[q] = s;
+          o[q + 1] = s;
+          o[q + 2] = s;
+        } else {
+          o[q] = a * s + b * bt[p + 1];
+          o[q + 1] = a * s + b * bt[p + 2];
+          o[q + 2] = a * s + b * bt[p + 3];
+        }
+        o[q + 3] = s;
+      }
+    }
+    return out;
+  }
+
+  static final _blurredTiles = <int, Float32List>{};
+
+  static Float32List _blurTile(double size, int r) {
+    final u = Fe2Program.blurUniforms(1, 0, [size, size, size, size], r);
+    final wt = Float64List(r + 1);
+    for (var i = 0; i <= r; i++) {
+      wt[i] = u[2 + i * 4];
+    }
+    const n = Fe2Noise.tile, m = n - 1;
+    final src = Fe2Noise.tileData();
+    final mid = Float32List(n * n * 4), out = Float32List(n * n * 4);
+    for (var pass = 0; pass < 2; pass++) {
+      final from = pass == 0 ? src : mid, to = pass == 0 ? mid : out;
+      for (var y = 0; y < n; y++) {
+        for (var x = 0; x < n; x++) {
+          final q = (y * n + x) * 4;
+          var a0 = from[q] * wt[0],
+              a1 = from[q + 1] * wt[0],
+              a2 = from[q + 2] * wt[0],
+              a3 = from[q + 3] * wt[0];
+          for (var i = 1; i <= r; i++) {
+            final int lo, hi;
+            if (pass == 0) {
+              lo = (y * n + ((x - i) & m)) * 4;
+              hi = (y * n + ((x + i) & m)) * 4;
+            } else {
+              lo = (((y - i) & m) * n + x) * 4;
+              hi = (((y + i) & m) * n + x) * 4;
+            }
+            final wi = wt[i];
+            a0 += (from[lo] + from[hi]) * wi;
+            a1 += (from[lo + 1] + from[hi + 1]) * wi;
+            a2 += (from[lo + 2] + from[hi + 2]) * wi;
+            a3 += (from[lo + 3] + from[hi + 3]) * wi;
+          }
+          to[q] = a0;
+          to[q + 1] = a1;
+          to[q + 2] = a2;
+          to[q + 3] = a3;
+        }
+      }
+    }
+    return out;
   }
 
   void _develop(Fe2CpuImage out, List<Fe2CpuImage> ins, Float64List u) {

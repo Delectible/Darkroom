@@ -49,6 +49,9 @@ class PrefKeys {
   static const fe2Probe = 'debug.fe2Probe';
   static const fe2Log = 'debug.fe2Log';
 
+  /// A GPU print under way (the version); still set at a start = it crashed.
+  static const fe2GpuBusy = 'debug.fe2GpuBusy';
+
   /// The first start began with Fancy graphics off (a slow phone): say so
   /// once the tour is done.
   static const lowGraphicsNote = 'ui.lowGraphicsNote';
@@ -187,6 +190,7 @@ class PrefKeys {
     fe2,
     fe2Probe,
     fe2Log,
+    fe2GpuBusy,
     'quality.v2.gpu', // (Quality.keys; checked by test/pref_keys_test.dart)
     'quality.v2.ui',
     'quality.gpu', // (Quality.oldKeys: dropped at start)

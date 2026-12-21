@@ -538,8 +538,27 @@ it on carries `PhotoJob.fe2` (and the light, `PhotoJob.light`).
   frames up to 901 ms (build) while they ran. On a 4-core x86 box four at
   once scale fine (13 s alone, 13-15 s each), and reusing the float
   buffers changed nothing there, so it is the phone: few fast cores,
-  shared memory bandwidth and heat. Now at most 2. `tool/fe2_load_check.dart`
+  shared memory bandwidth and heat. Now at most 2 on Android; the iPhone
+  keeps `maxWorkers` (3 at once there: 8-19 s each, smooth). `tool/fe2_load_check.dart`
   times N prints at once and the main isolate's worst stall.
+- 2.6.9 speed (same pictures): the CPU blur adds each pair of taps either
+  side before one multiply (pixel-identical; 5.7 -> 4.1 s of blurs a
+  print on x86). Grain fields come from a copy of the noise tile blurred
+  once per size, around the tile's wrap (`Fe2CpuDevice.grainField`; the
+  blur and the shared/own mix are linear, so the same field; only the
+  outer ~12 px differ, no clamp at the frame's edge; the GPU keeps its two
+  passes). A Soft 400 print: 13.9 -> 10.0 s on x86.
+- Front at capture (`Fe2Ahead`): the darkroom's preview isolate now does
+  Film Engine 2's front (decode, lens, scan size, meter) from the same
+  decode and keeps it beside the raw (`<raw>.fe2`: header, meter copy,
+  RGB; ~20 MB) until the print's turn, which then only runs the film. One
+  at a time (`_aheadLine`), at most 6 waiting (`aheadMax`); a missing or
+  damaged file just runs the front as before. The note says "front at
+  capture X ms, read Y ms".
+- GPU crash guard: `PrefKeys.fe2GpuBusy` holds the version while a print
+  is on the GPU; still set at the next start means the app went down mid-
+  print (2.6.8 iPhone: a crash loop, queued shots resuming on the GPU), so
+  the GPU is off for that version and prints go to the CPU.
 - Viewfinder: `Fe2Look.strip` bakes Engine 2's chain into film.frag's 33³
   LUT (`Fe2Program(flat: true)`: no blurs, lens or grain; the glass at its
   middle) with a fixed "scene" meter tuned to the owner's 20 samples

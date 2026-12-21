@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:darkroom/features/camera/application/camera_ui_state.dart' show PrefKeys;
 import 'package:darkroom/core/processing/crop_math.dart';
 import 'package:darkroom/core/processing/fe2/fe2_cpu_engine.dart';
 import 'package:darkroom/core/processing/fe2/fe2_device.dart';
@@ -16,6 +17,9 @@ import 'package:darkroom/core/processing/filter_glass.dart';
 import 'package:darkroom/core/processing/photo_pipeline.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:image/image.dart' as img;
 
 /// Film Engine 2 on the GPU against the lab's fixtures (and so the CPU
@@ -194,6 +198,22 @@ void main() {
       await Fe2Engine.rejectForTest('a picture failed the check');
       expect(await Fe2Engine.gpu(), isNull);
       expect(Fe2Engine.gpuNote, contains('GPU off'));
+
+      // A GPU print that took the app down: no going back to the GPU after
+      // the restart (it would crash again), the CPU instead.
+      SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty();
+      Fe2Engine.prefs = await SharedPreferencesWithCache.create(
+        cacheOptions: const SharedPreferencesWithCacheOptions(allowList: PrefKeys.all),
+      );
+      await Fe2Engine.recheck();
+      expect(await Fe2Engine.gpu(), isNotNull);
+      expect((await Fe2Engine.develop(job('fine'))).engine, contains('check'));
+      expect(Fe2Engine.gpuBusy, isFalse);
+      await Fe2Engine.crashForTest();
+      expect(await Fe2Engine.gpu(), isNull);
+      expect(Fe2Engine.gpuNote, contains('closed during a GPU print'));
+      expect((await Fe2Engine.develop(job('after'))).engine, contains('CPU'));
+      Fe2Engine.prefs = null;
 
       dir.deleteSync(recursive: true);
     });

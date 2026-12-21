@@ -18,6 +18,7 @@ import '../paths/app_paths.dart';
 import '../settings/settings_repository.dart';
 import 'crop_math.dart';
 import 'develop_heartbeat.dart';
+import 'due_gate.dart';
 import 'film/film_profile.dart';
 import 'filter_glass.dart';
 import '../device/white_balance.dart';
@@ -128,6 +129,12 @@ class CaptureProcessor {
   /// Waiting jobs with when their shot is due out of the darkroom.
   final _queue = <(DateTime, Future<void> Function())>[];
   final _inFlightRaw = <String>{};
+
+  /// Shots whose Film Engine 2 front was done at capture and is waiting
+  /// beside the raw (Fe2Ahead); at most [aheadMax] (~20 MB each).
+  final _ahead = <String>{};
+  static const aheadMax = 6;
+  final _aheadLine = DueGate();
   int _workers = 0;
   Timer? _beat;
 
@@ -282,16 +289,33 @@ class CaptureProcessor {
     if (ctx.partyId != null) onPartyShot?.call(ctx.partyId!, id, now);
     if (identical(repo, film)) unawaited(onFilmQueueChanged());
     final ready = prepare?.call(raw).catchError((Object _) {});
-    // the darkroom's picture while it develops: lens and exposures in
-    unawaited(
-      Future(() async {
-        await ready;
-        await Isolate.run(() => PhotoPipeline.preview(job), debugName: 'preview-$id');
-      }).catchError((Object _) {}),
-    );
+    // the darkroom's picture while it develops: lens and exposures in; for
+    // Film Engine 2 from the same decode as its front, done now too and
+    // kept for the print's turn (Fe2Ahead; a few at a time, they're big)
+    final previewed = Future(() async {
+      await ready;
+      if (job.fe2 && _ahead.length < aheadMax) {
+        _ahead.add(id);
+        try {
+          final json = await Fe2Engine.packJson();
+          // one at a time: a burst of shots shouldn't crowd the cores
+          final ok = await _aheadLine.run(
+            DateTime.now(),
+            () => Isolate.run(() => Fe2Ahead.prepare(job, json), debugName: 'fe2-ahead-$id'),
+          );
+          if (ok) return;
+        } on Object {
+          // the usual preview; the front runs at the print's turn
+        }
+        _ahead.remove(id);
+      }
+      await Isolate.run(() => PhotoPipeline.preview(job), debugName: 'preview-$id');
+    }).catchError((Object _) {});
+    unawaited(previewed);
     final due = _readyAt(ctx, now);
     _enqueue(due, () async {
       await ready;
+      await previewed;
       await _runPhoto(repo, job, due: due);
     });
     return id;
@@ -428,6 +452,7 @@ class CaptureProcessor {
       if (identical(repo, party)) onPartyShotReady?.call();
       await _deleteQuietly(job.rawPath);
       await _deleteQuietly(PhotoJob.previewPathOf(job.rawPath));
+      await _deleteQuietly(Fe2Ahead.pathOf(job.rawPath));
       if (job.firstPath != null) await _deleteQuietly(job.firstPath!);
       if (r.originalCopyPath != null) {
         await _saveOriginalToGallery(r.originalCopyPath!);
@@ -436,6 +461,7 @@ class CaptureProcessor {
       await _handleFailure(repo, job.id, job.rawPath, e, retry: () => _runPhoto(repo, job, due: due));
     } finally {
       _inFlightRaw.remove(job.rawPath);
+      _ahead.remove(job.id);
       if (identical(repo, film)) unawaited(onFilmQueueChanged());
     }
   }
@@ -572,7 +598,9 @@ class CaptureProcessor {
       if (e is File &&
           _inFlightRaw.any((r) {
             final id = p.basenameWithoutExtension(r), name = p.basename(path);
-            return name == '${id}_first.jpg' || name == PhotoJob.previewPathOf(p.basename(r));
+            return name == '${id}_first.jpg' ||
+                name == PhotoJob.previewPathOf(p.basename(r)) ||
+                name == Fe2Ahead.pathOf(p.basename(r));
           })) {
         continue;
       }

@@ -131,6 +131,30 @@ void main() {
     expect(File(j.outputPath).existsSync(), isTrue);
   });
 
+  test('the front done at capture gives the same print, and its file goes', () {
+    final a = job('ahead', w: 640, h: 480);
+    expect(Fe2Ahead.prepare(a, json), isTrue);
+    expect(File(Fe2Ahead.pathOf(a.rawPath)).existsSync(), isTrue);
+    expect(File(PhotoJob.previewPathOf(a.rawPath)).existsSync(), isTrue);
+    final pa = Fe2Photo.front(a, json)!;
+    expect(pa.ahead, isTrue);
+    expect(File(Fe2Ahead.pathOf(a.rawPath)).existsSync(), isFalse);
+    final ra = Fe2Photo.back(a, pa, json, null, 'no GPU');
+    expect(ra.engine, contains('front at capture'));
+    final first = File(a.outputPath).readAsBytesSync();
+    // the same shot again, the usual way (its file is gone now)
+    final pb = Fe2Photo.front(a, json)!;
+    expect(pb.ahead, isFalse);
+    expect(pa.meter.toJson(), pb.meter.toJson());
+    expect(pa.proxy, pb.proxy);
+    Fe2Photo.back(a, pb, json, null, 'no GPU');
+    expect(File(a.outputPath).readAsBytesSync(), first);
+    // a damaged file: the front runs as usual
+    final c = job('broken', w: 640, h: 480);
+    File(Fe2Ahead.pathOf(c.rawPath)).writeAsStringSync('FE2Ajunk');
+    expect(Fe2Photo.front(c, json)!.ahead, isFalse);
+  });
+
   test('the frame is cut to the stock\'s scan size', () {
     final j = job('big', w: 2400, h: 1800, camera: 'polaroid600');
     final p = Fe2Photo.front(j, json)!;

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'fe2_cpu.dart';
 import 'fe2_device.dart';
 import 'fe2_math.dart';
 import 'fe2_noise.dart';
@@ -303,6 +304,10 @@ class Fe2Program {
     if (withGrain) {
       Fe2Image field(int k, double size) {
         final (ox, oy) = Fe2Noise.offset(seed, k);
+        final cpu = d;
+        if (cpu is Fe2CpuDevice && size >= 0.25) {
+          return cpu.grainField(ox, oy, st.grainShared, n == 1, size, w, h);
+        }
         final z = _run(
           Fe2Kernel.noise,
           [d.tile],

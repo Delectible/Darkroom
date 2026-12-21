@@ -188,6 +188,15 @@ class Fe2Engine {
     Fe2GpuDevice? made;
     try {
       final p = await pack();
+      // a GPU print that never finished last time: the app was closed (most
+      // likely the system killed it) mid-print; don't loop into it again
+      final busy = prefs?.getString(PrefKeys.fe2GpuBusy);
+      if (busy != null) {
+        await prefs?.remove(PrefKeys.fe2GpuBusy);
+        if (busy == _version) {
+          await _save({'ok': false, 'reason': 'the app closed during a GPU print', 'state': 'done'});
+        }
+      }
       final saved = savedCheck;
       if (saved != null && saved['ok'] != true) {
         gpuNote = saved['state'] == 'running'
@@ -283,11 +292,16 @@ class Fe2Engine {
   /// [due]: when the print comes out of the darkroom; the waiting print due
   /// soonest goes next (an instant before a roll's frames).
 
-  /// Prints Film Engine 2 develops at once now: on the CPU at most 2 (2.6.8
-  /// on the Pixel: four at once took ~5x as long each, worse than one after
-  /// another, and the screen stuttered; a phone has only a few fast cores,
-  /// and they share memory bandwidth and heat).
-  static int get atOnce => mode == Fe2Mode.gpu ? 1 : math.min(2, CaptureProcessor.maxWorkers);
+  /// Prints Film Engine 2 develops at once now: on the CPU at most 2 on
+  /// Android (2.6.8 on the Pixel: four at once took ~5x as long each, worse
+  /// than one after another, and the screen stuttered; few fast cores,
+  /// shared memory bandwidth and heat), as many as the phone allows on the
+  /// iPhone (three at once there: 8-19 s each and smooth, 2.6.8).
+  static int get atOnce => mode == Fe2Mode.gpu
+      ? 1
+      : Platform.isAndroid
+      ? math.min(2, CaptureProcessor.maxWorkers)
+      : CaptureProcessor.maxWorkers;
 
   static final _turns = DueGate(() => atOnce);
 
@@ -357,6 +371,18 @@ class Fe2Engine {
   @visibleForTesting
   static Future<void> rejectForTest(String why) => _reject(why);
 
+  /// The app went down mid-GPU-print and started again (tests).
+  static Future<void> crashForTest() async {
+    await prefs?.setString(PrefKeys.fe2GpuBusy, _version);
+    final old = _starting;
+    _starting = null;
+    (await old)?.dispose();
+    _gpu = null;
+  }
+
+  /// Whether a GPU print's marker is still set (tests).
+  static bool get gpuBusy => prefs?.getString(PrefKeys.fe2GpuBusy) != null;
+
   static Future<void> _reject(String why) async {
     final dev0 = _gpu;
     if (dev0 != null && !dev0.thorough) {
@@ -409,6 +435,9 @@ class Fe2Engine {
       return done.future;
     }
     final t = Stopwatch()..start();
+    // (cleared when this print is off the GPU; still there at the next
+    // start means it took the app down)
+    await prefs?.setString(PrefKeys.fe2GpuBusy, _version);
     try {
       final frame = Fe2Frame(pk, pk.stocks[p.stock]!, p.shot, st.width, st.height, grainScale: p.grainScale);
       final src = await dev.source(st.data, st.width, st.height);
@@ -428,6 +457,7 @@ class Fe2Engine {
       unawaited(_reject(e is TimeoutException ? 'too slow' : 'it failed'));
     } finally {
       dev.reset();
+      await prefs?.remove(PrefKeys.fe2GpuBusy);
     }
     return done.future;
   }

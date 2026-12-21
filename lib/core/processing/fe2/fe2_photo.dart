@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import '../../../features/cameras/domain/camera_catalog.dart';
@@ -80,6 +82,108 @@ class Fe2Prepared {
   final int lw, lh, f;
   int frontMs = 0, loadMs = 0;
   Fe2Exposure? exposure;
+
+  /// Prepared at capture ([Fe2Ahead]): [frontMs] then is the read back.
+  bool ahead = false;
+}
+
+/// A shot's Film Engine 2 front, done right after capture (with the
+/// darkroom's picture, from the same decode) and kept beside the raw file
+/// until the print's turn: its turn then only runs the film. One file:
+/// 'FE2A', a JSON header's length (4 bytes) and the header, the meter
+/// copy's picture, the picture (RGB at the stock's scan size).
+class Fe2Ahead {
+  const Fe2Ahead._();
+
+  static String pathOf(String rawPath) => '$rawPath.fe2';
+
+  /// Front + preview at capture (an isolate). False: not a Film Engine 2
+  /// shot (the caller makes the usual preview).
+  static bool prepare(PhotoJob job, String packJson) {
+    final p = Fe2Photo.front(job, packJson, saved: false);
+    if (p == null) return false;
+    final st = p.stage;
+    final head = utf8.encode(
+      jsonEncode({
+        'v': 1,
+        'stock': p.stock,
+        'w': st.width,
+        'h': st.height,
+        'ev': st.sceneEv,
+        'flash': st.flashFired,
+        'orig': st.originalPath,
+        'meter': p.meter.toJson(),
+        'lw': p.lw,
+        'lh': p.lh,
+        'f': p.f,
+        'proxy': p.proxy.length,
+        'frontMs': p.frontMs,
+        'loadMs': p.loadMs,
+      }),
+    );
+    final b = BytesBuilder(copy: false)
+      ..add(ascii.encode('FE2A'))
+      ..add((ByteData(4)..setUint32(0, head.length)).buffer.asUint8List())
+      ..add(head)
+      ..add(p.proxy)
+      ..add(st.data);
+    final path = pathOf(job.rawPath);
+    File('$path.part')
+      ..writeAsBytesSync(b.takeBytes(), flush: true)
+      ..renameSync(path);
+    PhotoPipeline.previewFrom(job, st);
+    return true;
+  }
+
+  /// The prepared front, if there is one for [job] (the file is deleted).
+  static Fe2Prepared? read(PhotoJob job, Fe2Pack pack) {
+    final file = File(pathOf(job.rawPath));
+    if (!file.existsSync()) return null;
+    final t = Stopwatch()..start();
+    try {
+      final all = file.readAsBytesSync();
+      if (ascii.decode(all.sublist(0, 4)) != 'FE2A') return null;
+      final n = ByteData.sublistView(all, 4, 8).getUint32(0);
+      final j = jsonDecode(utf8.decode(all.sublist(8, 8 + n))) as Map<String, dynamic>;
+      final stock = j['stock'] as String;
+      if (j['v'] != 1 || Fe2App.stockFor(job.cameraId) != stock || pack.stocks[stock] == null) return null;
+      final w = j['w'] as int, h = j['h'] as int, pl = j['proxy'] as int;
+      final at = 8 + n;
+      if (all.length != at + pl + w * h * 3) return null;
+      final m = j['meter'] as Map<String, dynamic>;
+      final meter = Fe2Meter(
+        ref: (m['ref'] as num).toDouble(),
+        mean: [for (final v in m['mean'] as List) (v as num).toDouble()],
+        white: (m['white'] as num).toDouble(),
+      );
+      final ev = (j['ev'] as num?)?.toDouble(), flash = j['flash'] as bool;
+      final st = PhotoStage(Uint8List.sublistView(all, at + pl), w, h, ev, flash, j['orig'] as String?);
+      final shot = Fe2App.shot(job, ev, flash);
+      return Fe2Prepared(
+          st,
+          stock,
+          shot,
+          Fe2App.grainScale(job.grain),
+          meter,
+          Uint8List.sublistView(all, at, at + pl),
+          j['lw'] as int,
+          j['lh'] as int,
+          j['f'] as int,
+        )
+        ..ahead = true
+        ..frontMs = t.elapsedMilliseconds
+        ..loadMs = (j['frontMs'] as num).toInt()
+        ..exposure = Fe2Exposure.of(pack, pack.stocks[stock]!, shot, w, h);
+    } catch (_) {
+      return null;
+    } finally {
+      try {
+        file.deleteSync();
+      } on FileSystemException {
+        // gone already
+      }
+    }
+  }
 }
 
 /// How Film Engine 2 exposed a shot, for its note and the Debug window:
@@ -149,11 +253,14 @@ class Fe2Photo {
   const Fe2Photo._();
 
   /// Null if the camera has no Film Engine 2 stock.
-  static Fe2Prepared? front(PhotoJob job, String packJson) {
+  static Fe2Prepared? front(PhotoJob job, String packJson, {bool saved = true}) {
     final t = Stopwatch()..start();
     final id = Fe2App.stockFor(job.cameraId);
     if (id == null) return null;
     final pack = Fe2Pack.parse(packJson);
+    // done at capture already (Fe2Ahead)?
+    final ahead = saved ? Fe2Ahead.read(job, pack) : null;
+    if (ahead != null) return ahead;
     final stock = pack.stocks[id]!;
     final st = PhotoPipeline.front(job, short: stock.scanPx, glass: false);
     final load = t.elapsedMilliseconds;
@@ -220,7 +327,7 @@ class Fe2Photo {
     return r.withEngine(
       '${p.stock}, ${Fe2Light.name(p.shot.light)}'
       '${job.light == null ? ' (guessed)' : ' (${p.shot.light})'}; ${p.exposure ?? '-'}; '
-      'front ${p.frontMs} ms (load ${p.loadMs}); $how; back ${t.elapsedMilliseconds} ms '
+      '${p.ahead ? 'front at capture ${p.loadMs} ms, read ${p.frontMs} ms' : 'front ${p.frontMs} ms (load ${p.loadMs})'}; $how; back ${t.elapsedMilliseconds} ms '
       '(film $film, file ${t.elapsedMilliseconds - film})',
     );
   }

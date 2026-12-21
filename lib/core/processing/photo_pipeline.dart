@@ -463,6 +463,36 @@ class PhotoPipeline {
 
   /// The darkroom's picture of a shot still developing: small, the lens
   /// (and its colour filter) and both exposures in, no film. Written to [PhotoJob.previewPathOf].
+  /// [preview] from Film Engine 2's prepared picture (the same decode):
+  /// shrunk, its glass, the lens's rim.
+  static void previewFrom(PhotoJob job, PhotoStage st) {
+    var image = img.Image.fromBytes(
+      width: st.width,
+      height: st.height,
+      bytes: st.data.buffer,
+      numChannels: 3,
+    );
+    final k = 900 / math.max(st.width, st.height);
+    if (k < 1) {
+      image = _ensureRgb8(
+        img.copyResize(
+          image,
+          width: (st.width * k).round(),
+          height: (st.height * k).round(),
+          interpolation: img.Interpolation.average,
+        ),
+      );
+    } else {
+      image = image.clone();
+    }
+    final w = image.width, h = image.height;
+    final data = image.toUint8List();
+    job.glass?.apply(data, w, h);
+    _finish(job, data, w, h);
+    final out = img.Image.fromBytes(width: w, height: h, bytes: data.buffer, numChannels: 3);
+    _writeAtomic(PhotoJob.previewPathOf(job.rawPath), img.encodeJpg(out, quality: 85));
+  }
+
   static void preview(PhotoJob job) {
     final (image, _) = _load(job, job.rawPath, 900);
     final w = image.width, h = image.height;

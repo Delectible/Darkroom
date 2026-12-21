@@ -520,6 +520,12 @@ it on carries `PhotoJob.fe2` (and the light, `PhotoJob.light`).
   8-bit, 1.5 MP float; three times each; one freed 3 s later; three freed
   at once) and gives the worst frame during each step, to find which one
   holds the screen and whether size or format matters.
+- Memory Test on the Pixel: every step alone under 25 ms, so the freezes
+  need a real shot (the owner is on the corkboard then, not the camera).
+  A CPU-only run counted no frames at all: `Fe2Jank` maps the engine's
+  frame clock (stops while the phone sleeps) to ours by the smallest gap
+  seen, which went stale after a sleep; now a gap 5 s over it starts
+  again. Until that build: reopen the app before a test.
 - Background: no GPU pass is drawn or read while the app isn't in front
   (`Fe2GpuDevice.away`, `GpuGate`; reading back in the background crashes
   some drivers, CHANGELOG 162). The shot finishes on the CPU, not counted

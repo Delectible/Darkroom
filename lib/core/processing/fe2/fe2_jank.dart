@@ -81,7 +81,10 @@ class Fe2Jank {
     if (frames.isEmpty) return;
     final now = _now();
     final gap = now - frames.last.timestampInMicroseconds(FramePhase.rasterFinish);
-    if (_offset == null || gap < _offset!) _offset = gap;
+    // (the smallest gap seen, but the phone's frame clock stops while it
+    // sleeps and ours doesn't: a gap seconds above the old one means a
+    // sleep, so start again from it; batches come about once a second)
+    if (_offset == null || gap < _offset! || gap > _offset! + 5000000) _offset = gap;
     final off = _offset!;
     for (final f in frames) {
       final a = f.timestampInMicroseconds(FramePhase.buildStart) + off;
@@ -124,6 +127,7 @@ class Fe2Jank {
   ];
 
   static void clear() {
+    _offset = null;
     _tally.clear();
     _worst.clear();
   }

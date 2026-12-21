@@ -130,5 +130,8 @@ class Fe2Jank {
     _offset = null;
     _tally.clear();
     _worst.clear();
+    // (finished spans too: a late frame mustn't count for one cleared)
+    _spans.clear();
+    _steps.clear();
   }
 }

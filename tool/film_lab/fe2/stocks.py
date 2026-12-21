@@ -24,7 +24,7 @@ STOCKS = {
         matrix=NARROW,
         saturation=1.28, hues={'clear sky': 3, 'blue sky': 3},
         gamma=(0.64, 0.62, 0.62), toe=(-1.38, -1.38, -1.36), toe_soft=0.22, shoulder=(1.8, 1.8, 1.8),
-        dmin=(0.22, 0.62, 0.90), rms=3.5, grain_um=(14.0, 8.0), f50=(55, 70, 75), adjacency=0.15,
+        dmin=(0.22, 0.62, 0.90), rms=1.75, grain_um=(14.0, 8.0), f50=(55, 70, 75), adjacency=0.15,
         halation=(0.02, 0.006, 0.0), paper_gamma=(2.6, 2.57, 2.53)),
     'soft400': Stock(
         'Soft 400', 'negative', 400, SLR,
@@ -32,21 +32,21 @@ STOCKS = {
         saturation=0.84,
         hues={'light skin': 4, 'dark skin': 3, 'clear sky': -6, 'blue sky': -5, 'foliage': -3},
         gamma=(0.58, 0.58, 0.57), toe=(-1.5, -1.5, -1.48), toe_soft=0.26,
-        shoulder=(2.0, 2.0, 2.0), rms=7.0, grain_um=(20.0, 11.0), f50=(42, 52, 58), adjacency=0.12,
+        shoulder=(2.0, 2.0, 2.0), rms=3.5, grain_um=(20.0, 11.0), f50=(42, 52, 58), adjacency=0.12,
         halation=(0.015, 0.005, 0.0), paper_gamma=(1.95, 1.95, 1.92), paper_toe=0.24,
         tint=(-0.008, 0.0, 0.012), scan_black=0.014),
     'summer200': Stock(
         'Summer 200', 'negative', 200, SLR,
         matrix=MEDIUM,
         saturation=1.02, hues={'light skin': 6, 'dark skin': 4, 'clear sky': -4},
-        gamma=(0.64, 0.62, 0.58), toe=(-1.38, -1.38, -1.33), toe_soft=0.22, rms=4.0,
+        gamma=(0.64, 0.62, 0.58), toe=(-1.38, -1.38, -1.33), toe_soft=0.22, rms=2.0,
         grain_um=(16.0, 9.0), f50=(38, 48, 52), halation=(0.05, 0.016, 0.0),
         paper_gamma=(2.38, 2.35, 2.35), tint=(-0.05, -0.01, 0.09), lab_colour=0.5),
     'neon800t': Stock(
         'Neon 800T', 'negative', 800, SLR, balance='tungsten',
         matrix=MEDIUM,
         saturation=0.92, hues={'clear sky': -8, 'blue sky': -8, 'bluish green': 5},
-        gamma=(0.6, 0.6, 0.6), toe=(-1.4, -1.4, -1.4), toe_soft=0.24, rms=11.0, grain_um=(24.0, 12.0),
+        gamma=(0.6, 0.6, 0.6), toe=(-1.4, -1.4, -1.4), toe_soft=0.24, rms=5.5, grain_um=(24.0, 12.0),
         grain_layers=(1.0, 1.0, 1.8), f50=(35, 45, 40), adjacency=0.0,
         halation=(0.75, 0.2, 0.025), halation_um=90.0, paper_gamma=(2.3, 2.3, 2.35), lab_cool=0.6),
     'postcard50': Stock(
@@ -60,7 +60,7 @@ STOCKS = {
         dyes=((1.0, 0.08, 0.02), (0.12, 1.0, 0.10), (0.05, 0.22, 1.0)), scan_sharpen=0.2),
     'noir400': Stock(
         'Noir 400', 'mono', 400, SLR, mono_weights=(0.28, 0.56, 0.16),
-        gamma=(0.66,), toe=(-1.45,), toe_soft=0.3, shoulder=(2.0,), dmin=(0.28,), rms=15.0,
+        gamma=(0.66,), toe=(-1.45,), toe_soft=0.3, shoulder=(2.0,), dmin=(0.28,), rms=7.5,
         grain_um=(26.0, 13.0), fast_share=0.6, clump=0.12, f50=(55,), adjacency=0.18, halation=(0.012,),
         paper_gamma=(2.7,), lab_exposure=0.85),
     'instant': Stock(
@@ -76,7 +76,7 @@ STOCKS = {
         'Snapshot 27', 'negative', 400, DISPOSABLE, scan_px=1500,
         matrix=MEDIUM,
         saturation=1.12, hues={'foliage': -7, 'bright foliage': -9, 'green': -5, 'clear sky': 4, 'blue sky': 3},
-        gamma=(0.62, 0.63, 0.60), toe=(-1.38, -1.38, -1.38), toe_soft=0.22, rms=9.0, grain_um=(22.0, 12.0),
+        gamma=(0.62, 0.63, 0.60), toe=(-1.38, -1.38, -1.38), toe_soft=0.22, rms=4.5, grain_um=(22.0, 12.0),
         clump=0.0, f50=(38, 48, 52), halation=(0.05, 0.016, 0.0), paper_gamma=(2.62, 2.58, 2.54),
         scan_sharpen=0.45, tint=(-0.012, 0.0, 0.03)),  # consumer 400 on a lab scan: lime greens, creamy whites
 }

@@ -9,7 +9,7 @@ class AppInfo {
   /// What changed in this build, in plain words: Google Play's "What's new"
   /// (tool/play/whats_new.py). Replace it every build.
   static const latest =
-      'The new film engine now develops every film photo: truer colour and grain, the viewfinder shows the same look, up to four prints develop at once, and the light is read more finely.';
+      'The new film engine now develops every film photo: truer colour and much finer grain, the viewfinder shows the same look, up to four prints develop at once, and the light is read more finely.';
 
   /// Help > About: the main ideas of each version, a few words each.
   static const revisions = <(String, List<String>)>[

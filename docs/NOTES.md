@@ -559,6 +559,11 @@ it on carries `PhotoJob.fe2` (and the light, `PhotoJob.light`).
   with it), Light (last reading, raw gains, viewfinder light and LUT),
   Engine (cores, RAM, slots, running/waiting, pack, GPU check, Memory
   Test), Frames (`Fe2Jank`); Copy All for a report.
+- Grain (2.6.8, the owner: real prints barely show grain): RMS halved on
+  every stock but Postcard 50 and Instant (`tool/film_lab/fe2/stocks.py`,
+  rebaked). The Grain setting multiplies it (Weak 0.6, Strong 1.6).
+  `tool/fe2_grain_sheet.dart` renders a photo through the app's CPU engine
+  at print size, 100% crops at several grain scales.
 - Background: no GPU pass is drawn or read while the app isn't in front
   (`Fe2GpuDevice.away`, `GpuGate`; reading back in the background crashes
   some drivers, CHANGELOG 162). The shot finishes on the CPU, not counted

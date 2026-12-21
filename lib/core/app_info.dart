@@ -3,13 +3,13 @@ class AppInfo {
   const AppInfo._();
 
   static const name = 'Darkroom';
-  static const version = '2.6.8';
+  static const version = '2.6.9';
   static const build = '1998.10.05';
 
   /// What changed in this build, in plain words: Google Play's "What's new"
   /// (tool/play/whats_new.py). Replace it every build.
   static const latest =
-      'The new film engine now develops every film photo: truer colour and much finer grain, the viewfinder shows the same look, up to four prints develop at once, and the light is read more finely.';
+      'Film photos develop two at a time instead of four: each one is ready much sooner and the screen stays smoother.';
 
   /// Help > About: the main ideas of each version, a few words each.
   static const revisions = <(String, List<String>)>[

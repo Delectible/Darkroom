@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
@@ -282,8 +283,11 @@ class Fe2Engine {
   /// [due]: when the print comes out of the darkroom; the waiting print due
   /// soonest goes next (an instant before a roll's frames).
 
-  /// Prints Film Engine 2 develops at once now.
-  static int get atOnce => mode == Fe2Mode.gpu ? 1 : CaptureProcessor.maxWorkers;
+  /// Prints Film Engine 2 develops at once now: on the CPU at most 2 (2.6.8
+  /// on the Pixel: four at once took ~5x as long each, worse than one after
+  /// another, and the screen stuttered; a phone has only a few fast cores,
+  /// and they share memory bandwidth and heat).
+  static int get atOnce => mode == Fe2Mode.gpu ? 1 : math.min(2, CaptureProcessor.maxWorkers);
 
   static final _turns = DueGate(() => atOnce);
 

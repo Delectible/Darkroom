@@ -530,10 +530,16 @@ it on carries `PhotoJob.fe2` (and the light, `PhotoJob.light`).
   thread, GPU queue and allocator, so a 6 MP float chain there always costs
   frames (worst 335 ms on the Pixel, freeing and reading back), while CPU
   prints (17-20 s each in isolates) never touched the screen. GPU stays in
-  Debug for tests. `DueGate` has slots: CPU runs up to
-  `CaptureProcessor.maxWorkers` at once (half the cores, at most 4, fewer
-  with little RAM), GPU one; a free slot always goes to the print due
-  soonest.
+  Debug for tests. `DueGate` has slots: CPU runs up to 2 at once
+  (`Fe2Engine.atOnce`; fewer with little RAM), GPU one; a free slot always
+  goes to the print due soonest.
+- 2.6.9 (2.6.8 Pixel report): four CPU prints at once took 150-210 s each
+  against 35-60 s alone (one after another would have been sooner), and
+  frames up to 901 ms (build) while they ran. On a 4-core x86 box four at
+  once scale fine (13 s alone, 13-15 s each), and reusing the float
+  buffers changed nothing there, so it is the phone: few fast cores,
+  shared memory bandwidth and heat. Now at most 2. `tool/fe2_load_check.dart`
+  times N prints at once and the main isolate's worst stall.
 - Viewfinder: `Fe2Look.strip` bakes Engine 2's chain into film.frag's 33³
   LUT (`Fe2Program(flat: true)`: no blurs, lens or grain; the glass at its
   middle) with a fixed "scene" meter tuned to the owner's 20 samples

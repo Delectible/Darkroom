@@ -6,6 +6,7 @@
 // Writes <stock>_full.jpg (the print at grain 1) and <stock>_crops.jpg (the
 // same 100% centre crop at each scale, side by side, labelled).
 // ignore_for_file: avoid_print
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -15,10 +16,24 @@ import 'package:darkroom/core/processing/fe2/fe2_pack.dart';
 import 'package:image/image.dart' as img;
 
 void main(List<String> args) {
-  final pack = Fe2Pack.parse(File('assets/film_engine/fe2.json').readAsStringSync());
   final env = Platform.environment;
+  final text = File('assets/film_engine/fe2.json').readAsStringSync();
+  // SIZES: columns of grain size multipliers (on grain_um) instead of scales
+  final sizes = env['SIZES']?.split(',').map(double.parse).toList();
+  Fe2Pack packFor(double size) {
+    if (size == 1) return Fe2Pack.parse(text);
+    final j = jsonDecode(text) as Map<String, dynamic>;
+    for (final st in (j['stocks'] as Map).values) {
+      st['grain_um'] = [for (final u in st['grain_um'] as List) (u as num) * size];
+    }
+    return Fe2Pack.parse(jsonEncode(j));
+  }
+
+  final pack = packFor(1);
   final stocks = env['STOCKS']?.split(',') ?? pack.stocks.keys.toList();
-  final scales = (env['SCALES'] ?? '1,0.5,0.3').split(',').map(double.parse).toList();
+  final scales = sizes != null
+      ? [for (final _ in sizes) 1.0]
+      : (env['SCALES'] ?? '1,0.5,0.3').split(',').map(double.parse).toList();
   final ev = env['EV'] == null ? null : double.parse(env['EV']!);
   final light = env['LIGHT'] ?? 'day';
   final cropSize = int.parse(env['CROP'] ?? '560');
@@ -44,14 +59,15 @@ void main(List<String> args) {
     img.fill(row, color: img.ColorRgb8(20, 20, 20));
     for (var i = 0; i < scales.length; i++) {
       final t = DateTime.now();
-      final o = Fe2Cpu.develop(pack, stock, shot, rgb, w, h, meter, seed: 7, grainScale: scales[i]);
+      final pk = packFor(sizes?[i] ?? 1);
+      final o = Fe2Cpu.develop(pk, pk.stocks[id]!, shot, rgb, w, h, meter, seed: 7, grainScale: scales[i]);
       final im = img.Image.fromBytes(width: w, height: h, bytes: o.buffer, numChannels: 3);
       if (i == 0) File('${out.path}/${id}_full.jpg').writeAsBytesSync(img.encodeJpg(im, quality: 92));
       final c = img.copyCrop(im, x: cx, y: cy, width: cropSize, height: cropSize);
       img.compositeImage(row, c, dstX: i * (cropSize + 8), dstY: 28);
       img.drawString(
         row,
-        '${stock.name}  grain x${scales[i]}',
+        sizes == null ? '${stock.name}  grain x${scales[i]}' : '${stock.name}  size x${sizes[i]}',
         font: img.arial24,
         x: i * (cropSize + 8) + 4,
         y: 2,

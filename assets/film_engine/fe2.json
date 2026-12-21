@@ -54,7 +54,7 @@
   0.715200007,
   0.0722
  ],
- "source": "bdc06f51071b6d62",
+ "source": "130811df0636fb1a",
  "stocks": {
   "instant": {
    "adjacency": 0.0,
@@ -679,8 +679,8 @@
    ],
    "grain_shared": 0.85,
    "grain_um": [
-    24.0,
-    12.0
+    14.4,
+    7.2
    ],
    "halation": [
     0.75,
@@ -1124,8 +1124,8 @@
    ],
    "grain_shared": 0.85,
    "grain_um": [
-    26.0,
-    13.0
+    15.6,
+    7.8
    ],
    "halation": [
     0.012

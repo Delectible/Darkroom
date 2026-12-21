@@ -46,7 +46,7 @@ STOCKS = {
         'Neon 800T', 'negative', 800, SLR, balance='tungsten',
         matrix=MEDIUM,
         saturation=0.92, hues={'clear sky': -8, 'blue sky': -8, 'bluish green': 5},
-        gamma=(0.6, 0.6, 0.6), toe=(-1.4, -1.4, -1.4), toe_soft=0.24, rms=5.5, grain_um=(24.0, 12.0),
+        gamma=(0.6, 0.6, 0.6), toe=(-1.4, -1.4, -1.4), toe_soft=0.24, rms=5.5, grain_um=(14.4, 7.2),
         grain_layers=(1.0, 1.0, 1.8), f50=(35, 45, 40), adjacency=0.0,
         halation=(0.75, 0.2, 0.025), halation_um=90.0, paper_gamma=(2.3, 2.3, 2.35), lab_cool=0.6),
     'postcard50': Stock(
@@ -61,7 +61,7 @@ STOCKS = {
     'noir400': Stock(
         'Noir 400', 'mono', 400, SLR, mono_weights=(0.28, 0.56, 0.16),
         gamma=(0.66,), toe=(-1.45,), toe_soft=0.3, shoulder=(2.0,), dmin=(0.28,), rms=7.5,
-        grain_um=(26.0, 13.0), fast_share=0.6, clump=0.12, f50=(55,), adjacency=0.18, halation=(0.012,),
+        grain_um=(15.6, 7.8), fast_share=0.6, clump=0.12, f50=(55,), adjacency=0.18, halation=(0.012,),
         paper_gamma=(2.7,), lab_exposure=0.85),
     'instant': Stock(
         'Instant Square', 'instant', 640, INSTANT, frame_mm=79.0, scan_px=1600,

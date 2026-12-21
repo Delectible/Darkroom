@@ -212,7 +212,8 @@ void main() {
       final steps = <String>[];
       final r = await Fe2MemoryTest.run(steps.add);
       expect(steps, contains('free 6 MP float #1'));
-      expect(steps.last, 'free three 6 MP float at once');
+      expect(steps, contains('free three 6 MP float at once'));
+      expect(steps.last, 'collecting the last frames');
       expect(r, contains('free 6 MP float #1:'));
       expect(r, contains('read 6 MP 8-bit #3:'));
     });

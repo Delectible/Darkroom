@@ -21,11 +21,12 @@ class FilmUniformLayout {
     double spin = 0,
     double spinScale = 1,
     bool halation = true,
+    double? vignette,
   }) => [
     time,
     crop.left, crop.top, crop.width, crop.height,
     1.0, // exposure (the stock's own EV is baked into the LUT)
-    p.vignette,
+    vignette ?? p.vignette,
     flash * p.flashStrength,
     FilmLut.defaultSize.toDouble(),
     p.grainAmount * grain.factor,

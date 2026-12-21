@@ -237,7 +237,7 @@ class CaptureProcessor {
         : await _moveIntoCache(firstExposure.$1, '${id}_first', '.jpg');
     final fileName = await _nameFor(ctx, MediaKind.photo, id);
     final outDir = _outDir(ctx);
-    // Film Engine 2 (Debug switch): the light, from the phone's white balance
+    // Film Engine 2: the light, from the phone's white balance
     final fe2 = Fe2Engine.mode != Fe2Mode.off && Fe2App.stockFor(spec.id) != null;
     final light = fe2 ? await WhiteBalance.light() : null;
     final job = PhotoJob(

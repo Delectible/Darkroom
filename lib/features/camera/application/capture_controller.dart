@@ -268,6 +268,7 @@ class CaptureController extends Notifier<CaptureState> {
         path,
         flash: ctx.flash != FlashSetting.off,
         exposureComp: ctx.exposureComp,
+        glass: ctx.glass?.name,
       );
       // Hand-off: moves the file into our cache + writes the queue row.
       // Processing then continues in the background isolate.

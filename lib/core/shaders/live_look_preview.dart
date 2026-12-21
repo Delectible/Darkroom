@@ -5,10 +5,14 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_shaders/flutter_shaders.dart';
 
+import '../../features/camera/application/lens_controller.dart';
 import '../../features/cameras/domain/camera_spec.dart';
+import '../processing/fe2/fe2_engine.dart';
+import '../processing/fe2/fe2_look.dart';
 import '../processing/crop_math.dart';
 import '../processing/film/film_profile.dart';
 import '../processing/look_spec.dart';
+import 'fe2_viewfinder.dart';
 import 'shader_library.dart';
 import '../diagnostics/speed_tests.dart';
 import '../performance/quality.dart';
@@ -95,12 +99,60 @@ class _LiveLookPreviewState extends ConsumerState<LiveLookPreview> {
     });
   }
 
+  // Film Engine 2: its look as a LUT (Fe2Look), for the stock, glass and
+  // light; the last one shows while the next builds (the old engine's LUT
+  // until the first is ready).
+  ui.Image? _fe2Lut;
+  Fe2ViewKey? _fe2Shown, _fe2Wanted;
+  double _fe2Vignette = 0;
+  bool _holdingLight = false;
+
+  void _syncLight(bool fe2) {
+    if (fe2 == _holdingLight) return;
+    _holdingLight = fe2;
+    fe2 ? Fe2LiveLight.hold() : Fe2LiveLight.release();
+  }
+
+  void _want(Fe2ViewKey key) {
+    if (key == _fe2Wanted) return;
+    _fe2Wanted = key;
+    unawaited(
+      Fe2ViewLuts.get(key).then(
+        (img) {
+          if (!mounted || key != _fe2Wanted) return img.dispose();
+          final old = _fe2Lut;
+          setState(() {
+            _fe2Lut = img;
+            _fe2Shown = key;
+          });
+          // (after the frame that stops drawing with it)
+          if (old != null) WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+        },
+        onError: (Object _) {
+          if (key == _fe2Wanted) _fe2Wanted = _fe2Shown;
+        },
+      ),
+    );
+    unawaited(
+      Fe2Engine.pack().then((p) {
+        final s = p.stocks[key.stock];
+        if (s != null && mounted) _fe2Vignette = Fe2Look.vignette(s);
+      }, onError: (Object _) {}),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
     _syncTimer();
     SpeedTests.slowGrain.addListener(_syncTimer);
     Quality.slowGrain.addListener(_syncTimer);
+    Fe2LiveLight.light.addListener(_lightChanged);
+    Fe2Engine.changed.addListener(_lightChanged);
+  }
+
+  void _lightChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
@@ -113,6 +165,10 @@ class _LiveLookPreviewState extends ConsumerState<LiveLookPreview> {
   void dispose() {
     SpeedTests.slowGrain.removeListener(_syncTimer);
     Quality.slowGrain.removeListener(_syncTimer);
+    Fe2LiveLight.light.removeListener(_lightChanged);
+    Fe2Engine.changed.removeListener(_lightChanged);
+    _syncLight(false);
+    _fe2Lut?.dispose();
     _timer?.cancel();
     _time.dispose();
     for (final s in _shaders.values) {
@@ -139,8 +195,19 @@ class _LiveLookPreviewState extends ConsumerState<LiveLookPreview> {
     // milliseconds they take to build.
     final film = widget.spec.film;
     ui.Image? lut, grain;
+    double? vignette;
     if (film != null) {
-      lut = ref.watch(filmLutImageProvider(widget.spec.id)).value;
+      // Film Engine 2's look (its colour filter glass is in the LUT:
+      // GlassPreview leaves the picture plain)
+      final glass = ref.watch(filmLensProvider) == LensKind.colorFilter
+          ? ref.watch(filterGlassProvider)
+          : null;
+      final key = Fe2ViewKey.of(widget.spec.id, glass?.name, Fe2LiveLight.light.value);
+      _syncLight(key != null);
+      if (key != null) _want(key);
+      final fe2 = key != null && _fe2Shown?.stock == key.stock ? _fe2Lut : null;
+      if (fe2 != null) vignette = _fe2Vignette;
+      lut = fe2 ?? ref.watch(filmLutImageProvider(widget.spec.id)).value;
       grain = ref.watch(grainImageProvider).value;
       if (lut == null || grain == null) return child;
     }
@@ -161,6 +228,7 @@ class _LiveLookPreviewState extends ConsumerState<LiveLookPreview> {
           turns: widget.turns,
           spin: widget.spin,
           spinScale: widget.spinScale,
+          vignette: vignette,
         );
       } else {
         LookUniforms.apply(shader, widget.spec.look!, time: t, crop: widget.crop, size: size);

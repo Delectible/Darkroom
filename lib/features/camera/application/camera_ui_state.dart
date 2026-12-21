@@ -47,6 +47,7 @@ class PrefKeys {
   /// (Fe2Engine: the app version it ran on and how it went, JSON).
   static const fe2 = 'debug.fe2';
   static const fe2Probe = 'debug.fe2Probe';
+  static const fe2Log = 'debug.fe2Log';
 
   /// The first start began with Fancy graphics off (a slow phone): say so
   /// once the tour is done.
@@ -185,6 +186,7 @@ class PrefKeys {
     launchTimes,
     fe2,
     fe2Probe,
+    fe2Log,
     'quality.v2.gpu', // (Quality.keys; checked by test/pref_keys_test.dart)
     'quality.v2.ui',
     'quality.gpu', // (Quality.oldKeys: dropped at start)

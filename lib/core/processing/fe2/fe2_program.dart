@@ -21,8 +21,16 @@ abstract class Fe2Measure {
 /// engine.chain, pass by pass). [meter] null: this is the metering copy and
 /// [measure] works the numbers out as it goes.
 class Fe2Program {
-  Fe2Program(this.d, this.f, {required this.seed, this.meter, this.measure, this.grain = true})
-    : assert(meter != null || measure != null);
+  Fe2Program(
+    this.d,
+    this.f, {
+    required this.seed,
+    this.meter,
+    this.measure,
+    this.grain = true,
+    this.flat = false,
+  }) : assert(meter != null || measure != null),
+       assert(!flat || (meter != null && !grain));
 
   final Fe2Device d;
   final Fe2Frame f;
@@ -30,6 +38,11 @@ class Fe2Program {
   final Fe2Meter? meter;
   final Fe2Measure? measure;
   final bool grain;
+
+  /// Each pixel as if the whole frame were that colour (the viewfinder's
+  /// LUT, Fe2Look): no blur (a blur of a flat field is the field), the
+  /// frame's middle (no lens shape, vignette or glass rim), no grain.
+  final bool flat;
 
   late final int w = f.width, h = f.height;
 
@@ -77,6 +90,7 @@ class Fe2Program {
 
   /// Separable Gaussian, one sigma per channel (all share the radius).
   Fe2Image gauss(Fe2Image img, List<double> sigma) {
+    if (flat) return img;
     final top = sigma.reduce(math.max);
     if (top < 0.25) return img;
     final r = (3 * top).ceil();
@@ -89,7 +103,7 @@ class Fe2Program {
   /// The engine's blur (ops.blur), left at low resolution: the blurred
   /// image and its shrink factor (consumers read it back bilinearly).
   (Fe2Image, int) wide(Fe2Image img, double sigma) {
-    if (sigma < 0.25) return (img, 1);
+    if (sigma < 0.25 || flat) return (img, 1);
     final k = factor(sigma);
     var low = img;
     if (k > 1) {
@@ -156,7 +170,7 @@ class Fe2Program {
         pack.glass.edgeFrom,
         pack.glass.glowFrom,
         for (var i = 0; i < 12; i++) g == null ? 1 : math.exp(g.mid[i]),
-        for (var i = 0; i < 12; i++) g == null ? 1 : math.exp(g.rim[i]),
+        for (var i = 0; i < 12; i++) g == null ? 1 : math.exp((flat ? g.mid : g.rim)[i]),
       ],
       w,
       h,
@@ -185,7 +199,13 @@ class Fe2Program {
     }
 
     // lens
-    final lf = _run(Fe2Kernel.lens, [e], [cam.distortion, cam.lateralCa, cam.vignette], w, h);
+    final lf = _run(
+      Fe2Kernel.lens,
+      [e],
+      flat ? [0, 0, 0] : [cam.distortion, cam.lateralCa, cam.vignette],
+      w,
+      h,
+    );
     _free(e);
     Fe2Image? glowL;
     var kgl = 1;

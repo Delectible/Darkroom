@@ -165,8 +165,23 @@ void main() {
     await tester.tap(find.text('Turn Off'));
     await tester.pump();
     await shoot(tester, 'win98_debug');
-    await tester.tap(find.text('Close'));
-    await tester.pumpAndSettle();
+    // Film Engine 2 opens a window of its own (Open, not Turn On / Off).
+    await tester.tap(find.text('Darkroom'));
+    await tester.pump();
+    await tester.tap(find.text('Film Engine 2'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Open'), findsOneWidget);
+    expect(find.text('Turn On'), findsNothing);
+    await tester.tap(find.text('Open'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('[CPU]'), findsOneWidget);
+    for (final tab in ['Light', 'Engine', 'Frames', 'Shots']) {
+      await tester.tap(find.text(tab));
+      await tester.pump();
+      if (tab == 'Engine') await shoot(tester, 'win98_fe2');
+    }
+    expect(find.text('Copy All'), findsOneWidget);
   });
 
   testWidgets('floppy span dialog asks for the next disk', (tester) async {

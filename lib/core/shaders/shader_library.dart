@@ -112,6 +112,7 @@ class FilmUniforms {
     int turns = 0,
     double spin = 0,
     double spinScale = 1,
+    double? vignette,
   }) {
     if (size != null) {
       shader
@@ -121,6 +122,7 @@ class FilmUniforms {
     var i = 2;
     for (final v in FilmUniformLayout.floats(
       p,
+      vignette: vignette,
       halation: !lite,
       time: time,
       crop: crop,

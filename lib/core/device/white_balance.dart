@@ -4,6 +4,8 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../processing/fe2/fe2_math.dart';
+
 /// The light a shot was taken in, from the phone's own auto white balance at
 /// the shutter (Film Engine 2 puts back the cast the phone took out).
 ///
@@ -21,18 +23,64 @@ class WhiteBalance {
   /// The last reading, for Debug > Film Engine 2.
   static String? last;
 
-  /// The light (a key of Fe2Pack.lights), or null if the phone didn't say.
+  /// The light as measured (Fe2Light.measured: kelvin and tint), or null if
+  /// the phone didn't say.
   static Future<String?> light() async {
     try {
       final r = await read().timeout(const Duration(milliseconds: 300));
-      if (r == null) return null;
-      final l = lightFor(r.$1, r.$2);
-      last = '${r.$1.round()} K, tint ${r.$2.toStringAsFixed(3)}: $l';
-      return l;
+      if (r == null) {
+        last = 'no reading';
+        return null;
+      }
+      last = '${r.$1.round()} K, tint ${r.$2.toStringAsFixed(3)}: ${lightFor(r.$1, r.$2)}';
+      return Fe2Light.measured(r.$1, r.$2);
     } catch (e) {
       last = 'no reading: $e';
       return null;
     }
+  }
+
+  /// Debug > Film Engine 2 > Light: what the phone gives now (its raw
+  /// numbers), what that comes to, and the cast the engine puts back.
+  static Future<String> probe(List<double> Function(String light)? cast) async {
+    final out = <String>[];
+    try {
+      Map<String, Object?>? m;
+      if (Platform.isIOS) {
+        m = await _ios.invokeMapMethod<String, Object?>('whiteBalance');
+      } else if (Platform.isAndroid) {
+        m = await _android.invokeMapMethod<String, Object?>('whiteBalance');
+      }
+      if (m == null) {
+        out.add('The phone gave no white balance (no camera open?)');
+      } else {
+        for (final e in m.entries) {
+          final v = e.value;
+          out.add(
+            '  ${e.key}: ${v is List ? v.map((x) => x is num ? x.toStringAsFixed(4) : '$x').join(' ') : v}',
+          );
+        }
+        out.insert(0, 'Raw from the phone:');
+      }
+      final r = await read();
+      if (r == null) {
+        out.add('Reading: none (too old, or missing numbers)');
+      } else {
+        final l = Fe2Light.measured(r.$1, r.$2);
+        out.add(
+          'Reading: ${r.$1.round()} K, tint ${r.$2.toStringAsFixed(4)}: nearest ${lightFor(r.$1, r.$2)}',
+        );
+        if (cast != null) {
+          out.add(
+            'Cast put back (stops r/g/b, from day light): '
+            '${cast(l).map((c) => c.toStringAsFixed(2)).join(' / ')}',
+          );
+        }
+      }
+    } catch (e) {
+      out.add('Reading failed: $e');
+    }
+    return out.join('\n');
   }
 
   /// (kelvin, Duv: + green, - magenta; 0 on iPhone), or null.
@@ -59,14 +107,9 @@ class WhiteBalance {
     );
   }
 
-  /// The engine's light for a colour temperature and tint.
-  static String lightFor(double kelvin, double duv) {
-    if (kelvin < 2400) return 'fire';
-    if (kelvin < 3300) return 'tungsten';
-    if (kelvin < 4600) return duv > 0.006 ? 'fluorescent' : 'mixed';
-    if (kelvin < 6300) return duv > 0.008 ? 'fluorescent' : 'day';
-    return kelvin < 7600 ? 'overcast' : 'shade';
-  }
+  /// The nearest of the engine's named lights for a colour temperature and
+  /// tint (the engine itself places the reading between them, Fe2Light).
+  static String lightFor(double kelvin, double duv) => Fe2Light.name(Fe2Light.measured(kelvin, duv));
 
   /// EXIF / DNG light source codes: their colour temperatures.
   @visibleForTesting

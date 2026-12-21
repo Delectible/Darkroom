@@ -47,8 +47,13 @@ class Fe2App {
     return sceneEv >= 7 ? 'mixed' : 'tungsten';
   }
 
-  static Fe2Shot shot(PhotoJob job, double? sceneEv, bool flash) =>
-      Fe2Shot(ev: sceneEv, light: light(job.light, sceneEv), glass: job.glass?.name, flash: flash);
+  static Fe2Shot shot(PhotoJob job, double? sceneEv, bool flash) => Fe2Shot(
+    ev: sceneEv,
+    light: light(job.light, sceneEv),
+    glass: job.glass?.name,
+    flash: flash,
+    comp: job.exposureComp,
+  );
 }
 
 /// A shot ready for Film Engine 2 (Fe2Photo.front): the picture at the
@@ -74,6 +79,66 @@ class Fe2Prepared {
   final Uint8List proxy;
   final int lw, lh, f;
   int frontMs = 0, loadMs = 0;
+  Fe2Exposure? exposure;
+}
+
+/// How Film Engine 2 exposed a shot, for its note and the Debug window:
+/// the scene's light (EV at ISO 100, from the phone), what the camera could
+/// do with it at the stock's speed (its EV range: widest aperture at the
+/// slowest shutter to smallest at the fastest), the glass's loss, and the
+/// stops the film ended up over (+) or under (-), and the light's cast.
+class Fe2Exposure {
+  const Fe2Exposure(
+    this.ev,
+    this.lo,
+    this.hi,
+    this.fixed,
+    this.glass,
+    this.stops,
+    this.cast,
+    this.flash,
+    this.comp,
+  );
+
+  static Fe2Exposure of(Fe2Pack pack, Fe2Stock stock, Fe2Shot shot, int w, int h) {
+    final fr = Fe2Frame(pack, stock, shot, w, h);
+    final cam = stock.camera;
+    final iso = log2(stock.iso / 100);
+    return Fe2Exposure(
+      shot.ev,
+      log2(cam.aperture * cam.aperture / cam.slowest) - iso,
+      cam.fixed ? null : log2(cam.smallest * cam.smallest / cam.fastest) - iso,
+      cam.fixed,
+      fr.glassFactor,
+      fr.exposure,
+      fr.castMult,
+      shot.flash,
+      shot.comp,
+    );
+  }
+
+  final double? ev;
+  final double lo;
+  final double? hi;
+  final bool fixed;
+  final double glass, stops;
+  final List<double> cast;
+  final bool flash;
+  final double comp;
+
+  static String _f(double v) => '${v >= 0 ? '+' : ''}${v.toStringAsFixed(1)}';
+
+  @override
+  String toString() {
+    final scene = ev == null ? 'EV ?' : 'EV ${ev!.toStringAsFixed(1)}';
+    final range = fixed
+        ? 'fixed EV ${lo.toStringAsFixed(1)}'
+        : 'EV ${lo.toStringAsFixed(1)}-${hi!.toStringAsFixed(1)}';
+    return '$scene, camera $range${comp != 0 ? ', dial ${_f(comp)}' : ''}'
+        '${glass > 0.05 ? ', glass -${glass.toStringAsFixed(1)}' : ''}'
+        '${flash ? ', flash' : ''}: ${_f(stops)} stops; cast '
+        '${cast.map((c) => _f(log2(c))).join('/')}';
+  }
 }
 
 /// Film Engine 2's isolate side: before the GPU ([front]) and after it
@@ -97,7 +162,8 @@ class Fe2Photo {
     final f = Fe2Cpu.factor(pack, st.width, st.height);
     return Fe2Prepared(st, id, shot, Fe2App.grainScale(job.grain), meter, proxy, lw, lh, f)
       ..frontMs = t.elapsedMilliseconds
-      ..loadMs = load;
+      ..loadMs = load
+      ..exposure = Fe2Exposure.of(pack, stock, shot, st.width, st.height);
   }
 
   /// The film from the GPU's picture ([gpu], RGBA) if it passes the check,
@@ -152,7 +218,8 @@ class Fe2Photo {
     final film = t.elapsedMilliseconds;
     final r = PhotoPipeline.back(job, st);
     return r.withEngine(
-      '${p.stock}, ${p.shot.light}${job.light == null ? ' (guessed)' : ''}; '
+      '${p.stock}, ${Fe2Light.name(p.shot.light)}'
+      '${job.light == null ? ' (guessed)' : ' (${p.shot.light})'}; ${p.exposure ?? '-'}; '
       'front ${p.frontMs} ms (load ${p.loadMs}); $how; back ${t.elapsedMilliseconds} ms '
       '(film $film, file ${t.elapsedMilliseconds - film})',
     );

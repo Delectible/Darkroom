@@ -11,13 +11,15 @@ class Fe2Shot {
     this.phoneKeep = 0.3,
     this.glass,
     this.flash = false,
+    this.comp = 0,
   });
 
   /// Scene EV at ISO 100; null = unknown (the camera is taken to have
   /// exposed it as it meant to).
   final double? ev;
 
-  /// Light source (Fe2Pack.lights): day, shade, overcast, tungsten, ...
+  /// Light source: a key of Fe2Pack.lights (day, shade, tungsten, ...), or
+  /// what the phone measured as Fe2Light.measured ("2650K/0.004").
   final String light;
 
   /// A phone photo (multi-frame, tone-mapped) rather than a camera file.
@@ -31,6 +33,11 @@ class Fe2Shot {
 
   /// The flash fired: daylight on the subject, exposed as the camera means.
   final bool flash;
+
+  /// The exposure dial, in stops (PhotoJob.exposureComp). The phone has
+  /// already exposed the picture that much brighter (or darker); the
+  /// camera can only do so within its own range ([Fe2Frame.exposure]).
+  final double comp;
 }
 
 /// The engine's whole-frame numbers, from the small metering copy.
@@ -68,8 +75,7 @@ class Fe2Frame {
     glassTable = shot.glass == null ? null : stock.glass[shot.glass];
 
     // light_cast
-    final light = shot.flash ? 'day' : shot.light;
-    final cast = pack.lights[light] ?? pack.lights['day']!;
+    final cast = shot.flash ? pack.lights['day']! : Fe2Light.cast(pack, shot.light);
     final film = stock.tungsten ? pack.lights['tungsten']! : pack.lights['day']!;
     recorded = [for (var c = 0; c < 3; c++) cast[c] - film[c]];
     castMult = [for (var c = 0; c < 3; c++) exp2(cast[c] * (1 - shot.phoneKeep) - film[c])];
@@ -90,11 +96,17 @@ class Fe2Frame {
     final lo = log2(cam.aperture * cam.aperture / cam.slowest) - iso;
     double err;
     final ev = shot.ev;
+    // The picture comes exposed by the phone (plus the dial's [comp]); err
+    // is what the camera adds to that: a fixed camera exposes every scene
+    // the same (the dial can't change it), an automatic one meters the
+    // scene and the dial within its range (widest aperture at the slowest
+    // shutter, smallest at the fastest) and can't go past it.
     if (cam.fixed) {
-      err = (ev ?? lo) - glassFactor - lo + cam.bias;
+      err = (ev ?? lo) - glassFactor - lo + cam.bias - shot.comp;
     } else {
       final hi = log2(cam.smallest * cam.smallest / cam.fastest) - iso;
-      err = ev == null ? cam.bias : ev - glassFactor - (ev - glassFactor).clamp(lo, hi) + cam.bias;
+      final set = ev == null ? 0.0 : ev - glassFactor - shot.comp;
+      err = ev == null ? cam.bias : set - set.clamp(lo, hi) + cam.bias;
     }
     if (shot.flash) err = cam.bias;
     exposure = err.clamp(-3.0, 5.0);
@@ -262,4 +274,80 @@ class Fe2Frame {
   /// The scanner's lift of a frame whose highlights print grey.
   double whiteGain(double white) =>
       stock.scanWhite == 0 ? 1.0 : (stock.scanWhite / math.max(white, 1e-4)).clamp(1.0, 1.26);
+}
+
+/// The light a shot was taken in, as a cast in stops (r, g, b) from
+/// daylight. A named light (Fe2Pack.lights) is used as it is; a measured
+/// one ("2650K/0.004": kelvin, then Duv, + green) is placed between the
+/// named lights by its colour temperature (in mired, how the eye and film
+/// see warmth), so a reading near a boundary doesn't jump from one light to
+/// the next (2.6.8: 2390 K and 2410 K were "fire" and "tungsten").
+class Fe2Light {
+  const Fe2Light._();
+
+  /// Each named light's colour temperature, warm to cool.
+  static const anchors = [
+    ('fire', 2000.0),
+    ('tungsten', 2850.0),
+    ('mixed', 4000.0),
+    ('day', 5500.0),
+    ('overcast', 6500.0),
+    ('shade', 7500.0),
+  ];
+
+  /// A measured light, for PhotoJob.light.
+  static String measured(double kelvin, double duv) => '${kelvin.round()}K/${duv.toStringAsFixed(3)}';
+
+  /// (kelvin, Duv) of a measured light, or null for a named one.
+  static (double, double)? parse(String light) {
+    final m = RegExp(r'^(\d+(?:\.\d+)?)K/(-?\d+(?:\.\d+)?)$').firstMatch(light);
+    if (m == null) return null;
+    final k = double.parse(m[1]!), d = double.parse(m[2]!);
+    return k > 0 && k.isFinite && d.isFinite ? (k, d) : null;
+  }
+
+  /// The nearest named light (for notes and the Debug window).
+  static String name(String light) {
+    final r = parse(light);
+    if (r == null) return light;
+    final (k, duv) = r;
+    if (k < 2400) return 'fire';
+    if (k < 3300) return 'tungsten';
+    if (k < 4600) return duv > 0.006 ? 'fluorescent' : 'mixed';
+    if (k < 6300) return duv > 0.008 ? 'fluorescent' : 'day';
+    return k < 7600 ? 'overcast' : 'shade';
+  }
+
+  /// How green a measured light must be to start looking fluorescent, and
+  /// fully so (Duv; only Android's reading gives it).
+  static const greenFrom = 0.004, greenFull = 0.010;
+
+  static List<double> cast(Fe2Pack pack, String light) {
+    final r = parse(light);
+    if (r == null) return pack.lights[light] ?? pack.lights['day']!;
+    final (k, duv) = r;
+    final m = 1e6 / k;
+    List<double> at(String n) => pack.lights[n]!;
+    var out = at(anchors.first.$1);
+    if (m <= 1e6 / anchors.last.$2) {
+      out = at(anchors.last.$1);
+    } else {
+      for (var i = 0; i < anchors.length - 1; i++) {
+        final m0 = 1e6 / anchors[i].$2, m1 = 1e6 / anchors[i + 1].$2;
+        if (m <= m0 && m >= m1) {
+          final t = (m0 - m) / (m0 - m1);
+          final a = at(anchors[i].$1), b = at(anchors[i + 1].$1);
+          out = [for (var c = 0; c < 3; c++) a[c] + (b[c] - a[c]) * t];
+          break;
+        }
+      }
+    }
+    // a green cast: tube or LED lighting, between mixed and day light
+    if (k >= 3300 && k < 6300 && duv > greenFrom) {
+      final t = ((duv - greenFrom) / (greenFull - greenFrom)).clamp(0.0, 1.0);
+      final f = at('fluorescent');
+      out = [for (var c = 0; c < 3; c++) out[c] + (f[c] - out[c]) * t];
+    }
+    return out;
+  }
 }

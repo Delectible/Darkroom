@@ -391,11 +391,11 @@ for video. Plus a tileable grain texture, halation and exposure drift.
   iteration: `dart run tool/film_preview.dart out.jpg photos...` (env STOCKS,
   GRAIN, RES, CROP=1 for 1:1 crops).
 
-## Film Engine 2 (`lib/core/processing/fe2/`, 2.6.5, Debug switch)
+## Film Engine 2 (`lib/core/processing/fe2/`, 2.6.5; the default from 2.6.8)
 
 The new film engine for photos (video stays on the old one), ported from the
-Film Lab (`tool/film_lab/README.md`, reference) and off by default: Debug >
-Film Engine 2 (Off / GPU / CPU only; saved, `PrefKeys.fe2`). A shot taken with
+Film Lab (`tool/film_lab/README.md`, reference); on the CPU by default from
+2.6.8: Debug > Film Engine 2 (CPU / GPU / Off; saved, `PrefKeys.fe2`). A shot taken with
 it on carries `PhotoJob.fe2` (and the light, `PhotoJob.light`).
 
 - Pack: `assets/film_engine/fe2.json` (lab `bake.py`). App stock ids map to
@@ -526,6 +526,39 @@ it on carries `PhotoJob.fe2` (and the light, `PhotoJob.light`).
   frame clock (stops while the phone sleeps) to ours by the smallest gap
   seen, which went stale after a sleep; now a gap 5 s over it starts
   again. Until that build: reopen the app before a test.
+- 2.6.8: the default, on the CPU. GPU mode shares the screen's own drawing
+  thread, GPU queue and allocator, so a 6 MP float chain there always costs
+  frames (worst 335 ms on the Pixel, freeing and reading back), while CPU
+  prints (17-20 s each in isolates) never touched the screen. GPU stays in
+  Debug for tests. `DueGate` has slots: CPU runs up to
+  `CaptureProcessor.maxWorkers` at once (half the cores, at most 4, fewer
+  with little RAM), GPU one; a free slot always goes to the print due
+  soonest.
+- Viewfinder: `Fe2Look.strip` bakes Engine 2's chain into film.frag's 33³
+  LUT (`Fe2Program(flat: true)`: no blurs, lens or grain; the glass at its
+  middle) with a fixed "scene" meter tuned to the owner's 20 samples
+  (`sceneLow/High/Bias`); the vignette goes to `uVignette`. Built in an
+  isolate, 8 kept (`Fe2ViewLuts`, `lib/core/shaders/fe2_viewfinder.dart`),
+  per stock, glass and light; the light follows the phone's white balance
+  every 2 s (`Fe2LiveLight`, steps of 15 mired). `tool/fe2_look_check.dart`
+  compares prints and LUT on the samples: ~8-13 levels mean (4-8 with each
+  photo's own meter). Not in it: per-scene metering, the glow of the
+  Rose/Sunset glasses (spatial). The colour-filter glass overlay is off
+  when Engine 2 is on (the LUT has it).
+- Light: `Fe2Light` turns a measured "2650K/0.004" into a cast between the
+  named lights (in mired; green Duv blends toward fluorescent); named
+  lights unchanged.
+- Exposure dial: the phone adds it; an automatic camera takes it within
+  its range only (can't go past the widest aperture at the slowest
+  shutter), a fixed camera ignores it. The lab's "too dark" note uses the
+  same maths (`LabNote.fe2Under`; the glass costs light; darker on purpose
+  doesn't count). The back of each print says it: "EV x, camera EV lo-hi,
+  dial, glass, flash: stops; cast".
+- Debug > Film Engine 2 (Open): mode, tabs Shots (last 40 shots, kept
+  across restarts, `PrefKeys.fe2Log`, with mode, wait and how many ran
+  with it), Light (last reading, raw gains, viewfinder light and LUT),
+  Engine (cores, RAM, slots, running/waiting, pack, GPU check, Memory
+  Test), Frames (`Fe2Jank`); Copy All for a report.
 - Background: no GPU pass is drawn or read while the app isn't in front
   (`Fe2GpuDevice.away`, `GpuGate`; reading back in the background crashes
   some drivers, CHANGELOG 162). The shot finishes on the CPU, not counted

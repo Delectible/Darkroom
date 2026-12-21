@@ -18,6 +18,7 @@ import '../../../../core/app_info.dart';
 import '../../../../core/device/battery.dart';
 import '../../../../core/device/device_memory.dart';
 import '../../../../core/processing/fe2/fe2_engine.dart';
+import '../../../../core/processing/fe2/fe2_jank.dart';
 import '../../../../core/diagnostics/crash_log.dart';
 import '../../../../core/diagnostics/develop_stats.dart';
 import '../../../../core/diagnostics/fps_meter.dart';
@@ -53,13 +54,16 @@ import 'win98_widgets.dart';
 
 /// One tool in the Debug window. [on] makes it a switch (shown On / Off).
 class _Tool {
-  const _Tool(this.icon, this.name, this.about, this.run, {this.on});
+  const _Tool(this.icon, this.name, this.about, this.run, {this.on, this.opens = false});
 
   final PixelIcon icon;
   final String name;
   final String about;
   final Future<void> Function(BuildContext context, WidgetRef ref) run;
   final bool Function(WidgetRef ref)? on;
+
+  /// Opens a window of its own (the button says Open, not Run).
+  final bool opens;
 }
 
 /// Reads a provider (a widget's ref, or the app's container once the Debug
@@ -218,6 +222,7 @@ final _tools = <_Tool>[
         'step, every frame since the app started (by activity, with any Speed Tests on), the 3D camera\'s '
         'quality and memory. Clear starts a fresh recording.',
     (context, ref) => _perfReport(context, ref.read),
+    opens: true,
   ),
   _Tool(
     PixelIcon.transfer,
@@ -228,6 +233,7 @@ final _tools = <_Tool>[
         'steps, this phone\'s connection, and what is kept on the phone. The last launches are kept too. '
         'Clear starts afresh.',
     (context, _) => _netReport(context),
+    opens: true,
   ),
   _Tool(
     PixelIcon.hourglass,
@@ -241,12 +247,14 @@ final _tools = <_Tool>[
       icon: const PixelIconView(PixelIcon.hourglass),
       builder: (context) => const _DevelopStatsView(),
     ),
+    opens: true,
   ),
   _Tool(
     PixelIcon.imageFile,
     'Film Engine 2',
-    'The new film engine for photos (video stays as it is): Off, GPU (falling back to the CPU) or CPU only. '
-        "Shows how this phone's GPU check went and how each shot was made, to copy and send.",
+    'The film engine for photos (video stays on the old one): CPU (the default), GPU (Debug only, falls '
+        'back to the CPU) or Off (the old engine). Every shot\'s path, exposure and light, the live light '
+        'reading, the viewfinder\'s look, the GPU check and slow frames, kept across launches, to copy and send.',
     (context, _) => showWin98Window<void>(
       context,
       title: 'Film Engine 2',
@@ -254,13 +262,14 @@ final _tools = <_Tool>[
       icon: const PixelIconView(PixelIcon.imageFile),
       builder: (context) => const _Fe2View(),
     ),
-    on: (_) => Fe2Engine.mode != Fe2Mode.off,
+    opens: true,
   ),
   _Tool(
     PixelIcon.camera,
     'Camera Log',
     'Recent camera session events: opens, closes, errors. Screenshot it when the viewfinder misbehaves.',
     (context, _) => showCameraLog(context),
+    opens: true,
   ),
   _Tool(
     PixelIcon.imageFile,
@@ -287,6 +296,7 @@ final _tools = <_Tool>[
     'Crash Reports',
     'Crashes kept on this phone, newest first. Copy them into a message.',
     (context, _) => showCrashReports(context),
+    opens: true,
   ),
   _Tool(
     PixelIcon.rabbit,
@@ -636,17 +646,46 @@ class _Fe2View extends StatefulWidget {
 }
 
 class _Fe2ViewState extends State<_Fe2View> {
-  bool _checking = false;
+  bool _busy = false;
+  var _tab = Fe2Section.shots;
 
-  /// The Memory Test's text while it runs and after (null: the report).
+  /// The Memory Test's text while it runs and after (null: the tab).
   String? _test;
+  late final Timer _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    // (the queue and the viewfinder's light are live)
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _tick.cancel();
+    super.dispose();
+  }
+
+  Future<void> _work(Future<void> Function() f) async {
+    setState(() => _busy = true);
+    try {
+      await f();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _button(String label, VoidCallback? onPressed) => Padding(
+    padding: const EdgeInsets.only(left: 6),
+    child: Win98Button(minWidth: 56, onPressed: onPressed, child: Text(label)),
+  );
 
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<int>(
       valueListenable: Fe2Engine.changed,
       builder: (context, _, _) {
-        final text = _test ?? Fe2Engine.report();
+        final text = _test ?? Fe2Engine.report(_tab);
         return Padding(
           padding: const EdgeInsets.all(8),
           child: Column(
@@ -655,7 +694,7 @@ class _Fe2ViewState extends State<_Fe2View> {
             children: [
               Row(
                 children: [
-                  for (final m in Fe2Mode.values) ...[
+                  for (final m in const [Fe2Mode.cpu, Fe2Mode.gpu, Fe2Mode.off]) ...[
                     Win98Button(
                       minWidth: 64,
                       onPressed: () async {
@@ -669,57 +708,65 @@ class _Fe2ViewState extends State<_Fe2View> {
                 ],
               ),
               const SizedBox(height: 8),
+              Win98TabStrip(
+                tabs: [for (final t in Fe2Section.values) Win98Tab(t.label)],
+                selected: _tab.index,
+                onSelect: (i) => setState(() {
+                  _tab = Fe2Section.values[i];
+                  _test = null;
+                }),
+              ),
               Win98Bevel(
                 style: BevelStyle.window,
                 padding: const EdgeInsets.all(8),
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 260),
+                  constraints: const BoxConstraints(minHeight: 120, maxHeight: 260),
                   child: SingleChildScrollView(child: Text(text, style: W98.text.copyWith(fontSize: 10))),
                 ),
               ),
               const SizedBox(height: 8),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
+              Wrap(
+                alignment: WrapAlignment.end,
+                runSpacing: 6,
                 children: [
-                  Win98Button(
-                    minWidth: 64,
-                    onPressed: _checking
-                        ? null
-                        : () async {
-                            setState(() => _checking = true);
-                            await Fe2Engine.recheck();
-                            if (mounted) setState(() => _checking = false);
-                          },
-                    child: Text(_checking ? 'Checking...' : 'Check GPU'),
-                  ),
-                  const SizedBox(width: 6),
-                  Win98Button(
-                    minWidth: 64,
-                    onPressed: _checking
-                        ? null
-                        : () async {
-                            if (_test != null) return setState(() => _test = null);
-                            setState(() {
-                              _checking = true;
+                  if (_tab == Fe2Section.shots)
+                    _button('Clear', _busy ? null : () => unawaited(_work(Fe2Engine.clearLog))),
+                  if (_tab == Fe2Section.light)
+                    _button(
+                      _busy ? 'Reading...' : 'Read Now',
+                      _busy ? null : () => unawaited(_work(Fe2Engine.readLight)),
+                    ),
+                  if (_tab == Fe2Section.engine) ...[
+                    _button(
+                      _busy && _test == null ? 'Checking...' : 'Check GPU',
+                      _busy ? null : () => unawaited(_work(Fe2Engine.recheck)),
+                    ),
+                    _button(
+                      _test != null && !_busy ? 'Back' : 'Memory Test',
+                      _busy
+                          ? null
+                          : () {
+                              if (_test != null) return setState(() => _test = null);
                               _test = 'Memory Test: running (about a minute; keep the app open)...';
-                            });
-                            final r = await Fe2Engine.memoryTest((t) {
-                              if (mounted) setState(() => _test = 'Memory Test: $t...');
-                            });
-                            if (mounted) {
-                              setState(() {
-                                _checking = false;
-                                _test = r;
-                              });
-                            }
-                          },
-                    child: Text(_test != null && !_checking ? 'Report' : 'Memory Test'),
-                  ),
-                  const SizedBox(width: 6),
-                  Win98Button(
-                    minWidth: 64,
-                    onPressed: () => unawaited(Clipboard.setData(ClipboardData(text: text))),
-                    child: const Text('Copy'),
+                              unawaited(
+                                _work(() async {
+                                  final r = await Fe2Engine.memoryTest((t) {
+                                    if (mounted) setState(() => _test = 'Memory Test: $t...');
+                                  });
+                                  if (mounted) setState(() => _test = r);
+                                }),
+                              );
+                            },
+                    ),
+                  ],
+                  if (_tab == Fe2Section.frames)
+                    _button('Clear', () {
+                      Fe2Jank.clear();
+                      setState(() {});
+                    }),
+                  _button(
+                    'Copy All',
+                    () => unawaited(Clipboard.setData(ClipboardData(text: _test ?? Fe2Engine.report()))),
                   ),
                 ],
               ),
@@ -964,7 +1011,7 @@ class _DebugMenu extends ConsumerStatefulWidget {
 /// A tool left out lands in Other.
 final _groups = <(String, List<String>)>[
   ('Performance', ['Run Speed Test', 'Performance Report', 'Quality Manager', 'FPS Counter', 'Slow Motion']),
-  ('Darkroom', ['Darkroom Development', 'Develop Everything Now', 'Development Stats']),
+  ('Darkroom', ['Darkroom Development', 'Develop Everything Now', 'Development Stats', 'Film Engine 2']),
   ('Pro & Unlocks', ['Darkroom Pro', 'Refill Film & Battery', 'Unlock All Skins']),
   ('Party Roll', ['Network Report', 'Party Roll Moderator']),
   ('Speed Test Switches', [for (final (name, _, _) in _speedTests) name]),
@@ -1170,7 +1217,7 @@ class _DebugMenuState extends ConsumerState<_DebugMenu> {
                   tool == null
                       ? (_folder != null && _open.contains(_folder) ? 'Collapse' : 'Expand')
                       : on == null
-                      ? 'Run'
+                      ? (tool.opens ? 'Open' : 'Run')
                       : (on ? 'Turn Off' : 'Turn On'),
                 ),
               ),

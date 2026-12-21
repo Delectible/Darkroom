@@ -53,7 +53,8 @@ class PhotoJob {
   });
 
   /// Developed by Film Engine 2 (Debug switch for now; Fe2Engine), with the
-  /// light source the phone measured (Fe2App.lights), if it said.
+  /// The light the phone measured (Fe2Light.measured: kelvin and tint), if
+  /// it said (or a named light, Fe2Pack.lights, from before 2.6.8).
   final bool fe2;
   final String? light;
 

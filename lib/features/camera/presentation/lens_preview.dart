@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/processing/crop_math.dart';
 import '../../../core/processing/filter_glass.dart';
+import '../../../core/shaders/fe2_viewfinder.dart';
 import '../../cameras/domain/camera_spec.dart';
+import '../application/camera_ui_state.dart';
 import '../application/lens_controller.dart';
 
 /// The lens on the camera, over the live viewfinder (shaders/lens.frag as an
@@ -42,7 +44,9 @@ class GlassPreview extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final on = ref.watch(filmLensProvider) == LensKind.colorFilter;
+    // (Film Engine 2's glass is in its look: LiveLookPreview's LUT)
+    final fe2 = Fe2ViewKey.of(ref.watch(activeSpecProvider).id, null, 'day') != null;
+    final on = ref.watch(filmLensProvider) == LensKind.colorFilter && !fe2;
     return LensFilter(
       lens: on ? LensKind.colorFilter : LensKind.standard,
       glass: on ? ref.watch(filterGlassProvider) : null,

@@ -99,6 +99,10 @@ class Fe2MemoryTest {
         i.dispose();
       }
     });
+    // (the engine hands over frame timings about once a second: wait for
+    // the last steps' frames, or they show as "no frames")
+    progress('collecting the last frames');
+    await Future<void>.delayed(const Duration(milliseconds: 2500));
     final report = Fe2Jank.report();
     final lines = [
       for (final k in kinds) report.firstWhere((l) => l.startsWith('  $k:'), orElse: () => '  $k: no frames'),

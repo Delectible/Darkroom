@@ -62,7 +62,11 @@ void main(List<String> args) {
       final pk = packFor(sizes?[i] ?? 1);
       final o = Fe2Cpu.develop(pk, pk.stocks[id]!, shot, rgb, w, h, meter, seed: 7, grainScale: scales[i]);
       final im = img.Image.fromBytes(width: w, height: h, bytes: o.buffer, numChannels: 3);
-      if (i == 0) File('${out.path}/${id}_full.jpg').writeAsBytesSync(img.encodeJpg(im, quality: 92));
+      if (i == 0) {
+        final png = env['PNG'] == '1';
+        File('${out.path}/${id}_full.${png ? 'png' : 'jpg'}')
+            .writeAsBytesSync(png ? img.encodePng(im) : img.encodeJpg(im, quality: 92));
+      }
       final c = img.copyCrop(im, x: cx, y: cy, width: cropSize, height: cropSize);
       img.compositeImage(row, c, dstX: i * (cropSize + 8), dstY: 28);
       img.drawString(

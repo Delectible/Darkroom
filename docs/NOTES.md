@@ -548,6 +548,41 @@ it on carries `PhotoJob.fe2` (and the light, `PhotoJob.light`).
   blur and the shared/own mix are linear, so the same field; only the
   outer ~12 px differ, no clamp at the frame's edge; the GPU keeps its two
   passes). A Soft 400 print: 13.9 -> 10.0 s on x86.
+- 2.6.9 the CPU's fast way (`Fe2Fast`, `fe2_fast.dart`; the owner: as
+  fast as possible at a 98% match). The same `Fe2Program` chain, but the
+  device only writes the passes down and then pulls the print row by row
+  from the scanner back: a pass keeps a few rows (as many as the blurs
+  after it reach), not a 85 MB image; only what a shrunk copy or the
+  lens's remap reads is kept whole (2 images at most, 162 MB against
+  ~500). The curves (film, print, scanner, logs, sRGB) are tables read
+  with a straight line between steps (a value outside one is worked out
+  in full), blurs are four floats at a time, the grain is read straight
+  from the blurred tile. Every hot loop is a small function of its own
+  (`@pragma('vm:never-inline')`): inside a big function Dart's compiler
+  ran out of registers and the same loop was 3x slower. Wide blurs come
+  from a copy half the lab's size again (`Fe2CpuWays.coarse`,
+  `Fe2Program._lowBlur`; the blur's width less what the shrink and read
+  back add). Then the back of the chain (after the last whole pass: film
+  sharpness, exposure, curves, grain, print, scan; two thirds of the
+  work) runs in strips side by side, an isolate each with a copy of its
+  rows (`bytesBanded`; the very same picture as one strip).
+  `Fe2Engine.strips`: half the cores shared between the prints
+  developing, at most 4, one with little RAM. The metering copy runs on
+  it too (`metering`: all kept whole). Against the plain passes
+  (`Fe2CpuDevice`, still the reference for the lab, the GPU check and
+  `plain: true`): 12 stock x glass cases on two of the owner's photos, at
+  least 99.83% of values within one level, mean 0.01-0.06
+  (`tool/fe2_bench.dart ref|cmp`; `test/fe2_fast_test.dart` on the
+  fixtures, a 70x50 frame too). x86: a Soft 400 print 9.9 s -> 1.8 s on
+  one core, 1.1-1.4 s in 3 strips. Fails -> the plain passes -> the old
+  engine. Debug > Film Engine 2: the fourth button cycles Fast+strips /
+  Fast / Plain (`PrefKeys.fe2Cpu`); a shot's note says "CPU fast in 3
+  strips, 162 MB 2100 ms". Closing the app mid-print: nothing is written
+  until the finished file's rename, the strips die with the app, the shot
+  develops again from its raw at the next start.
+  Not done (ideas): the front's JPEG decode (pure Dart, 1.2-2.7 s on the
+  phones, already off the print's turn by `Fe2Ahead`) by the phone's own
+  decoder; the front half of the chain in strips.
 - Front at capture (`Fe2Ahead`): the darkroom's preview isolate now does
   Film Engine 2's front (decode, lens, scan size, meter) from the same
   decode and keeps it beside the raw (`<raw>.fe2`: header, meter copy,

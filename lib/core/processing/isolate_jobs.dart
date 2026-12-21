@@ -47,8 +47,13 @@ Future<PhotoResult> fe2BackInIsolate(
   Fe2Prepared p,
   String packJson,
   Uint8List? gpu,
-  String note,
-) => Isolate.run(() => Fe2Photo.back(job, p, packJson, gpu, note), debugName: 'fe2-back-${job.id}');
+  String note, {
+  int bands = 1,
+  bool plain = false,
+}) => Isolate.run(
+  () => Fe2Photo.back(job, p, packJson, gpu, note, bands: bands, plain: plain),
+  debugName: 'fe2-back-${job.id}',
+);
 
 /// Film Engine 2 all on the CPU (the background worker).
 Future<PhotoResult> fe2RunInIsolate(PhotoJob job, String packJson) =>

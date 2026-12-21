@@ -21,12 +21,15 @@ class Fe2CpuImage implements Fe2Image {
 /// Film Engine 2 on the CPU: every pass as plain Dart, the same maths as
 /// the shaders (shaders/fe2/*.frag). The fallback when the GPU can't, the
 /// metering copy, and the reference the GPU is tested against.
-class Fe2CpuDevice implements Fe2Device, Fe2Measure {
+class Fe2CpuDevice implements Fe2Device, Fe2Measure, Fe2CpuWays {
   Fe2CpuDevice({this.rest = 0});
 
   /// Rests this fraction of each pass's time after it (in an isolate), so a
   /// develop while the app is open never pins a core.
   final double rest;
+
+  @override
+  bool get coarse => false;
 
   /// Peak bytes of images alive at once (Development Stats).
   int peakBytes = 0;
@@ -586,9 +589,9 @@ class Fe2CpuDevice implements Fe2Device, Fe2Measure {
   /// this is the same field, but a 1024 x 1024 blur instead of a full-size
   /// one; only the outermost few pixels differ (no clamping at the frame's
   /// edge). The GPU keeps the two passes.
+  @override
   Fe2Image grainField(int ox, int oy, double rho, bool mono, double size, int width, int height) {
-    final r = (3 * size).ceil();
-    final bt = _blurredTiles[(size * 1e4).round()] ??= _blurTile(size, r);
+    final bt = blurredTile(size);
     final out = _alloc(width, height);
     final a = math.sqrt(rho), b = math.sqrt(1 - rho);
     final o = out.data;
@@ -615,6 +618,10 @@ class Fe2CpuDevice implements Fe2Device, Fe2Measure {
   }
 
   static final _blurredTiles = <int, Float32List>{};
+
+  /// The noise tile under a Gaussian of [size] px (cached per isolate).
+  static Float32List blurredTile(double size) =>
+      _blurredTiles[(size * 1e4).round()] ??= _blurTile(size, (3 * size).ceil());
 
   static Float32List _blurTile(double size, int r) {
     final u = Fe2Program.blurUniforms(1, 0, [size, size, size, size], r);

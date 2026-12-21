@@ -248,7 +248,9 @@ class Fe2Exposure {
 /// Film Engine 2's isolate side: before the GPU ([front]) and after it
 /// ([back]), or all on the CPU ([run]: the background worker). Whatever
 /// goes wrong, a shot still comes out: the CPU if the GPU's picture fails
-/// the check, today's engine if Film Engine 2 itself fails.
+/// the check, the CPU's plain passes if its fast way fails, today's engine
+/// if Film Engine 2 itself fails. Nothing here leaves a file behind: a
+/// print cut short (the app closed) is made again from its raw file.
 class Fe2Photo {
   const Fe2Photo._();
 
@@ -274,8 +276,18 @@ class Fe2Photo {
   }
 
   /// The film from the GPU's picture ([gpu], RGBA) if it passes the check,
-  /// else on the CPU; then the rest. [note] says how the GPU went.
-  static PhotoResult back(PhotoJob job, Fe2Prepared p, String packJson, Uint8List? gpu, String note) {
+  /// else on the CPU; then the rest. [note] says how the GPU went. On the
+  /// CPU: the fast way (Fe2Fast), its back half in [bands] strips at once
+  /// (each an isolate), or the [plain] passes (Debug).
+  static Future<PhotoResult> back(
+    PhotoJob job,
+    Fe2Prepared p,
+    String packJson,
+    Uint8List? gpu,
+    String note, {
+    int bands = 1,
+    bool plain = false,
+  }) async {
     final st = p.stage;
     final t = Stopwatch()..start();
     var how = note;
@@ -302,9 +314,34 @@ class Fe2Photo {
       }
       if (!done) {
         final pack = Fe2Pack.parse(packJson);
-        st.data = Fe2Cpu.develop(
+        final stock = pack.stocks[p.stock]!;
+        Uint8List? out;
+        var way = 'plain';
+        if (!plain) {
+          try {
+            var peak = 0;
+            out = await Fe2Cpu.developBanded(
+              pack,
+              stock,
+              p.shot,
+              st.data,
+              st.width,
+              st.height,
+              p.meter,
+              seed: job.seed,
+              grainScale: p.grainScale,
+              bands: bands,
+              peak: (b) => peak = b,
+            );
+            way = 'fast${bands > 1 ? ' in $bands strips' : ''}, ${peak >> 20} MB';
+          } catch (e) {
+            way = 'plain (fast failed: $e)';
+          }
+        }
+        // (the plain passes: one after another, with room left for the screen)
+        out ??= Fe2Cpu.develop(
           pack,
-          pack.stocks[p.stock]!,
+          stock,
           p.shot,
           st.data,
           st.width,
@@ -312,10 +349,10 @@ class Fe2Photo {
           p.meter,
           seed: job.seed,
           grainScale: p.grainScale,
-          // (the app is open: leave the cores room for the screen)
           device: Fe2CpuDevice(rest: 0.25),
         );
-        how = '$how; CPU ${t.elapsedMilliseconds} ms';
+        st.data = out;
+        how = '$how; CPU $way ${t.elapsedMilliseconds} ms';
       }
     } catch (e) {
       // Film Engine 2 itself failed: today's engine on the same frame.
@@ -333,7 +370,7 @@ class Fe2Photo {
   }
 
   /// Film Engine 2 all on the CPU (no GPU here: the background worker).
-  static PhotoResult run(PhotoJob job, String packJson) {
+  static Future<PhotoResult> run(PhotoJob job, String packJson) async {
     final Fe2Prepared? p;
     try {
       p = front(job, packJson);

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:darkroom/core/processing/fe2/fe2_cpu.dart';
 import 'package:darkroom/core/processing/fe2/fe2_cpu_engine.dart';
 import 'package:darkroom/core/processing/fe2/fe2_math.dart';
 import 'package:darkroom/core/processing/fe2/fe2_pack.dart';
@@ -32,14 +33,33 @@ void main() {
       final stock = pack.stocks[c['stock']]!;
       final (src, w, h) = png('test/fixtures/fe2/${c['name']}_in.png');
       final (want, _, _) = png('test/fixtures/fe2/${c['name']}_out.png');
-      final (meter, _, _, _) = Fe2Cpu.measure(pack, stock, shot, src, w, h, proxy: c['proxy'] as int);
+      final (meter, _, _, _) = Fe2Cpu.measure(
+        pack,
+        stock,
+        shot,
+        src,
+        w,
+        h,
+        proxy: c['proxy'] as int,
+        plain: true,
+      );
       final m = c['meter'] as Map<String, dynamic>;
       expect(meter.ref, closeTo((m['ref'] as num).toDouble(), 2e-4), reason: 'ref');
       for (var k = 0; k < 3; k++) {
         expect(meter.mean[k], closeTo(((m['mean'] as List)[k] as num).toDouble(), 1e-4), reason: 'mean');
       }
       expect(meter.white, closeTo((m['white'] as num).toDouble(), 2e-4), reason: 'white');
-      final got = Fe2Cpu.develop(pack, stock, shot, src, w, h, meter, seed: c['seed'] as int);
+      final got = Fe2Cpu.develop(
+        pack,
+        stock,
+        shot,
+        src,
+        w,
+        h,
+        meter,
+        seed: c['seed'] as int,
+        device: Fe2CpuDevice(),
+      );
       var worst = 0, sum = 0, off = 0;
       for (var i = 0; i < got.length; i++) {
         final d = (got[i] - want[i]).abs();

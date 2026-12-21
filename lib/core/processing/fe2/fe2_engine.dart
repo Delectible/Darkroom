@@ -38,6 +38,18 @@ enum Fe2Mode {
   final String label;
 }
 
+/// How the CPU makes a print (Debug): the fast way with its back half in
+/// strips side by side, the fast way on one core, or the plain passes (the
+/// reference the other two are checked against).
+enum Fe2CpuWay {
+  strips('Fast+strips'),
+  fast('Fast'),
+  plain('Plain');
+
+  const Fe2CpuWay(this.label);
+  final String label;
+}
+
 /// Debug > Film Engine 2's tabs.
 enum Fe2Section {
   shots('Shots'),
@@ -117,6 +129,27 @@ class Fe2Engine {
     _mode = m;
     await prefs?.setString(PrefKeys.fe2, m.name);
   }
+
+  static Fe2CpuWay get cpuWay =>
+      _cpuWay ??= Fe2CpuWay.values.asNameMap()[prefs?.getString(PrefKeys.fe2Cpu)] ?? Fe2CpuWay.strips;
+  static Fe2CpuWay? _cpuWay;
+  static Future<void> setCpuWay(Fe2CpuWay w) async {
+    _cpuWay = w;
+    await prefs?.setString(PrefKeys.fe2Cpu, w.name);
+  }
+
+  /// Strips a CPU print starting now is cut into: the cores not spoken for
+  /// (half the phone's, shared between the prints developing), at most 4;
+  /// one with little RAM (each strip holds a copy of its rows).
+  static int get strips => stripsFor(
+    cpuWay,
+    cores: Platform.numberOfProcessors,
+    developing: _turns.running,
+    lowRam: DeviceMemory.low,
+  );
+
+  static int stripsFor(Fe2CpuWay way, {required int cores, required int developing, bool lowRam = false}) =>
+      way != Fe2CpuWay.strips || lowRam ? 1 : ((cores ~/ 2) ~/ math.max(1, developing)).clamp(1, 4);
 
   /// The longest a GPU picture may take.
   static const timeout = Duration(seconds: 30);
@@ -335,7 +368,11 @@ class Fe2Engine {
     if (p == null) return renderPhotoInIsolate(job);
     final (gpu, note) = mode == Fe2Mode.gpu ? await _onGpu(job, p) : (null, 'CPU only');
     final jb = Fe2Jank.start('back');
-    final r = await Fe2Jank.step('back (isolate)', () => fe2BackInIsolate(job, p!, json, gpu, note));
+    final bands = strips;
+    final r = await Fe2Jank.step(
+      'back (isolate)',
+      () => fe2BackInIsolate(job, p!, json, gpu, note, bands: bands, plain: cpuWay == Fe2CpuWay.plain),
+    );
     Fe2Jank.end(jb);
     Fe2Jank.lasting('3 s after', const Duration(seconds: 3));
     if (gpu != null && (r.engine ?? '').contains(Fe2Engines.rejected)) {
@@ -477,6 +514,8 @@ class Fe2Engine {
       ].join('\n'),
       Fe2Section.engine => [
         'Film Engine 2: ${mode.label}${mode == Fe2Mode.cpu ? ' (default)' : ''}',
+        'On the CPU: ${cpuWay.label}${cpuWay == Fe2CpuWay.strips ? ' (default)' : ''}; '
+            'a print starting now: $strips strip${strips == 1 ? '' : 's'}',
         'Prints at once: up to $atOnce (cores ${Platform.numberOfProcessors}, '
             'RAM ${DeviceMemory.gb?.toStringAsFixed(1) ?? '?'} GB${DeviceMemory.low ? ', low' : ''}); '
             'now $running developing, $waiting waiting',

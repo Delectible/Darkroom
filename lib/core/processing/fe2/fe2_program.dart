@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'fe2_cpu.dart';
 import 'fe2_device.dart';
 import 'fe2_math.dart';
 import 'fe2_noise.dart';
@@ -16,6 +15,17 @@ abstract class Fe2Measure {
 
   /// 99.5th percentile of the scanner's luminance before its white lift.
   double white(Fe2Image v1, Fe2Image v2, double sharpen, List<double> lb);
+}
+
+/// What a CPU device does its own way.
+abstract class Fe2CpuWays {
+  /// A grain field (the noise pass and its Gaussian) in one go, from a
+  /// copy of the noise tile blurred once per size.
+  Fe2Image grainField(int ox, int oy, double rho, bool mono, double size, int width, int height);
+
+  /// The wide blurs (glows, halation, undo_phone's) from a smaller copy
+  /// than the lab's rule (Fe2Program.factor) asks for.
+  bool get coarse;
 }
 
 /// Film Engine 2's chain, written once for both devices (the lab's
@@ -46,6 +56,11 @@ class Fe2Program {
   final bool flat;
 
   late final int w = f.width, h = f.height;
+
+  late final bool _coarse = () {
+    final Object dv = d;
+    return dv is Fe2CpuWays && dv.coarse;
+  }();
 
   /// Shrink factor for a blur of [sigma] px (ops.factor).
   static int factor(double sigma) {
@@ -105,7 +120,18 @@ class Fe2Program {
   /// image and its shrink factor (consumers read it back bilinearly).
   (Fe2Image, int) wide(Fe2Image img, double sigma) {
     if (sigma < 0.25 || flat) return (img, 1);
-    final k = factor(sigma);
+    var k = factor(sigma);
+    var s = sigma / k;
+    if (_coarse) {
+      // the fast CPU device: half the lab's size again where the blur
+      // stays 1.5 px or more there, its width less what the shrink (a
+      // box) and the read back (a tent) add themselves
+      k = 1;
+      while (sigma / (2 * k) >= 1.5 && k < 16) {
+        k *= 2;
+      }
+      s = k == 1 ? sigma : math.sqrt(sigma * sigma - (k * k - 1) / 12 - k * k / 6) / k;
+    }
     var low = img;
     if (k > 1) {
       low = _run(
@@ -116,7 +142,6 @@ class Fe2Program {
         (img.height + k - 1) ~/ k,
       );
     }
-    final s = sigma / k;
     final out = gauss(low, [s, s, s, s]);
     if (!identical(low, img) && !identical(out, low)) d.free(low);
     return (out, k);
@@ -304,8 +329,8 @@ class Fe2Program {
     if (withGrain) {
       Fe2Image field(int k, double size) {
         final (ox, oy) = Fe2Noise.offset(seed, k);
-        final cpu = d;
-        if (cpu is Fe2CpuDevice && size >= 0.25) {
+        final Object cpu = d;
+        if (cpu is Fe2CpuWays && size >= 0.25) {
           return cpu.grainField(ox, oy, st.grainShared, n == 1, size, w, h);
         }
         final z = _run(

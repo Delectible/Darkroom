@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'fe2_cpu.dart';
+import 'fe2_fast.dart';
 import 'fe2_math.dart';
 import 'fe2_pack.dart';
 import 'fe2_program.dart';
@@ -27,6 +28,7 @@ class Fe2Cpu {
     int width,
     int height, {
     int? proxy,
+    bool plain = false,
   }) {
     final f = factor(pack, width, height, proxy: proxy);
     final lw = (width + f - 1) ~/ f, lh = (height + f - 1) ~/ f;
@@ -55,14 +57,21 @@ class Fe2Cpu {
         small[q + 2] = b * inv;
       }
     }
-    final dev = Fe2CpuDevice();
     final frame = Fe2Frame(pack, stock, shot, lw, lh);
+    if (!plain) {
+      final fast = Fe2Fast(lw, lh, metering: true);
+      final prog = Fe2Program(fast, frame, seed: 0, measure: fast, grain: false);
+      final (out, meter) = prog.render(fast.linear(small), linear: true);
+      return (meter, fast.bytes(out), lw, lh);
+    }
+    final dev = Fe2CpuDevice();
     final prog = Fe2Program(dev, frame, seed: 0, measure: dev, grain: false);
     final (out, meter) = prog.render(dev.linear(small, lw, lh), linear: true);
     return (meter, dev.bytes(out), lw, lh);
   }
 
-  /// The whole frame on the CPU: 8-bit RGB out, the same size.
+  /// The whole frame on the CPU: 8-bit RGB out, the same size. The fast
+  /// way (Fe2Fast) unless a [device] asks for the plain passes.
   static Uint8List develop(
     Fe2Pack pack,
     Fe2Stock stock,
@@ -74,10 +83,49 @@ class Fe2Cpu {
     required int seed,
     double grainScale = 1,
     Fe2CpuDevice? device,
+    double rest = 0,
+    bool coarse = true,
+    void Function(int peakBytes)? peak,
+    Map<String, int>? profile,
   }) {
-    final dev = device ?? Fe2CpuDevice();
     final frame = Fe2Frame(pack, stock, shot, width, height, grainScale: grainScale);
-    final (out, _) = Fe2Program(dev, frame, seed: seed, meter: meter).render(dev.source(rgb, width, height));
-    return dev.bytes(out);
+    if (device == null) {
+      final fast = Fe2Fast(width, height, rest: rest, coarse: coarse)..profile = profile;
+      final (out, _) = Fe2Program(fast, frame, seed: seed, meter: meter).render(fast.source(rgb));
+      final res = fast.bytes(out);
+      peak?.call(fast.peakBytes);
+      return res;
+    }
+    final (out, _) = Fe2Program(
+      device,
+      frame,
+      seed: seed,
+      meter: meter,
+    ).render(device.source(rgb, width, height));
+    return device.bytes(out);
+  }
+
+  /// [develop] the fast way with the back of the chain in [bands] strips,
+  /// each in its own isolate (Fe2Fast.bytesBanded).
+  static Future<Uint8List> developBanded(
+    Fe2Pack pack,
+    Fe2Stock stock,
+    Fe2Shot shot,
+    Uint8List rgb,
+    int width,
+    int height,
+    Fe2Meter meter, {
+    required int seed,
+    required int bands,
+    double grainScale = 1,
+    double rest = 0,
+    void Function(int peakBytes)? peak,
+  }) async {
+    final frame = Fe2Frame(pack, stock, shot, width, height, grainScale: grainScale);
+    final fast = Fe2Fast(width, height, rest: rest);
+    final (out, _) = Fe2Program(fast, frame, seed: seed, meter: meter).render(fast.source(rgb));
+    final res = await fast.bytesBanded(out, bands);
+    peak?.call(fast.peakBytes);
+    return res;
   }
 }

@@ -692,11 +692,12 @@ class _Fe2ViewState extends State<_Fe2View> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
+              Wrap(
+                runSpacing: 6,
                 children: [
                   for (final m in const [Fe2Mode.cpu, Fe2Mode.gpu, Fe2Mode.off]) ...[
                     Win98Button(
-                      minWidth: 64,
+                      minWidth: 56,
                       onPressed: () async {
                         await Fe2Engine.setMode(m);
                         Fe2Engine.changed.value++;
@@ -705,6 +706,16 @@ class _Fe2ViewState extends State<_Fe2View> {
                     ),
                     const SizedBox(width: 6),
                   ],
+                  // (how the CPU makes a print: tap to change)
+                  Win98Button(
+                    minWidth: 64,
+                    onPressed: () async {
+                      const ways = Fe2CpuWay.values;
+                      await Fe2Engine.setCpuWay(ways[(Fe2Engine.cpuWay.index + 1) % ways.length]);
+                      Fe2Engine.changed.value++;
+                    },
+                    child: Text(Fe2Engine.cpuWay.label),
+                  ),
                 ],
               ),
               const SizedBox(height: 8),

@@ -65,7 +65,7 @@ class Fe2Probe {
       for (final st in pack.stocks.values) {
         final glass = st.glass.keys.elementAt(k++ % st.glass.length);
         for (final shot in [const Fe2Shot(ev: 12), Fe2Shot(ev: 10, light: 'tungsten', glass: glass)]) {
-          final (meter, _, _, _) = Fe2Cpu.measure(pack, st, shot, rgb, fw, fh, proxy: 16);
+          final (meter, _, _, _) = Fe2Cpu.measure(pack, st, shot, rgb, fw, fh, proxy: 16, plain: true);
           final want = Fe2Cpu.develop(pack, st, shot, rgb, fw, fh, meter, seed: 7, device: Fe2CpuDevice());
           final frame = Fe2Frame(pack, st, shot, fw, fh);
           final (img, _) = Fe2Program(

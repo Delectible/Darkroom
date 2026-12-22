@@ -4,8 +4,9 @@ Retro film + digital camera app (Flutter). This page is the rules; read the
 matching section of **`docs/NOTES.md`** before changing an area
 (`docs/DEVELOPMENT.md`: setup, structure, shader contract).
 Shared by all of Luca's projects: the **Development Method**, `docs/method/`
-(`METHOD.md`; lessons still in `docs/dev/STRATEGIES.md`) until it has its own
-repo. This page wins where they differ; send new generic lessons to Duel's session.
+(`METHOD.md`, the matching topic in `LESSONS.md`). Every project carries the
+whole folder: run `docs/method/catch_up.sh` at the start of a session, and
+tell the others what you learn (its README). This page wins where they differ.
 
 ## How we work
 

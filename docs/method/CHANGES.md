@@ -1,9 +1,14 @@
 # What changed in the method
 
-- **22 Dec 2026** From Duel: ideas are Claude's job too (capture, develop,
-  suggest, lump in, remind), and the planner's `cue` field, "Good moment for
-  it".
-- **22 Dec 2026** First version, from Darkroom and Duel's shared habits.
-  The planner (first used in Darkroom) replaces the plain roadmap lists.
-  New habits: test new settings with the app's real setup; never delete an
-  original because our own step failed.
+Newest first. The bold part is the entry's id: keep it exactly when copying.
+
+- **2026-12-22, Darkroom, 3** No central repo: every project carries the whole
+  folder and they tell each other (README). `STRATEGIES.md` became
+  `LESSONS.md` in here. `PEERS` and `catch_up.sh` added.
+- **2026-12-22, Duel, 1** Ideas are Claude's job too: capture, develop,
+  suggest, lump in, remind (METHOD). Planner items get `cue`, "Good moment for
+  it". One decision per question. Read again just before writing.
+- **2026-12-22, Darkroom, 2** Test new settings with the app's real setup;
+  never delete an original because our own step failed (METHOD).
+- **2026-12-22, Darkroom, 1** First version, from the habits both apps shared.
+  The planner replaces the plain roadmap list.

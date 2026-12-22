@@ -1,10 +1,7 @@
-# Shared strategies (Duel and Darkroom)
+# Lessons
 
-Generic habits that work for Luca's apps. The same file lives in both
-repos (Duel: `docs/dev/STRATEGIES.md`; Darkroom: `docs/dev/STRATEGIES.md`);
-when either session learns a new generic one, it adds it here and sends it
-to the other session (`send_message`), which copies it in. App-specific
-lessons stay in each repo's own lessons file.
+By topic. True for more than one project; app-specific ones stay in each
+project's notes. How they travel: `README.md`.
 
 ## Working with Luca
 - Short, plain replies. Ask clarifying questions before big revisions as

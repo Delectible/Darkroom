@@ -13,7 +13,7 @@
 5. **Prove.** Checked here first (tests, screenshots, measurements), then
    one build for the whole batch.
 6. **Learn.** Results go back on the planner, phone checks under "Try on
-   your phone", generic lessons into this method.
+   your phone", generic lessons into this method and to the other projects.
 
 ## Ideas are Claude's job too
 - **Capture:** an idea, wish or loose end goes on the planner the same turn.
@@ -46,7 +46,8 @@ Each project's CLAUDE.md says exactly what these do there.
 - `docs/NOTES.md`: how each area works and why; read the section first.
 - `docs/CHANGELOG.md`: every request, numbered.
 - **The planner**: what's next. Not in the repo.
-- **This method**: whatever is true for more than one project.
+- **This method** (`docs/method/`, the same in every project): whatever is
+  true for more than one project.
 
 ## Habits
 - As few builds as possible; each one answers several questions.

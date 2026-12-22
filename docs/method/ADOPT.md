@@ -1,6 +1,10 @@
 # Adopting the method in a project
 
-Say: "set this project up with our development method". Claude then:
+Say: "set this project up with our development method, take it from
+Darkroom" (or any project that has it). Claude then:
+
+0. Copies `docs/method/` whole from there, adds this project to `PEERS`, and
+   tells the other sessions, so they add it too.
 
 1. Reads what's there first: CLAUDE.md, docs, open lists, recent history.
 2. Fills in `templates/CLAUDE.md`, merging it with an existing one. Project

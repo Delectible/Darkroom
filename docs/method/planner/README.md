@@ -40,9 +40,12 @@ is "next": its questions are the ones shown under For you.
 "Carry out the planner": items with status go, in order. Set doing, build
 from the item alone, unanswered questions use the pick. Then check (needs
 his phone) or done, with `doneAt` and a claudeNote.
+Nothing marked go? Propose a batch (what's next, what pairs well) and wait.
+One decision per `asks` doc, never several in one.
 
 ## Writing safely
-- Always pass `if_version`, and `update` only the fields that change.
+- Read again just before writing (long jobs: he may have edited meanwhile),
+  always pass `if_version`, and `update` only the fields that change.
 - He edits live. If a field is in `edited` since the last read, build on
   his words and say so in claudeNote; never replace them silently.
 - Remove by status trash / `gone`, never delete.

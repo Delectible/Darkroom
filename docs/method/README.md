@@ -17,7 +17,8 @@ in one project isn't made in the next.
 ## How it stays one thing
 
 - **One home.** The method lives in its own repo (planned: `dev-method`,
-  private). Projects don't keep copies: their CLAUDE.md says where it is.
+  private). Each project keeps one read-only copy of `METHOD.md`, refreshed
+  from there, so a session that can't reach the repo still has the rules.
 - **Start of a session:** attach and pull it, read `METHOD.md`, and read
   `CHANGES.md` since the last time.
 - **Learned something generic:** write it here in the same session (a line

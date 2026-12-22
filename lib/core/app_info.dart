@@ -9,7 +9,7 @@ class AppInfo {
   /// What changed in this build, in plain words: Google Play's "What's new"
   /// (tool/play/whats_new.py). Replace it every build.
   static const latest =
-      "A photo that won't develop keeps its original and tries again later. The corkboard says when your prints "
+      'Photos that fail to develop keep their original and are tried again. The corkboard says when your prints '
       'will be ready. Developing goes easier on a warm phone.';
 
   /// Help > About: the main ideas of each version, a few words each.

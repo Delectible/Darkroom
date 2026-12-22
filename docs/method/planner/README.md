@@ -15,7 +15,8 @@ is "next": its questions are the ones shown under For you.
 - `items/<slug>`: title, summary, area, when (a group key, "" = not placed),
   status (idea, go, doing, check = try on phone, done, parked, trash), who
   (claude / you), size (S/M/L), order (number), plan / limits / consider /
-  finish (plain text, one point a line), at, doneAt. Page-written:
+  finish / cue (plain text, one point a line; cue = the good moment for it
+  and what it pairs with), at, doneAt. Page-written:
   editedAt, edited {field: time}, seenAt, fromYou.
 - `asks/<slug>`: item, q, why, options [{label, note}], pick (Claude's
   recommendation, must match a label), answer, said (own words), gone.

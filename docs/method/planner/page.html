@@ -190,7 +190,7 @@ let CFG={name:document.title,groups:[{key:'now',name:'Next',blurb:''},{key:'late
 let WHEN=[],AREAS=[],PHONES=[],cfgSig='';
 const SIZES={S:'Small',M:'Medium',L:'Large'};
 const STAT={idea:'Idea',go:'Go',doing:'Being built',check:'Try it',done:'Done',parked:'Parked',trash:'Removed'};
-const PTS=[['plan','Plan','How Claude would build it, step by step.'],['limits','Limits','What it can’t do, or what gets in the way.'],['consider','Worth knowing','Costs, risks and choices.'],['finish','Done when','How we both know it’s finished.']];
+const PTS=[['plan','Plan','How Claude would build it, step by step.'],['limits','Limits','What it can’t do, or what gets in the way.'],['consider','Worth knowing','Costs, risks and choices.'],['finish','Done when','How we both know it’s finished.'],['cue','Good moment for it','When to bring it up, and what it pairs with.']];
 const KINDS={Idea:'What should it do, and how should it feel?',Bug:'What did you tap, what happened, and what did you expect?',Look:'Which screen or film, what’s off, and which way should it go? A screenshot helps a lot.',Question:'Ask anything. The answer comes back here.'};
 const SAY=['Show me options first','Keep it simple','Stronger','Subtler','Leave this part out','Looks right','Explain this more simply'];
 
@@ -204,7 +204,7 @@ const J=s=>{try{return JSON.parse(s)}catch{return null}};
 /* ---------- saving: every change goes to this device first, then to the shared store ---------- */
 const COLS=['items','asks','msgs','jots','meta'];
 const server={},live={},fails={};COLS.forEach(c=>{server[c]=new Map();fails[c]=0;});
-const LINES=new Set(['plan','limits','consider','finish']),WORDS=new Set(['title','summary','text','said','note']);
+const LINES=new Set(['plan','limits','consider','finish','cue']),WORDS=new Set(['title','summary','text','said','note']);
 const outbox=new Map(),busy=new Map(),timers=new Map(),mounted=new Set();
 let db=null,assets=null,dict=null,ro=false,phase='opening',slow=false;
 const OK='drm.o:';
@@ -417,7 +417,7 @@ function listRows(){const its=items(),asks=all('asks'),msgs=all('msgs'),jots=all
   if(UI.tab==='ideas'){
     const q=UI.q.trim().toLowerCase();
     if(q){const ws=q.split(/\s+/),hit=o=>ws.every(w=>o.toLowerCase().includes(w));
-      const f=its.filter(i=>i.status!=='trash'&&hit([i.title,i.summary,i.area,i.plan,i.limits,i.consider,i.finish,...msgs.filter(m=>m.item===i.id).map(m=>m.text)].join(' '))).sort(byOrder);
+      const f=its.filter(i=>i.status!=='trash'&&hit([i.title,i.summary,i.area,i.plan,i.limits,i.consider,i.finish,i.cue,...msgs.filter(m=>m.item===i.id).map(m=>m.text)].join(' '))).sort(byOrder);
       const n=jots.filter(j=>j.state!=='gone'&&hit(j.text||''));
       if(!f.length&&!n.length)return[emptyRow('q','Nothing matches “'+UI.q.trim()+'”.')];
       return[...f.map(i=>C(i)),...n.map(jotRow)];}

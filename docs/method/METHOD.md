@@ -15,6 +15,18 @@
 6. **Learn.** Results go back on the planner, phone checks under "Try on
    your phone", generic lessons into this method.
 
+## Ideas are Claude's job too
+- **Capture:** an idea, wish or loose end goes on the planner the same turn.
+  Search first; merge doubles.
+- **Develop:** sharpen older ideas as you learn. Each can be built from its
+  own text alone, and says what a good moment for it is (`cue`).
+- **Suggest:** with each batch, 1 to 3 new ideas that grew out of the work,
+  with a recommendation.
+- **Lump in:** before a batch, look for ideas touching the same screens or
+  code, and name them. Only what he marked Go gets built.
+- **Remind:** when an idea's moment comes, say so in a line or two.
+- **Keep it true:** statuses change in the same turn as the work.
+
 ## Talking with Luca
 - Short, plain replies, outcome first. He's often on his phone.
 - One clear question at the end when a decision is his, with a

@@ -8,7 +8,8 @@ data differ.
 Publish a copy of `page.html` (own `<title>`) with
 `capabilities: {"db":{},"user":{},"assets":{},"dictation":{}}`, icon
 `checklist`. Then write `meta/config`:
-`{name, areas:[…], devices:[…], groups:[{key,name,blurb}…]}`. The first group
+`{name, areas:[…], devices:[…], groups:[{key,name,blurb}…],
+versions:[newest first, 4 or so]}` (add each release: bug reports preselect it). The first group
 is "next": its questions are the ones shown under For you.
 
 ## Data (ArtifactData)
@@ -18,6 +19,10 @@ is "next": its questions are the ones shown under For you.
   finish / cue (plain text, one point a line; cue = the good moment for it
   and what it pairs with), at, doneAt. Page-written:
   editedAt, edited {field: time}, seenAt, fromYou.
+- A **bug** is an item with `kind: "bug"`: also sev ("3" can't use it, "2"
+  annoying, "1" small), often, device, version, report (pasted error report),
+  shots, steps (how to make it happen), cause, back (times it came back).
+  Same statuses: idea = open, check = fixed and waiting for his "Works".
 - `asks/<slug>`: item, q, why, options [{label, note}], pick (Claude's
   recommendation, must match a label), answer, said (own words), gone.
 - `msgs/<id>`: item, from (you / claude / page), text, quote, shots [asset
@@ -36,6 +41,12 @@ is "next": its questions are the ones shown under For you.
    changed): that's what shows as "New from Claude".
 5. A choice for him = an `asks` doc with a pick. No question that a
    sensible default settles.
+
+**Bugs in the round:** sharpen the title, fill steps, find the cause before
+writing a fix, and merge doubles. A sev 3 bug is raised with him the same
+turn, not left on the list. Bugs you find yourself go on it too. Pair small
+ones with the next batch that touches the same code. "Still happens" means the
+cause was wrong: look again, don't repeat the same fix.
 
 "Carry out the planner": items with status go, in order. Set doing, build
 from the item alone, unanswered questions use the pick. Then check (needs

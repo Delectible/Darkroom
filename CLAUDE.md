@@ -3,8 +3,9 @@
 Retro film + digital camera app (Flutter). This page is the rules; read the
 matching section of **`docs/NOTES.md`** before changing an area
 (`docs/DEVELOPMENT.md`: setup, structure, shader contract).
-Generic habits shared with Luca's other app (Duel): **`docs/dev/STRATEGIES.md`**
-(this page wins where they differ; send new generic lessons to Duel's session).
+Shared by all of Luca's projects: the **Development Method**, `docs/method/`
+(`METHOD.md`; lessons still in `docs/dev/STRATEGIES.md`) until it has its own
+repo. This page wins where they differ; send new generic lessons to Duel's session.
 
 ## How we work
 
@@ -46,12 +47,14 @@ Generic habits shared with Luca's other app (Duel): **`docs/dev/STRATEGIES.md`**
 - A middle-number bump (2.4 → 2.5): add the version's main ideas to
   `AppInfo.revisions` (Help > About in Darkroom 98) in the same change.
 - Commit messages plain: no session links, no Co-Authored-By.
-- Log requests in `docs/CHANGELOG.md` by number; new ideas go there and on
-  "the checklist": artifact **Darkroom Roadmap**,
-  https://claude.ai/artifact/KrvhMZrV3RUNie7YHxYewQ. Its items live in the
-  page's database (ArtifactData: `sections`, `items` with sec, pos, title,
-  details, notes, tag you/me, done); read and edit them there, never
-  republish over them. Finished items are removed.
+- Log requests in `docs/CHANGELOG.md` by number; ideas, questions and phone
+  checks go on the **Darkroom planner**:
+  https://claude.ai/artifact/6YsXSetHoyeNnzh25gZmJ6. Read
+  `docs/method/planner/README.md` first (data format, the round at the start
+  of a session, "carry out the planner"). Page changes: edit
+  `docs/method/planner/page.html`, run its `test.js`, publish with this
+  project's `<title>`; tell Duel's session. The old Darkroom Roadmap
+  (KrvhMZrV3RUNie7YHxYewQ) stays as it is until he says it can go.
 - Every ~3 main builds, remind him if the iPhone App Store is behind.
 
 ## Stores

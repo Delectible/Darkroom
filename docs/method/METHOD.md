@@ -1,0 +1,48 @@
+# The method
+
+## The loop
+1. **Jot.** Luca drops notes, bugs and ideas in the project's planner, any
+   time, in any wording.
+2. **Shape.** Claude sorts them: merges doubles, writes each idea's plan,
+   limits, things worth knowing and "done when", and turns every open
+   choice into a tap-to-answer question with a recommended pick.
+3. **Go.** Luca marks ideas Go, whenever.
+4. **Carry out.** On "carry out the planner", Claude builds the whole batch
+   without coming back for questions: the answers, picks and notes are
+   already there.
+5. **Prove.** Checked here first (tests, screenshots, measurements), then
+   one build for the whole batch.
+6. **Learn.** Results go back on the planner, phone checks under "Try on
+   your phone", generic lessons into this method.
+
+## Talking with Luca
+- Short, plain replies, outcome first. He's often on his phone.
+- One clear question at the end when a decision is his, with a
+  recommendation. Anything that can wait goes on the planner as a question.
+- Open-ended looks: 2 or 3 screenshots to choose from before building.
+- Say what wasn't checked. Never call a guess a fix.
+- Something new in the middle of a task joins the task.
+
+## Release words
+Each project's CLAUDE.md says exactly what these do there.
+- **push**: send the batch to testers. Nothing goes out without it.
+- **publish**: to the public. Always shows what will be sent first.
+
+## Where things live
+- `CLAUDE.md`: rules needed every session, and a map to the rest. Under
+  about 150 lines.
+- `docs/NOTES.md`: how each area works and why; read the section first.
+- `docs/CHANGELOG.md`: every request, numbered.
+- **The planner**: what's next. Not in the repo.
+- **This method**: whatever is true for more than one project.
+
+## Habits
+- As few builds as possible; each one answers several questions.
+- A bug fix comes with a test that fails without the fix.
+- A new setting, switch or list entry gets a test with the app's real
+  setup, not a stand-in. (Darkroom 2.6.9: a Debug switch missing from an
+  allowlist passed every test and failed every photo.)
+- Never delete someone's original because our own step failed.
+- Risky paths go behind a switch, off by default, with a fallback.
+- Work is committed as it goes; containers don't last.
+- Personal photos, keys and private details never enter a public repo.

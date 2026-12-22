@@ -105,6 +105,13 @@ lessons stay in each repo's own lessons file.
 - Flutter web (skwasm): text can be mis-measured after a window / DPR
   change; a debounced `reassembleApplication()` after `didChangeMetrics`
   fixes it.
+- Agent worktrees start from main, not the work branch: tell each agent
+  to merge the work branch first when it builds on unreleased work. Run
+  analyze right after every agent merge (two agents each added a widget
+  of the same name: the merge was "clean" and didn't compile).
+- Lock audit gains in with ceiling tests (reads/writes per server call,
+  no frames requested at rest per screen, widgets rebuilt per change), so
+  a regression fails the build.
 
 ## Flutter gotchas
 - Flutter `Image` resets its frame state on a provider change even with
@@ -123,6 +130,11 @@ lessons stay in each repo's own lessons file.
   `android:enableOnBackInvokedCallback="true"` for the back peek.
 - AnimatedSwitcher's default layoutBuilder is a loose Stack: children can
   take their intrinsic size; give it a tight one when size must hold.
+- A hidden spinner at opacity 0 still ticks: take it out of the tree.
+- Dart AOT: a hot loop inside a big function with many live values runs
+  ~3x slower (values spill to the stack); give each hot loop a small
+  function of its own (`@pragma('vm:never-inline')`), and keep typed lists
+  of one kind per loop (plain lists, not a mix with views).
 
 ## Docs as memory
 - Keep CLAUDE.md and the lessons current and lean as you go, not at the

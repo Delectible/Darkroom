@@ -54,7 +54,7 @@
   0.715200007,
   0.0722
  ],
- "source": "95d470e545cbb336",
+ "source": "cfab3165240725db",
  "stocks": {
   "instant": {
    "adjacency": 0.0,
@@ -683,11 +683,11 @@
     7.2
    ],
    "halation": [
-    0.75,
-    0.2,
-    0.025
+    1.5,
+    0.25,
+    0.0
    ],
-   "halation_um": 90.0,
+   "halation_um": 130.0,
    "id": "neon800t",
    "inhibit": [
     [

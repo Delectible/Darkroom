@@ -548,6 +548,11 @@ it on carries `PhotoJob.fe2` (and the light, `PhotoJob.light`).
   blur and the shared/own mix are linear, so the same field; only the
   outer ~12 px differ, no clamp at the frame's edge; the GPU keeps its two
   passes). A Soft 400 print: 13.9 -> 10.0 s on x86.
+- 2.6.10 Night 800T halation (stocks.py `halation`, per layer R/G/B, and
+  `halation_um`): 1.5 / 0.25 / 0 at 130 um, the owner's pick. The green
+  share sets the colour: raised along with the red, the glow turns yellow.
+  It is added for all light, not only highlights, so strong values lift
+  the whole frame (the 4x trial hazed a city view).
 - 2.6.9 the CPU's fast way (`Fe2Fast`, `fe2_fast.dart`; the owner: as
   fast as possible at a 98% match). The same `Fe2Program` chain, but the
   device only writes the passes down and then pulls the print row by row

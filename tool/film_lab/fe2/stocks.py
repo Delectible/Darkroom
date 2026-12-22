@@ -48,7 +48,7 @@ STOCKS = {
         saturation=0.92, hues={'clear sky': -8, 'blue sky': -8, 'bluish green': 5},
         gamma=(0.6, 0.6, 0.6), toe=(-1.4, -1.4, -1.4), toe_soft=0.24, rms=5.5, grain_um=(14.4, 7.2),
         grain_layers=(1.0, 1.0, 1.8), f50=(35, 45, 40), adjacency=0.0,
-        halation=(0.75, 0.2, 0.025), halation_um=90.0, paper_gamma=(2.3, 2.3, 2.35), lab_cool=0.6),
+        halation=(1.5, 0.25, 0.0), halation_um=130.0, paper_gamma=(2.3, 2.3, 2.35), lab_cool=0.6),
     'postcard50': Stock(
         'Postcard 50', 'slide', 50, SLR_SLIDE,
         matrix=NARROW,

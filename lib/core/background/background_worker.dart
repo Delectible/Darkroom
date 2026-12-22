@@ -11,6 +11,7 @@ import '../db/app_database.dart';
 import '../db/media_repository.dart';
 import '../notifications/notification_service.dart';
 import '../paths/app_paths.dart';
+import '../processing/capture_processor.dart';
 import '../processing/fe2/fe2_pack.dart';
 import '../processing/isolate_jobs.dart';
 import '../processing/photo_pipeline.dart';
@@ -155,6 +156,8 @@ class BackgroundDarkroom {
     final appWorking = await DevelopHeartbeat.appWorking(paths);
     for (final item in appWorking ? const <MediaItem>[] : await film.processing()) {
       if (item.isVideo || item.job == null) continue;
+      // (it keeps taking the app down: left to the app, which sets it aside)
+      if (item.attempts >= CaptureProcessor.maxStarts) continue;
       final raw = item.rawPath;
       if (raw == null || !File(raw).existsSync()) {
         await film.markFailed(item.id, 'Capture file missing');
@@ -187,8 +190,7 @@ class BackgroundDarkroom {
         await File(raw).delete();
       } catch (e) {
         if (item.attempts >= 2) {
-          await film.markFailed(item.id, e.toString());
-          if (File(raw).existsSync()) await File(raw).delete();
+          await film.markFailed(item.id, e.toString(), keepRaw: true);
         }
       }
     }

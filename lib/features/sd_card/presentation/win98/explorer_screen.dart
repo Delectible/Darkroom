@@ -382,6 +382,27 @@ class _ExplorerScreenState extends ConsumerState<ExplorerScreen> with SingleTick
   // ---- actions ---------------------------------------------------------------
 
   Future<void> _open(MediaItem item) async {
+    if (item.isStuck) {
+      final r = await _box(
+        item.fileName,
+        "This file couldn't be written. The original is safe, and it's tried again after the next update "
+        'of Darkroom.\n\n${item.error ?? 'Unknown error'}',
+        icon: Win98MessageIcon.error,
+        buttons: const ['Retry', 'Save Original', 'Delete', 'Copy', 'Close'],
+      );
+      switch (r) {
+        case 0:
+          await ref.read(captureProcessorProvider).retry(ref.read(sdCardRepositoryProvider), item);
+        case 1:
+          final error = await saveOriginal(item);
+          if (mounted) await _box(item.fileName, error ?? 'The original was saved to your photos.');
+        case 2:
+          await deleteMedia(ref.read(sdCardRepositoryProvider), item);
+        case 3:
+          await Clipboard.setData(ClipboardData(text: errorReport(item)));
+      }
+      return;
+    }
     if (item.status == MediaStatus.failed) {
       final r = await _box(
         item.fileName,

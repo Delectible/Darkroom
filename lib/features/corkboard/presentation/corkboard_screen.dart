@@ -22,6 +22,9 @@ import '../../settings/application/settings_controllers.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/diagnostics/develop_pace.dart';
+import '../../../core/processing/capture_processor.dart';
+import '../../../core/processing/fe2/fe2_engine.dart';
 import '../../../core/processing/photo_pipeline.dart' show PhotoJob;
 import '../../../core/theme/note_box.dart';
 import '../../../core/db/favourites.dart';
@@ -604,14 +607,18 @@ class _CorkboardScreenState extends ConsumerState<CorkboardScreen> with TickerPr
               (_originFilter == null || (m.origin ?? '') == _originFilter),
         )
         .toList();
+    // (the ones that won't develop after those that will)
+    bool failed(MediaItem m) => m.status == MediaStatus.failed;
     final inDarkroom = items.where((m) => !m.isDevelopedAt(now)).toList()
-      ..sort((a, b) => a.readyAt.compareTo(b.readyAt));
+      ..sort((a, b) => failed(a) != failed(b) ? (failed(a) ? 1 : -1) : a.readyAt.compareTo(b.readyAt));
     // (built again when the next one's ready, not on every tick: the
     // darkroom strip keeps its own clock)
     _nextOut?.cancel();
-    if (inDarkroom.isNotEmpty) {
-      final wait = inDarkroom.first.readyAt.difference(now) + const Duration(milliseconds: 50);
-      _nextOut = Timer(wait.isNegative ? Duration.zero : wait, () {
+    // (only times still to come: a late or stuck one rebuilt the board
+    // without end; a late one's print coming in rebuilds it anyway)
+    final next = inDarkroom.where((m) => !failed(m) && m.readyAt.isAfter(now)).firstOrNull;
+    if (next != null) {
+      _nextOut = Timer(next.readyAt.difference(now) + const Duration(milliseconds: 50), () {
         if (mounted) setState(() {});
       });
     }
@@ -2240,12 +2247,38 @@ class _DarkroomStrip extends ConsumerWidget {
   final List<MediaItem> items;
   final DateTime now;
 
+  /// How long until all of them are out, by this phone's own pace. Null
+  /// when it's only seconds, for a single print still on its own clock, or
+  /// with nothing to go by yet.
+  String? _readyIn({required bool late}) {
+    final coming = items.where((m) => m.status != MediaStatus.failed).toList();
+    if (coming.length < 2 && !late) return null;
+    final line = CaptureProcessor.line;
+    final jobs = line.values.toList();
+    final finishes = DevelopPace.finishes(jobs, slots: Fe2Engine.atOnce, now: now);
+    if (finishes == null) return null;
+    var last = now;
+    for (final m in coming) {
+      var at = m.readyAt;
+      if (m.status == MediaStatus.processing) {
+        final i = jobs.indexWhere((j) => identical(j, line[m.id]));
+        if (i < 0) return null;
+        at = finishes[i];
+      }
+      if (at.isAfter(last)) last = at;
+    }
+    return DevelopPace.words(last.difference(now));
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // (none with Debug > Darkroom Development off: there's no time to run over)
     final late = ref.watch(globalSettingsProvider.select((s) => s.darkroomEnabled))
         ? items.where((m) => _Tray.overdue(m, now)).length
         : 0;
+    final stuck = items.where((m) => m.status == MediaStatus.failed).length;
+    final developing = items.length - stuck;
+    final ready = _readyIn(late: late > 0);
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 8, 12, 6),
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
@@ -2263,7 +2296,7 @@ class _DarkroomStrip extends ConsumerWidget {
               const Icon(Icons.light, size: 14, color: Color(0xFFFF5252)),
               const SizedBox(width: 6),
               Text(
-                'DARKROOM · ${items.length} developing',
+                'DARKROOM · ${[if (developing > 0) '$developing developing', if (stuck > 0) '$stuck stuck'].join(' · ')}',
                 style: const TextStyle(
                   color: Color(0xFFFF8A80),
                   fontWeight: FontWeight.w800,
@@ -2273,6 +2306,14 @@ class _DarkroomStrip extends ConsumerWidget {
               ),
             ],
           ),
+          if (ready != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 20, top: 2),
+              child: Text(
+                'Ready in $ready',
+                style: const TextStyle(color: Color(0xCCFF8A80), fontSize: 12, height: 1.3),
+              ),
+            ),
           const SizedBox(height: 10),
           SizedBox(
             height: 112,
@@ -2369,6 +2410,59 @@ class _Tray extends ConsumerWidget {
     'Light leaked into the tank. The whole reel came out a lovely shade of nothing.',
     'The film kinked on the spiral and stuck to itself.',
   ];
+
+  /// A print that wouldn't develop, its original kept: what now.
+  Future<void> _stuck(BuildContext context, WidgetRef ref) async {
+    final what = item.isVideo ? 'reel' : 'photo';
+    void copy() {
+      unawaited(Clipboard.setData(ClipboardData(text: errorReport(item))));
+      Notes.show('Error report copied. Paste it into a message.');
+    }
+
+    final pick = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        // (a phone held sideways)
+        scrollable: true,
+        icon: const Icon(Icons.light, color: Color(0xFFE57373)),
+        title: const Text('Stuck at the lab'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              "This $what wouldn't develop, but the original is safe. The lab tries again by itself "
+              'after the next app update.',
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 20),
+            FilledButton(onPressed: () => Navigator.pop(context, 'again'), child: const Text('Try again')),
+            const SizedBox(height: 4),
+            OutlinedButton(
+              onPressed: () => Navigator.pop(context, 'save'),
+              child: const Text('Save the original'),
+            ),
+            TextButton(onPressed: copy, child: const Text('Copy error report')),
+          ],
+        ),
+        actionsAlignment: MainAxisAlignment.spaceBetween,
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, 'away'), child: const Text('Throw away')),
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
+        ],
+      ),
+    );
+    final film = ref.read(filmRepositoryProvider);
+    switch (pick) {
+      case 'again':
+        await ref.read(captureProcessorProvider).retry(film, item);
+      case 'save':
+        final error = await saveOriginal(item);
+        Notes.show(error ?? 'Original saved to your photos.');
+      case 'away':
+        await deleteMedia(film, item);
+    }
+  }
 
   /// Shows why a print was ruined (the processing error is kept on the row).
   Future<void> _explainRuined(BuildContext context, WidgetRef ref) async {
@@ -2529,8 +2623,11 @@ class _Tray extends ConsumerWidget {
     }
 
     return GestureDetector(
-      onTap: failed ? () => _explainRuined(context, ref) : null,
-      onLongPress: failed ? () => unawaited(deleteMedia(ref.read(filmRepositoryProvider), item)) : null,
+      onTap: failed ? () => item.isStuck ? _stuck(context, ref) : _explainRuined(context, ref) : null,
+      // (never the original of one that may still develop)
+      onLongPress: failed && !item.isStuck
+          ? () => unawaited(deleteMedia(ref.read(filmRepositoryProvider), item))
+          : null,
       child: SizedBox(
         width: 84,
         child: Column(
@@ -2545,11 +2642,11 @@ class _Tray extends ConsumerWidget {
                 padding: const EdgeInsets.all(5),
                 clipBehavior: Clip.antiAlias,
                 child: failed
-                    ? const Center(
+                    ? Center(
                         child: Text(
-                          'RUINED\ntap for\ndetails',
+                          item.isStuck ? 'STUCK\nat the lab\ntap to help' : 'RUINED\ntap for\ndetails',
                           textAlign: TextAlign.center,
-                          style: TextStyle(color: Color(0xFFFF8A80), fontSize: 10),
+                          style: const TextStyle(color: Color(0xFFFF8A80), fontSize: 10),
                         ),
                       )
                     : Stack(

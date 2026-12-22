@@ -10,6 +10,9 @@ import 'package:path/path.dart' as p;
 import '../../features/cameras/domain/camera_catalog.dart';
 import '../../features/cameras/domain/camera_spec.dart';
 import '../db/app_database.dart';
+import '../app_info.dart';
+import '../device/heat.dart';
+import '../diagnostics/develop_pace.dart';
 import '../diagnostics/develop_stats.dart';
 import '../db/media_repository.dart';
 import '../db/party_shots.dart';
@@ -93,6 +96,9 @@ class CaptureContext {
 ///  4. On launch, `recover()` resumes interrupted jobs and `sweepOrphans()`
 ///     purges any cache file no row references (e.g. a crash between 3a
 ///     and 3b).
+///  5. A shot that won't develop is set aside with its original ("stuck at
+///     the lab") and tried again once after each app update, or when asked.
+///     The original only goes when the print is made or thrown away.
 class CaptureProcessor {
   /// A shot just went into a Party Roll (its id, when): the party counts it
   /// at once, before it's developed or sent (PartyNotifier.taken).
@@ -142,6 +148,19 @@ class CaptureProcessor {
   /// fewer on phones with little RAM (DeviceMemory, at launch).
   static final int coreWorkers = (Platform.numberOfProcessors ~/ 2).clamp(1, 4);
   static int maxWorkers = coreWorkers;
+
+  /// Side by side right now: fewer while the phone is warm.
+  static int get workersNow => Heat.now.jobs(maxWorkers);
+
+  /// Tries that fail before a shot is set aside, and starts (the app being
+  /// closed mid-print counts as one) before it's no longer picked up at
+  /// launch: it may be what takes the app down.
+  static const maxTries = 3;
+  static const maxStarts = 6;
+
+  /// Film shots in the lab's line now, by id (DevelopPace: the board's
+  /// "Ready in about...").
+  static final line = <String, PaceJob>{};
 
   /// Shots developing right now, and waiting.
   int get busy => _workers;
@@ -312,6 +331,13 @@ class CaptureProcessor {
     }).catchError((Object _) {});
     unawaited(previewed);
     final due = _readyAt(ctx, now);
+    if (ctx.spec.mode == AppMode.film) {
+      final pace = _inLine(id, spec.id, due);
+      final all = line.values.toList();
+      pace.guess = DevelopPace.finishes(all, slots: Fe2Engine.atOnce, now: now)?[all.indexOf(pace)];
+      // (the work alone, not its film timer)
+      if (pace.guess == due) pace.guess = null;
+    }
     _enqueue(due, () async {
       await ready;
       await previewed;
@@ -371,13 +397,18 @@ class CaptureProcessor {
     );
     if (ctx.partyId != null) onPartyShot?.call(ctx.partyId!, id, startedAt);
     if (identical(repo, film)) unawaited(onFilmQueueChanged());
+    if (spec.mode == AppMode.film) _inLine(id, spec.id, _readyAt(ctx, now), clipMs: job.durationMs);
     _enqueue(_readyAt(ctx, now), () => _runVideo(repo, job));
     return id;
   }
 
+  static PaceJob _inLine(String id, String cameraId, DateTime due, {int? clipMs}) => line[id] = clipMs == null
+      ? PaceJob(cameraId, due)
+      : PaceJob('$cameraId:clip', due, units: math.max(1, clipMs / 1000));
+
   void _enqueue(DateTime due, Future<void> Function() task) {
     _queue.add((due, task));
-    if (_workers < maxWorkers) unawaited(_drain());
+    if (_workers < workersNow) unawaited(_drain());
     pending.value = _queue.length + _workers;
     _syncBeat();
   }
@@ -399,7 +430,8 @@ class CaptureProcessor {
   Future<void> _drain() async {
     _workers++;
     try {
-      while (_queue.isNotEmpty) {
+      // (warmer than when this one started: the others go on)
+      while (_queue.isNotEmpty && _workers <= workersNow) {
         // Soonest out of the darkroom first (an instant print before a
         // roll's 5-minute frame), first come first served on a tie.
         var next = 0;
@@ -413,6 +445,9 @@ class CaptureProcessor {
         } catch (e, st) {
           debugPrint('Capture job crashed: $e\n$st');
         }
+        await Heat.read();
+        // (cooled down: back to as many as before)
+        if (_queue.length > 1 && _workers < workersNow) unawaited(_drain());
       }
     } finally {
       _workers--;
@@ -428,9 +463,11 @@ class CaptureProcessor {
       // Heavy lifting (decode, crop, grade, grain, encode) never touches the
       // UI isolate.
       final PhotoResult r;
+      final pace = line[job.id];
       if (job.fe2) {
-        r = await Fe2Engine.develop(job, due: due);
+        r = await Fe2Engine.develop(job, due: due, onStart: () => pace?.started = DateTime.now(), pace: pace);
       } else {
+        pace?.started = DateTime.now();
         // (Debug: the Film Engine 2 report counts slow frames here too)
         final j = Fe2Jank.start('old engine');
         try {
@@ -447,6 +484,7 @@ class CaptureProcessor {
         height: r.height,
         bytes: r.bytes,
       );
+      if (line.remove(job.id) case final done?) DevelopPace.add(done, DateTime.now());
       if (!resumed) unawaited(_record(repo, job.id, started));
       if (identical(repo, party)) onPartyShotReady?.call();
       await _deleteQuietly(job.rawPath);
@@ -469,6 +507,7 @@ class CaptureProcessor {
     final started = DateTime.now();
     try {
       await repo.bumpAttempts(job.id);
+      line[job.id]?.started = DateTime.now();
       final r = await VideoPipeline.run(job);
       await repo.markReady(
         id: job.id,
@@ -479,6 +518,7 @@ class CaptureProcessor {
         bytes: r.bytes,
         durationMs: job.durationMs,
       );
+      if (line.remove(job.id) case final done?) DevelopPace.add(done, DateTime.now());
       if (!resumed) unawaited(_record(repo, job.id, started));
       if (identical(repo, party)) onPartyShotReady?.call();
       await _deleteQuietly(job.rawPath);
@@ -490,8 +530,6 @@ class CaptureProcessor {
     }
   }
 
-  /// A job gets three attempts in total (counted in the DB, so they also
-  /// span app restarts) before it is marked failed and its raw file purged,
   /// Film shots with a darkroom timer feed the Debug stats.
   Future<void> _record(MediaRepository repo, String id, DateTime started) async {
     final cb = onDeveloped;
@@ -514,7 +552,9 @@ class CaptureProcessor {
     }
   }
 
-  /// so a corrupt capture can never leak storage or loop forever.
+  /// A job gets [maxTries] in total (counted in the DB, so they also span
+  /// app restarts), then it's set aside with its original kept: 2.6.9 threw
+  /// the originals away and lost every shot to a mistake of ours.
   Future<void> _handleFailure(
     MediaRepository repo,
     String id,
@@ -524,9 +564,17 @@ class CaptureProcessor {
   }) async {
     debugPrint('Processing $id failed: $e');
     final item = await repo.byId(id);
-    if (item == null || item.attempts >= 3 || !File(raw).existsSync()) {
+    line[id]?.started = null;
+    // (made at capture and read back: if it's what's wrong, start afresh)
+    await _deleteQuietly(Fe2Ahead.pathOf(raw));
+    if (item == null || !File(raw).existsSync()) {
+      line.remove(id);
       await repo.markFailed(id, e.toString());
-      await _deleteQuietly(raw);
+      return;
+    }
+    if (item.attempts >= maxTries) {
+      line.remove(id);
+      await repo.markFailed(id, e.toString(), keepRaw: true);
       return;
     }
     // Transient (e.g. low memory while the camera is busy): back off, retry.
@@ -556,26 +604,59 @@ class CaptureProcessor {
     }
   }
 
-  /// Resumes jobs interrupted by an app kill. Call once at startup.
-  Future<void> recover() async {
+  /// Resumes jobs interrupted by an app kill, and after an app update the
+  /// stuck ones too, once. Call once at startup.
+  Future<void> recover({String version = AppInfo.version}) async {
+    final updated = await db.getValue(_stuckKey) != version;
+    if (updated) await db.setValue(_stuckKey, version);
     for (final repo in [film, sdCard, party]) {
+      final stuck = updated ? await repo.stuck() : const <MediaItem>[];
       for (final item in await repo.processing()) {
-        final raw = item.rawPath;
-        final jobJson = item.job;
-        if (raw == null || jobJson == null || !File(raw).existsSync()) {
-          await repo.markFailed(item.id, 'Capture file missing after restart');
+        if (item.attempts >= maxStarts && File(item.rawPath ?? '').existsSync()) {
+          await repo.markFailed(
+            item.id,
+            item.error ?? 'Never finished: the app closed each time it was developing',
+            keepRaw: true,
+          );
           continue;
         }
-        _inFlightRaw.add(raw);
-        final map = jsonDecode(jobJson) as Map<String, Object?>;
-        if (map['type'] == 'video') {
-          final job = VideoJob.fromJson(map);
-          _enqueue(item.readyAt, () => _runVideo(repo, job, resumed: true));
-        } else {
-          final job = PhotoJob.fromJson(map);
-          _enqueue(item.readyAt, () => _runPhoto(repo, job, resumed: true, due: item.readyAt));
-        }
+        await _resume(repo, item);
       }
+      for (final item in stuck) {
+        await retry(repo, item);
+      }
+    }
+  }
+
+  static const _stuckKey = 'stuck.triedOn';
+
+  /// One more try for a stuck shot; if that fails (or takes the app down)
+  /// it's set aside again.
+  Future<void> retry(MediaRepository repo, MediaItem item) async {
+    // (from the photo itself, not what was read ahead at capture)
+    if (item.rawPath case final raw?) await _deleteQuietly(Fe2Ahead.pathOf(raw));
+    await repo.requeue(item.id, attempts: maxStarts - 1);
+    await _resume(repo, item);
+  }
+
+  Future<void> _resume(MediaRepository repo, MediaItem item) async {
+    final raw = item.rawPath;
+    final jobJson = item.job;
+    if (raw == null || jobJson == null || !File(raw).existsSync()) {
+      await repo.markFailed(item.id, 'Capture file missing after restart');
+      return;
+    }
+    _inFlightRaw.add(raw);
+    final map = jsonDecode(jobJson) as Map<String, Object?>;
+    final film = specFor(item).mode == AppMode.film;
+    if (map['type'] == 'video') {
+      final job = VideoJob.fromJson(map);
+      if (film) _inLine(item.id, item.cameraId, item.readyAt, clipMs: job.durationMs);
+      _enqueue(item.readyAt, () => _runVideo(repo, job, resumed: true));
+    } else {
+      final job = PhotoJob.fromJson(map);
+      if (film) _inLine(item.id, item.cameraId, item.readyAt);
+      _enqueue(item.readyAt, () => _runPhoto(repo, job, resumed: true, due: item.readyAt));
     }
   }
 
@@ -590,12 +671,18 @@ class CaptureProcessor {
     };
     final dir = paths.captureCacheDir;
     if (!await dir.exists()) return;
+    // (the ones being developed, and the stuck ones' originals)
+    final raws = {
+      ..._inFlightRaw,
+      for (final f in referenced)
+        if (p.isWithin(dir.path, f)) f,
+    };
     await for (final e in dir.list()) {
       final path = e.path;
       if (referenced.contains(path)) continue;
-      // An in-flight photo's first exposure and preview sit beside it.
+      // A photo's first exposure and preview sit beside it.
       if (e is File &&
-          _inFlightRaw.any((r) {
+          raws.any((r) {
             final id = p.basenameWithoutExtension(r), name = p.basename(path);
             return name == '${id}_first.jpg' ||
                 name == PhotoJob.previewPathOf(p.basename(r)) ||
@@ -604,8 +691,7 @@ class CaptureProcessor {
         continue;
       }
       // Work dirs of in-flight video jobs are named after the job id.
-      if (e is Directory &&
-          _inFlightRaw.any((r) => p.basename(path) == 'work_${p.basenameWithoutExtension(r)}')) {
+      if (e is Directory && raws.any((r) => p.basename(path) == 'work_${p.basenameWithoutExtension(r)}')) {
         continue;
       }
       try {

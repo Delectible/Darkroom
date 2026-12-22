@@ -3,6 +3,8 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:darkroom/core/db/media_repository.dart';
+import 'package:darkroom/core/diagnostics/develop_pace.dart';
+import 'package:darkroom/core/processing/capture_processor.dart';
 import 'package:darkroom/core/providers.dart';
 import 'package:darkroom/core/settings/settings_repository.dart';
 import 'package:darkroom/features/camera/application/camera_ui_state.dart';
@@ -16,6 +18,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:darkroom/core/diagnostics/speed_tests.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+
+/// (the board looks for saved prints gone from the phone after a second)
+class _Repo extends Fake implements MediaRepository {
+  @override
+  Future<List<MediaItem>> readyItems() async => const [];
+}
 
 class _Engine implements DarkroomEngine {
   @override
@@ -74,11 +82,18 @@ void main() {
         MediaKind kind = MediaKind.photo,
         bool developing = false,
         bool late = false,
+        bool stuck = false,
       }) => MediaItem(
         id: '${camera}_${n++}',
         cameraId: camera,
         kind: kind,
-        status: late ? MediaStatus.processing : MediaStatus.ready,
+        status: stuck
+            ? MediaStatus.failed
+            : late
+            ? MediaStatus.processing
+            : MediaStatus.ready,
+        rawPath: stuck ? thumb : null,
+        job: stuck ? '{}' : null,
         fileName: kind == MediaKind.video ? 'REEL003.MP4' : 'ROLL001_07.JPG',
         capturedAt: now.subtract(const Duration(minutes: 2)),
         readyAt: developing
@@ -96,16 +111,24 @@ void main() {
         item('super8', kind: MediaKind.video, developing: true),
         // past its time, still being processed: the lab's note
         item('ektar100', late: true),
+        // it wouldn't develop: its original kept
+        item('portra400', stuck: true),
         for (var i = 0; i < 4; i++) item('portra400'),
         item('polaroid600'),
         item('super8', kind: MediaKind.video),
         item('hp5plus400'),
       ];
 
+      // This phone's pace, so the board can say how long the lot will take.
+      DevelopPace.clear();
+      DevelopPace.add(PaceJob('ektar100', now)..started = now, now.add(const Duration(seconds: 20)));
+      CaptureProcessor.line[items[2].id] = PaceJob('ektar100', items[2].readyAt);
+      addTearDown(CaptureProcessor.line.clear);
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             filmItemsProvider.overrideWith((ref) => Stream.value(items)),
+            filmRepositoryProvider.overrideWithValue(_Repo()),
             secondTickerProvider.overrideWith((ref) => Stream.value(now)),
             darkroomEngineProvider.overrideWithValue(_Engine()),
             initialGlobalSettingsProvider.overrideWithValue(const GlobalSettings()),
@@ -122,6 +145,9 @@ void main() {
       }
       expect(tester.takeException(), isNull);
       expect(find.text('extra time'), findsOneWidget);
+      expect(find.text('DARKROOM · 3 developing · 1 stuck'), findsOneWidget);
+      // (the longest film timer: 3 minutes)
+      expect(find.text('Ready in about 3 minutes'), findsOneWidget);
       expect(find.text('The lab has requested more time on this photo.'), findsOneWidget);
       // The i: why, and a game to pass the wait.
       await tester.tap(find.byIcon(Icons.info_outline));
@@ -140,6 +166,28 @@ void main() {
               .writeAsBytes(png!.buffer.asUint8List());
         });
       }
+      // The stuck one: what now.
+      await tester.dragUntilVisible(
+        find.textContaining('STUCK'),
+        find.byType(ListView).first,
+        const Offset(-60, 0),
+      );
+      await tester.tap(find.textContaining('STUCK'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Try again'), findsOneWidget);
+      expect(find.text('Save the original'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      if (shots != null) {
+        await tester.runAsync(() async {
+          final ro = boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+          final png = await (await ro.toImage(pixelRatio: 1)).toByteData(format: ui.ImageByteFormat.png);
+          await File('$shots/stuck_${land ? 'land' : 'port'}.png').writeAsBytes(png!.buffer.asUint8List());
+        });
+      }
+      await tester.tap(find.text('Close'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       if (!land) {
         // Run Speed Test's switches: each flips on and off over the live
         // board without breaking it (the whole app redraws each time).

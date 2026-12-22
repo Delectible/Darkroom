@@ -671,6 +671,20 @@ it on carries `PhotoJob.fe2` (and the light, `PhotoJob.light`).
   engine's throttle. Interior blur rows are a stride loop (CPU 12.6 → 9.8 s
   at 2000x3000 here, same numbers).
 - Before it can be the default: the viewfinder needs a look that matches it.
+- Heat (`core/device/heat.dart`, 2.6.11): the phone's thermal status, read
+  before and after each print. `Fe2Engine.atOnce`, `strips` and the capture
+  workers all go by it; cut the cores as well as the prints, or a lone print
+  takes the others' cores and heats the phone the same.
+- Stuck at the lab (2.6.11): a shot that failed `maxTries` times is `failed`
+  with its `raw_path` and `job` kept (`MediaItem.isStuck`); `failed` without
+  a raw is truly lost. `CaptureProcessor.recover` tries stuck ones once per
+  app version (`app_settings` key `stuck.triedOn`) and sets aside a shot
+  started `maxStarts` times without an end. Never delete a raw on an error.
+- "Ready in about..." (`DevelopPace`, prefs `stats.pace`): the middle of the
+  last five times per film, over `CaptureProcessor.line` and the slots. The
+  guess and the real time are in the Film Engine 2 numbers.
+- `Fold` (`core/theme/fold.dart`): to open and shut a part of a screen.
+  `AnimatedSize` with a child swapped for nothing drops it at once.
 
 ## Adding a stock / camera
 

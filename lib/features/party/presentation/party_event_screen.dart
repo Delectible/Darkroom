@@ -1079,6 +1079,41 @@ class _GuestRow extends StatelessWidget {
   final List<_GuestAction> actions;
   final void Function(_GuestAction) onAction;
 
+  /// Opens over its button, or as far above it as it needs to fit. (A
+  /// PopupMenuButton starts at the button and slides up once it has grown
+  /// into the screen's edge.)
+  Future<void> _menu(BuildContext button) async {
+    final overlay = Navigator.of(button).overlay!.context.findRenderObject()! as RenderBox;
+    final box = button.findRenderObject()! as RenderBox;
+    final at = box.localToGlobal(Offset.zero, ancestor: overlay) & box.size;
+    final media = MediaQuery.of(button);
+    // (8 above and below the items, 8 from the screen's edge)
+    final lowest =
+        overlay.size.height - media.padding.bottom - 8 - (actions.length * kMinInteractiveDimension + 16);
+    final picked = await showMenu<_GuestAction>(
+      context: button,
+      color: const Color(0xFF2E333D),
+      position: RelativeRect.fromLTRB(
+        at.left,
+        math.min(at.top, lowest),
+        overlay.size.width - at.right,
+        overlay.size.height - at.bottom,
+      ),
+      items: [
+        for (final a in actions)
+          PopupMenuItem(
+            value: a,
+            child: Text(switch (a) {
+              _GuestAction.cohost => 'Make co-host',
+              _GuestAction.uncohost => 'Not a co-host',
+              _GuestAction.remove => 'Remove from party',
+            }, style: TextStyle(color: a == _GuestAction.remove ? PartyStyle.danger : PartyStyle.ink)),
+          ),
+      ],
+    );
+    if (picked != null) onAction(picked);
+  }
+
   @override
   Widget build(BuildContext context) {
     final g = guest;
@@ -1118,24 +1153,12 @@ class _GuestRow extends StatelessWidget {
               ),
             ),
           if (actions.isNotEmpty)
-            PopupMenuButton<_GuestAction>(
-              icon: const Icon(Icons.more_horiz, color: PartyStyle.muted),
-              color: const Color(0xFF2E333D),
-              onSelected: onAction,
-              itemBuilder: (_) => [
-                for (final a in actions)
-                  PopupMenuItem(
-                    value: a,
-                    child: Text(
-                      switch (a) {
-                        _GuestAction.cohost => 'Make co-host',
-                        _GuestAction.uncohost => 'Not a co-host',
-                        _GuestAction.remove => 'Remove from party',
-                      },
-                      style: TextStyle(color: a == _GuestAction.remove ? PartyStyle.danger : PartyStyle.ink),
-                    ),
-                  ),
-              ],
+            Builder(
+              builder: (button) => IconButton(
+                icon: const Icon(Icons.more_horiz, color: PartyStyle.muted),
+                tooltip: 'Show menu',
+                onPressed: () => _menu(button),
+              ),
             )
           else
             const SizedBox(width: 12, height: 48),

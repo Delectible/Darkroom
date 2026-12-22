@@ -6,6 +6,7 @@ import 'package:darkroom/core/navigation.dart';
 import 'package:darkroom/core/processing/instant_frame.dart';
 import 'package:darkroom/core/processing/paper_wear.dart';
 import 'package:darkroom/core/providers.dart';
+import 'package:darkroom/core/theme/fold.dart';
 import 'package:darkroom/core/theme/note_box.dart';
 import 'package:darkroom/features/corkboard/presentation/print_frames.dart';
 import 'package:darkroom/features/corkboard/presentation/print_viewer.dart';
@@ -129,8 +130,24 @@ void main() {
       await tester.tap(find.text(f.label));
       await shoot('tray_${f.name}');
     }
-    // the message box (#6): a plain one, and one with an action
+    // Shutting: frame by frame the row is still there, fading, while its
+    // room closes; never an empty gap.
+    final fold = find.byType(Fold);
+    final full = tester.getSize(fold).height;
     await tester.tap(find.text('Frame'));
+    var last = full, moving = 0;
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      final h = tester.getSize(fold).height;
+      expect(h, lessThanOrEqualTo(last));
+      if (h > 0) expect(find.text(PrintFrame.deckle.label), findsOneWidget);
+      if (h > 0 && h < full) moving++;
+      last = h;
+    }
+    expect(moving, greaterThan(8));
+    expect(last, 0);
+    expect(find.text(PrintFrame.deckle.label), findsNothing);
+    // the message box (#6): a plain one, and one with an action
     Notes.show('Saved to your photo library (Darkroom).');
     await shoot('note_saved');
     Notes.show(

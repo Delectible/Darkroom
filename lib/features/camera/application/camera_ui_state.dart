@@ -54,6 +54,9 @@ class PrefKeys {
   static const fe2Cpu = 'debug.fe2Cpu';
   static const captureDecode = 'debug.captureDecode';
 
+  /// How long the last few shots of each film took to develop (DevelopPace).
+  static const developPace = 'stats.pace';
+
   /// The first start began with Fancy graphics off (a slow phone): say so
   /// once the tour is done.
   static const lowGraphicsNote = 'ui.lowGraphicsNote';
@@ -158,6 +161,7 @@ class PrefKeys {
   static const debugUnlocked = 'debug.unlocked';
 
   static const all = <String>{
+    developPace,
     debugUnlocked,
     moderator,
     moderatorTopic,

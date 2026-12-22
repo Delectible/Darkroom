@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/fold.dart';
 import '../../../core/theme/note_box.dart';
 import '../../../core/db/favourites.dart';
 import '../../../core/diagnostics/sample_feed.dart';
@@ -471,32 +472,30 @@ class _PrintViewerScreenState extends ConsumerState<PrintViewerScreen> {
                       ),
                       // The frames for the print in view: a tap puts one on.
                       faded(
-                        AnimatedSize(
-                          duration: const Duration(milliseconds: 240),
-                          curve: Curves.easeOutCubic,
-                          child: _framing
-                              ? Padding(
-                                  padding: const EdgeInsets.only(top: 8, bottom: 6),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      _framesFor(item, spec.isInstant, frames),
-                                      // (writing on an instant print: here, or tap its border)
-                                      if (spec.isInstant)
-                                        TextButton.icon(
-                                          onPressed: () => _writeNote(item),
-                                          style: TextButton.styleFrom(
-                                            foregroundColor: const Color(0xFFF3E3C8),
-                                          ),
-                                          icon: const Icon(Icons.edit_outlined, size: 18),
-                                          label: Text(
-                                            item.note == null ? 'Write on it' : 'Change the writing',
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                )
-                              : const SizedBox(width: double.infinity),
+                        // (AnimatedSize: from an instant's row to another print's)
+                        Fold(
+                          open: _framing,
+                          builder: (context) => AnimatedSize(
+                            duration: const Duration(milliseconds: 240),
+                            curve: Curves.easeOutCubic,
+                            child: Padding(
+                              padding: const EdgeInsets.only(top: 8, bottom: 6),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  _framesFor(item, spec.isInstant, frames),
+                                  // (writing on an instant print: here, or tap its border)
+                                  if (spec.isInstant)
+                                    TextButton.icon(
+                                      onPressed: () => _writeNote(item),
+                                      style: TextButton.styleFrom(foregroundColor: const Color(0xFFF3E3C8)),
+                                      icon: const Icon(Icons.edit_outlined, size: 18),
+                                      label: Text(item.note == null ? 'Write on it' : 'Change the writing'),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                       if (!landscape) faded(actions),

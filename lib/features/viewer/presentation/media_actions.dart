@@ -108,6 +108,7 @@ Future<void> shareMedia(BuildContext anchor, MediaItem item) async {
 /// Photo-library albums.
 const filmAlbum = 'Darkroom Film';
 const digitalAlbum = 'Darkroom';
+const originalsAlbum = 'Darkroom Originals';
 
 /// Copies a file into the public photo library. Returns an error message or
 /// null on success.
@@ -122,6 +123,25 @@ Future<String?> saveToGallery(MediaItem item, {required String album}) async {
       await Gal.putVideo(path, album: album);
     } else {
       await Gal.putImage(path, album: album);
+    }
+    return null;
+  } on GalException catch (e) {
+    return e.type.message;
+  }
+}
+
+/// Copies a stuck shot's original (as the camera took it, no film) into the
+/// photo library. Returns an error message or null on success.
+Future<String?> saveOriginal(MediaItem item) async {
+  final raw = item.rawPath;
+  if (raw == null || !File(raw).existsSync()) return 'The original is missing';
+  try {
+    final ok = await Gal.hasPermission(toAlbum: true) || await Gal.requestPermission(toAlbum: true);
+    if (!ok) return 'Photo library access was denied';
+    if (item.isVideo) {
+      await Gal.putVideo(raw, album: originalsAlbum);
+    } else {
+      await Gal.putImage(raw, album: originalsAlbum);
     }
     return null;
   } on GalException catch (e) {

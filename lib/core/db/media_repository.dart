@@ -110,6 +110,10 @@ class MediaItem {
 
   bool get isVideo => kind == MediaKind.video;
   bool get isReady => status == MediaStatus.ready;
+
+  /// It wouldn't develop, but its original is kept: "stuck at the lab"
+  /// (tried again after an app update, or when asked).
+  bool get isStuck => status == MediaStatus.failed && rawPath != null && job != null;
   bool get isSaved => savedAt != null;
   bool get onSdCard => location == MediaLocation.sd;
 
@@ -227,10 +231,12 @@ class MediaRepository {
     notifyChanged();
   }
 
-  Future<void> markFailed(String id, String error) async {
+  /// [keepRaw]: the original stays and so does the row's way to it
+  /// ([MediaItem.isStuck]); without it the shot is lost.
+  Future<void> markFailed(String id, String error, {bool keepRaw = false}) async {
     await _sql.update(
       table,
-      {'status': MediaStatus.failed.name, 'error': error, 'raw_path': null},
+      {'status': MediaStatus.failed.name, 'error': error, if (!keepRaw) 'raw_path': null},
       where: 'id = ?',
       whereArgs: [id],
     );
@@ -314,6 +320,28 @@ class MediaRepository {
     await _sql.update(
       table,
       {'file_name': fileName, if (outputPath != null) 'output_path': _paths.toStored(outputPath)},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    notifyChanged();
+  }
+
+  /// Shots that wouldn't develop, with their originals.
+  Future<List<MediaItem>> stuck() async {
+    final rows = await _sql.query(
+      table,
+      where: 'status = ? AND raw_path IS NOT NULL AND job IS NOT NULL',
+      whereArgs: [MediaStatus.failed.name],
+      orderBy: 'captured_at ASC',
+    );
+    return rows.map(_fromRow).toList();
+  }
+
+  /// A stuck shot goes back in the line, as if tried [attempts] times.
+  Future<void> requeue(String id, {required int attempts}) async {
+    await _sql.update(
+      table,
+      {'status': MediaStatus.processing.name, 'attempts': attempts},
       where: 'id = ?',
       whereArgs: [id],
     );

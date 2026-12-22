@@ -12,10 +12,12 @@ import '../../../features/camera/application/camera_ui_state.dart' show PrefKeys
 import '../../app_info.dart';
 import '../../device/device_memory.dart';
 import '../../device/gpu_gate.dart';
+import '../../device/heat.dart';
 import '../../device/white_balance.dart';
 import '../capture_decode.dart';
 import '../capture_processor.dart' show CaptureProcessor;
 import '../isolate_jobs.dart';
+import '../../diagnostics/develop_pace.dart';
 import '../../shaders/fe2_viewfinder.dart';
 import '../due_gate.dart';
 import '../photo_pipeline.dart';
@@ -173,10 +175,17 @@ class Fe2Engine {
     cores: Platform.numberOfProcessors,
     developing: _turns.running,
     lowRam: DeviceMemory.low,
+    heat: Heat.now,
   );
 
-  static int stripsFor(Fe2CpuWay way, {required int cores, required int developing, bool lowRam = false}) =>
-      way != Fe2CpuWay.strips || lowRam ? 1 : ((cores ~/ 2) ~/ math.max(1, developing)).clamp(1, 4);
+  static int stripsFor(
+    Fe2CpuWay way, {
+    required int cores,
+    required int developing,
+    bool lowRam = false,
+    Heat heat = Heat.cool,
+  }) =>
+      way != Fe2CpuWay.strips || lowRam ? 1 : (heat.cores(cores ~/ 2) ~/ math.max(1, developing)).clamp(1, 4);
 
   /// The longest a GPU picture may take.
   static const timeout = Duration(seconds: 30);
@@ -356,12 +365,13 @@ class Fe2Engine {
   /// Android (2.6.8 on the Pixel: four at once took ~5x as long each, worse
   /// than one after another, and the screen stuttered; few fast cores,
   /// shared memory bandwidth and heat), as many as the phone allows on the
-  /// iPhone (three at once there: 8-19 s each and smooth, 2.6.8).
+  /// iPhone (three at once there: 8-19 s each and smooth, 2.6.8). Fewer
+  /// while the phone is warm ([Heat]).
   static int get atOnce => mode == Fe2Mode.gpu
       ? 1
       : Platform.isAndroid
-      ? math.min(2, CaptureProcessor.maxWorkers)
-      : CaptureProcessor.maxWorkers;
+      ? Heat.now.jobs(math.min(2, CaptureProcessor.maxWorkers))
+      : Heat.now.jobs(CaptureProcessor.maxWorkers);
 
   static final _turns = DueGate(() => atOnce);
 
@@ -369,16 +379,31 @@ class Fe2Engine {
   static int get running => _turns.running;
   static int get waiting => _turns.waiting;
 
-  static Future<PhotoResult> develop(PhotoJob job, {DateTime? due}) {
+  /// [onStart]: its turn has come. [pace]: when it was shot and its guess,
+  /// for the numbers.
+  static Future<PhotoResult> develop(
+    PhotoJob job, {
+    DateTime? due,
+    void Function()? onStart,
+    PaceJob? pace,
+  }) async {
     final queued = DateTime.now();
-    return _turns.run(due ?? queued, () {
+    await Heat.read();
+    return _turns.run(due ?? queued, () async {
+      onStart?.call();
       final waited = DateTime.now().difference(queued).inMilliseconds;
-      return _develop(job, waited: waited, others: _turns.running - 1);
+      try {
+        return await _develop(job, waited: waited, others: _turns.running - 1, pace: pace);
+      } finally {
+        // (before the next one's turn: how many may run now)
+        await Heat.read();
+      }
     });
   }
 
-  static Future<PhotoResult> _develop(PhotoJob job, {int waited = 0, int others = 0}) async {
+  static Future<PhotoResult> _develop(PhotoJob job, {int waited = 0, int others = 0, PaceJob? pace}) async {
     final t = Stopwatch()..start();
+    final heat = Heat.now;
     String json;
     Fe2Prepared? p;
     final jf = Fe2Jank.start('front');
@@ -405,11 +430,18 @@ class Fe2Engine {
     if (gpu != null && (r.engine ?? '').contains(Fe2Engines.rejected)) {
       await _reject('a picture failed the check');
     }
+    final after = await Heat.read();
+    String s(Duration d) => '${(d.inMilliseconds / 1000).toStringAsFixed(1)} s';
+    final guess = pace?.guess;
     _note(
       job,
       r,
       t,
-      queue: '${mode.label}, waited ${(waited / 1000).toStringAsFixed(1)} s, with $others others',
+      queue:
+          '${mode.label}, waited ${(waited / 1000).toStringAsFixed(1)} s, with $others others, '
+          '${heat == after ? heat.label : '${heat.label} to ${after.label}'}'
+          '${guess == null ? '' : ', guessed ${s(guess.difference(pace!.queued))} from the shutter, '
+                    'took ${s(DateTime.now().difference(pace.queued))}'}',
     );
     return r;
   }
@@ -544,7 +576,7 @@ class Fe2Engine {
         'On the CPU: ${cpuWay.label}${cpuWay == Fe2CpuWay.strips ? ' (default)' : ''}; '
             'a print starting now: $strips strip${strips == 1 ? '' : 's'}',
         '${decodeWay.label}${decodeWay == DecodeWay.dart ? ' (default)' : ' (Dart if it fails)'}',
-        'Prints at once: up to $atOnce (cores ${Platform.numberOfProcessors}, '
+        'Prints at once: up to $atOnce (${Heat.now.label}, cores ${Platform.numberOfProcessors}, '
             'RAM ${DeviceMemory.gb?.toStringAsFixed(1) ?? '?'} GB${DeviceMemory.low ? ', low' : ''}); '
             'now $running developing, $waiting waiting',
         'Stock pack: ${_pack?.source ?? 'not loaded yet'}',

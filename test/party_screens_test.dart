@@ -59,7 +59,11 @@ void _screens(String tag, Size size, double ratio, FakeViewPadding pad) {
     });
   }
 
-  Future<(ProviderContainer, PartyEvent)> setUpEvent(WidgetTester tester, {bool host = true}) async {
+  Future<(ProviderContainer, PartyEvent)> setUpEvent(
+    WidgetTester tester, {
+    bool host = true,
+    FakePartyServer Function(SharedPreferencesWithCache)? server,
+  }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = ratio;
     tester.view.padding = pad;
@@ -76,7 +80,7 @@ void _screens(String tag, Size size, double ratio, FakeViewPadding pad) {
         sharedPrefsProvider.overrideWithValue(prefs),
         initialGlobalSettingsProvider.overrideWithValue(const GlobalSettings()),
         physicalOrientationProvider.overrideWith(() => _Held(sideways)),
-        partyApiProvider.overrideWithValue(FakePartyServer(prefs)),
+        partyApiProvider.overrideWithValue((server ?? FakePartyServer.new)(prefs)),
       ],
     );
     addTearDown(c.dispose);
@@ -138,6 +142,41 @@ void _screens(String tag, Size size, double ratio, FakeViewPadding pad) {
     await tester.drag(find.byType(ListView).last, const Offset(0, -1100));
     await tester.pump();
     await save(tester, 'event_guests');
+  });
+
+  testWidgets("a guest's menu near the bottom opens in place, no sliding", (tester) async {
+    final (c, e) = await setUpEvent(tester, server: _Crowd.new);
+    await tester.runAsync(() => c.read(partyProvider.notifier).joined(e));
+    await show(tester, c, const PartyEventScreen());
+    final more = find.byIcon(Icons.more_horiz);
+    final bottom = tester.view.physicalSize.height / tester.view.devicePixelRatio;
+    // (scroll until one sits just above the bottom edge)
+    bool low(int n) {
+      final y = tester.getCenter(more.at(n)).dy;
+      return y > bottom - 90 && y < bottom - 24;
+    }
+
+    int? at() => [for (var n = 0; n < more.evaluate().length; n++) n].where(low).firstOrNull;
+    for (var i = 0; i < 40 && at() == null; i++) {
+      await tester.drag(find.byType(ListView).last, const Offset(0, -60));
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+    await tester.tap(more.at(at()!));
+    await tester.pump();
+    final tops = <double>{};
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      final item = find.text('Remove from party');
+      if (item.evaluate().isNotEmpty) tops.add(tester.getTopLeft(item).dy.roundToDouble());
+    }
+    // (a PopupMenuButton's: down to 48 pixels up as it grew)
+    expect(tops, hasLength(1));
+    await tester.tap(find.text('Remove from party'));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('Make co-host'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('home: Happening now, then Coming up', (tester) async {
@@ -370,4 +409,14 @@ class _Held extends PhysicalOrientationNotifier {
 
   @override
   DeviceOrientation build() => sideways ? DeviceOrientation.landscapeLeft : DeviceOrientation.portraitUp;
+}
+
+/// A party with enough guests that the last one's menu opens near the bottom.
+class _Crowd extends FakePartyServer {
+  _Crowd(super.prefs);
+
+  @override
+  Future<List<PartyGuest>> guests(PartyEvent event) async => [
+    for (var i = 0; i < 12; i++) PartyGuest(id: 'g$i', name: 'Guest $i', role: PartyRole.guest, shots: i),
+  ];
 }

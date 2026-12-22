@@ -3,13 +3,14 @@ class AppInfo {
   const AppInfo._();
 
   static const name = 'Darkroom';
-  static const version = '2.6.10';
+  static const version = '2.6.11';
   static const build = '1998.10.05';
 
   /// What changed in this build, in plain words: Google Play's "What's new"
   /// (tool/play/whats_new.py). Replace it every build.
   static const latest =
-      'Fixes photos failing to develop in 2.6.9. Night 800T: lights at night glow wider and redder.';
+      "A photo that won't develop keeps its original and tries again later. The corkboard says when your prints "
+      'will be ready. Developing goes easier on a warm phone.';
 
   /// Help > About: the main ideas of each version, a few words each.
   static const revisions = <(String, List<String>)>[

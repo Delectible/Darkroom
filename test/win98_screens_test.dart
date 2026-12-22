@@ -3,10 +3,11 @@ import 'dart:ui' as ui;
 
 import 'package:darkroom/core/brand/app_look.dart';
 import 'package:darkroom/core/db/media_repository.dart';
+import 'package:darkroom/core/processing/fe2/fe2_engine.dart';
 import 'package:darkroom/core/providers.dart';
 import 'package:darkroom/core/settings/settings_repository.dart';
 import 'package:darkroom/features/camera/application/camera_ui_state.dart'
-    show UserNameNotifier, userNameProvider;
+    show PrefKeys, UserNameNotifier, userNameProvider;
 import 'package:darkroom/features/sd_card/application/sd_card_controller.dart';
 import 'package:darkroom/features/sd_card/presentation/win98/debug_menu.dart';
 import 'package:darkroom/features/sd_card/presentation/win98/explorer_dialogs.dart';
@@ -19,6 +20,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 /// Layout smoke tests for the scaled Win98 screens at a Pixel 9 Pro's size
 /// (an overflow anywhere fails the test). With `SHOTS=dir` the frames are
@@ -172,6 +176,12 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Open'), findsOneWidget);
     expect(find.text('Turn On'), findsNothing);
+    // (with the app's own preferences: a key they don't allow throws)
+    SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty();
+    Fe2Engine.prefs = await SharedPreferencesWithCache.create(
+      cacheOptions: const SharedPreferencesWithCacheOptions(allowList: PrefKeys.all),
+    );
+    addTearDown(() => Fe2Engine.prefs = null);
     await tester.tap(find.text('Open'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));

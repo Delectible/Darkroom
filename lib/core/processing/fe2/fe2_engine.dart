@@ -122,9 +122,19 @@ class Fe2Engine {
 
   static SharedPreferencesWithCache? prefs;
 
+  /// A saved Debug switch, null if it can't be read. Every photo asks these
+  /// on its way: a key missing from PrefKeys.all threw here and lost every
+  /// shot (2.6.9), so a switch never throws, it falls back to its default.
+  static String? _switch(String key) {
+    try {
+      return prefs?.getString(key);
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// The Debug switch (saved).
-  static Fe2Mode get mode =>
-      _mode ??= Fe2Mode.values.asNameMap()[prefs?.getString(PrefKeys.fe2)] ?? Fe2Mode.cpu;
+  static Fe2Mode get mode => _mode ??= Fe2Mode.values.asNameMap()[_switch(PrefKeys.fe2)] ?? Fe2Mode.cpu;
   static Fe2Mode? _mode;
   static Future<void> setMode(Fe2Mode m) async {
     _mode = m;
@@ -132,7 +142,7 @@ class Fe2Engine {
   }
 
   static Fe2CpuWay get cpuWay =>
-      _cpuWay ??= Fe2CpuWay.values.asNameMap()[prefs?.getString(PrefKeys.fe2Cpu)] ?? Fe2CpuWay.strips;
+      _cpuWay ??= Fe2CpuWay.values.asNameMap()[_switch(PrefKeys.fe2Cpu)] ?? Fe2CpuWay.strips;
   static Fe2CpuWay? _cpuWay;
   static Future<void> setCpuWay(Fe2CpuWay w) async {
     _cpuWay = w;
@@ -141,7 +151,7 @@ class Fe2Engine {
 
   /// Who decodes a capture (Debug; Dart unless switched).
   static DecodeWay get decodeWay =>
-      _decodeWay ??= DecodeWay.values.asNameMap()[prefs?.getString(PrefKeys.captureDecode)] ?? DecodeWay.dart;
+      _decodeWay ??= DecodeWay.values.asNameMap()[_switch(PrefKeys.captureDecode)] ?? DecodeWay.dart;
   static DecodeWay? _decodeWay;
   static Future<void> setDecodeWay(DecodeWay w) async {
     _decodeWay = w;

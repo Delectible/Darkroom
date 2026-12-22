@@ -9,7 +9,7 @@ class AppInfo {
   /// What changed in this build, in plain words: Google Play's "What's new"
   /// (tool/play/whats_new.py). Replace it every build.
   static const latest =
-      'Night 800T: lights at night glow wider and redder.';
+      'Fixes photos failing to develop in 2.6.9. Night 800T: lights at night glow wider and redder.';
 
   /// Help > About: the main ideas of each version, a few words each.
   static const revisions = <(String, List<String>)>[

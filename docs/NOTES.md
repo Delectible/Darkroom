@@ -548,6 +548,10 @@ it on carries `PhotoJob.fe2` (and the light, `PhotoJob.light`).
   blur and the shared/own mix are linear, so the same field; only the
   outer ~12 px differ, no clamp at the frame's edge; the GPU keeps its two
   passes). A Soft 400 print: 13.9 -> 10.0 s on x86.
+- A new saved key goes in `PrefKeys.all` too, or reading it throws
+  (2.6.9 lost every photo to that; `test/pref_keys_test.dart` checks).
+  Tests that leave `Fe2Engine.prefs` null don't see it: use the real
+  allowlist where a photo's or a window's whole way is tested.
 - 2.6.10 Night 800T halation (stocks.py `halation`, per layer R/G/B, and
   `halation_um`): 1.5 / 0.25 / 0 at 130 um, the owner's pick. The green
   share sets the colour: raised along with the red, the glow turns yellow.

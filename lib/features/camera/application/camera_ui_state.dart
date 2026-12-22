@@ -193,6 +193,8 @@ class PrefKeys {
     fe2Probe,
     fe2Log,
     fe2GpuBusy,
+    fe2Cpu,
+    captureDecode,
     'quality.v2.gpu', // (Quality.keys; checked by test/pref_keys_test.dart)
     'quality.v2.ui',
     'quality.gpu', // (Quality.oldKeys: dropped at start)

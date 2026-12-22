@@ -143,6 +143,13 @@ project's notes. How they travel: `README.md`.
 - Frame times arrive late, in batches: match them to what was on screen by
   `frameNumber`, and call a frame late by the screen's own rate (8.3 ms at
   120 Hz), not 16 ms.
+- `MenuAnchor` and `showMenu` place a menu from its size on every frame,
+  so one that grows open near an edge jumps. Lay it out whole, place it
+  once, animate only the clip. (Duel's `context_menu.dart`.)
+- `AnimatedSize` drops the old child at once and then closes an empty box.
+  Keep the old child, fading, until it's shut (Duel's `Fold`).
+- To check an animation, step it frame by frame in a widget test and
+  compare where things are; tests that settle first never see a jump.
 - AnimatedSwitcher's default layoutBuilder is a loose Stack: children can
   take their intrinsic size; give it a tight one when size must hold.
 - A hidden spinner at opacity 0 still ticks: take it out of the tree.

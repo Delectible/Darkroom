@@ -2,6 +2,8 @@
 
 Newest first. The bold part is the entry's id: keep it exactly when copying.
 
+- **2026-12-22, Duel, 5** Menus that jump while they open, boxes that close
+  empty, and testing an animation frame by frame (LESSONS).
 - **2026-12-22, Darkroom, 4** Planner: a Bugs tab. Bugs are items with
   `kind: "bug"` (how bad, how often, device, version, error report, cause),
   and go through the same batch. `meta/config` gets `versions`.

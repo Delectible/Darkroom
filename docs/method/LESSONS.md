@@ -106,6 +106,17 @@ project's notes. How they travel: `README.md`.
   to merge the work branch first when it builds on unreleased work. Run
   analyze right after every agent merge (two agents each added a widget
   of the same name: the merge was "clean" and didn't compile).
+- Late frames can come from a package: count the calls that cross to the
+  phone while a screen is at rest, not only rebuilds. (Duel: audioplayers in
+  low-latency mode asked Android for every used player's position on every
+  frame, for good, since it never hears a sound end. Its
+  `positionUpdater = null` stops it.)
+- Start-up animations wait only for what the first screen needs, with a
+  short cap. (Duel's intro stood still while every sound loaded.)
+- Measuring a local web build: block every host but localhost and the
+  engine's own (gstatic), or each run makes a user on the live server.
+  Without a graphics chip compare old with new; the milliseconds mean
+  nothing for a phone.
 - Lock audit gains in with ceiling tests (reads/writes per server call,
   no frames requested at rest per screen, widgets rebuilt per change), so
   a regression fails the build.
@@ -125,6 +136,13 @@ project's notes. How they travel: `README.md`.
   the finger, so taps feel ignored. A PredictiveBackPageTransitionsBuilder
   subclass at ~280 ms forward / 220 ms back fixes it; keep
   `android:enableOnBackInvokedCallback="true"` for the back peek.
+- A `RepaintBoundary` saves recording a picture, not drawing it: Impeller
+  and the browser work every path and clip out again each frame. Keep
+  detailed art that doesn't change as an image (`Picture.toImageSync`),
+  redrawn after the app returns from the background.
+- Frame times arrive late, in batches: match them to what was on screen by
+  `frameNumber`, and call a frame late by the screen's own rate (8.3 ms at
+  120 Hz), not 16 ms.
 - AnimatedSwitcher's default layoutBuilder is a loose Stack: children can
   take their intrinsic size; give it a tight one when size must hold.
 - A hidden spinner at opacity 0 still ticks: take it out of the tree.

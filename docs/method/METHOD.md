@@ -18,6 +18,10 @@
 ## Ideas are Claude's job too
 - **Capture:** an idea, wish or loose end goes on the planner the same turn.
   Search first; merge doubles.
+- **Log bugs:** any problem seen (by him, a test, a screenshot, reading the
+  code) goes on the planner the same turn, fixed now or not: how bad, where
+  seen, steps, cause (say if it's a guess), suggested fix. Offer the worst
+  open ones with each batch.
 - **Develop:** sharpen older ideas as you learn. Each can be built from its
   own text alone, and says what a good moment for it is (`cue`).
 - **Suggest:** with each batch, 1 to 3 new ideas that grew out of the work,

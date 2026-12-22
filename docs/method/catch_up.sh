@@ -14,7 +14,8 @@ grep -v '^#' "$here/PEERS" | while read -r name url branch; do
   git -C "$tmp/$name" sparse-checkout set docs/method 2>/dev/null
   p="$tmp/$name/docs/method"
   [ -d "$p" ] || { echo "   has no copy of the method yet"; continue; }
-  grep -oE '^- \*\*[^*]+\*\*' "$p/CHANGES.md" | while read -r id; do
-    grep -qF -- "$id" "$here/CHANGES.md" || awk -v id="$id" 'index($0,id)==1{on=1;print;next} /^- /{on=0} on' "$p/CHANGES.md"; done
+  new=$(grep -oE '^- \*\*[^*]+\*\*' "$p/CHANGES.md" | while read -r id; do
+    grep -qF -- "$id" "$here/CHANGES.md" || awk -v id="$id" 'index($0,id)==1{on=1;print;next} /^- /{on=0} on' "$p/CHANGES.md"; done)
+  echo "${new:-   nothing new there}"
   diff -rq "$here" "$p" | sed "s#$tmp/$name/docs/method#$name#; s#$here#here#; s/^/   /"
 done

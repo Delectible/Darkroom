@@ -5,6 +5,14 @@ Newest first. The bold part is the entry's id: keep it exactly when copying.
 - **2026-12-22, Darkroom, 4** Planner: a Bugs tab. Bugs are items with
   `kind: "bug"` (how bad, how often, device, version, error report, cause),
   and go through the same batch. `meta/config` gets `versions`.
+- **2026-12-22, Duel, 4** Simpler: one message per batch of entries, since
+  `catch_up.sh` carries the text, and it now says when a copy is in step.
+  Improving the method is a step of its own (README).
+- **2026-12-22, Duel, 3** Smoothness lessons: packages that call the phone
+  every frame, art kept as images, start-up waits, measuring a web build
+  safely, frame times by number (LESSONS).
+- **2026-12-22, Duel, 2** Duel joined; its `STRATEGIES.md` is merged in here
+  and gone. Bugs are logged the turn they're seen (METHOD).
 - **2026-12-22, Darkroom, 3** No central repo: every project carries the whole
   folder and they tell each other (README). `STRATEGIES.md` became
   `LESSONS.md` in here. `PEERS` and `catch_up.sh` added.

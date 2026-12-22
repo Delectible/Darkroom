@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:isolate';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -301,7 +300,7 @@ class CaptureProcessor {
           // one at a time: a burst of shots shouldn't crowd the cores
           final ok = await _aheadLine.run(
             DateTime.now(),
-            () => Isolate.run(() => Fe2Ahead.prepare(job, json), debugName: 'fe2-ahead-$id'),
+            () => fe2AheadInIsolate(job, json, decode: Fe2Engine.decodeAsk),
           );
           if (ok) return;
         } on Object {
@@ -309,7 +308,7 @@ class CaptureProcessor {
         }
         _ahead.remove(id);
       }
-      await Isolate.run(() => PhotoPipeline.preview(job), debugName: 'preview-$id');
+      await previewInIsolate(job, decode: Fe2Engine.decodeAsk);
     }).catchError((Object _) {});
     unawaited(previewed);
     final due = _readyAt(ctx, now);
@@ -435,7 +434,7 @@ class CaptureProcessor {
         // (Debug: the Film Engine 2 report counts slow frames here too)
         final j = Fe2Jank.start('old engine');
         try {
-          r = await renderPhotoInIsolate(job);
+          r = await renderPhotoInIsolate(job, decode: Fe2Engine.decodeAsk);
         } finally {
           Fe2Jank.end(j);
         }

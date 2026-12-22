@@ -33,6 +33,7 @@ import '../../../../core/diagnostics/speed_tests.dart';
 import '../../../../core/performance/quality.dart';
 import '../../../../core/monetization/allowance.dart';
 import '../../../../core/monetization/pro.dart';
+import '../../../../core/processing/capture_decode.dart';
 import '../../../../core/processing/capture_processor.dart';
 import '../../../../core/providers.dart';
 import '../../../../core/skins/camera_skins.dart';
@@ -716,6 +717,17 @@ class _Fe2ViewState extends State<_Fe2View> {
                     },
                     child: Text(Fe2Engine.cpuWay.label),
                   ),
+                  const SizedBox(width: 6),
+                  // (who decodes a capture: tap to change)
+                  Win98Button(
+                    minWidth: 64,
+                    onPressed: () async {
+                      const ways = DecodeWay.values;
+                      await Fe2Engine.setDecodeWay(ways[(Fe2Engine.decodeWay.index + 1) % ways.length]);
+                      Fe2Engine.changed.value++;
+                    },
+                    child: Text(Fe2Engine.decodeWay.label),
+                  ),
                 ],
               ),
               const SizedBox(height: 8),
@@ -752,6 +764,21 @@ class _Fe2ViewState extends State<_Fe2View> {
                       _busy && _test == null ? 'Checking...' : 'Check GPU',
                       _busy ? null : () => unawaited(_work(Fe2Engine.recheck)),
                     ),
+                    if (_test == null)
+                      _button(
+                        'Decode Test',
+                        _busy
+                            ? null
+                            : () {
+                                _test = 'Decode Test: running (a few seconds)...';
+                                unawaited(
+                                  _work(() async {
+                                    final r = await Fe2Engine.decodeTest();
+                                    if (mounted) setState(() => _test = 'Decode Test\n$r');
+                                  }),
+                                );
+                              },
+                      ),
                     _button(
                       _test != null && !_busy ? 'Back' : 'Memory Test',
                       _busy

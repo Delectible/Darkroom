@@ -52,6 +52,7 @@ class PrefKeys {
   /// A GPU print under way (the version); still set at a start = it crashed.
   static const fe2GpuBusy = 'debug.fe2GpuBusy';
   static const fe2Cpu = 'debug.fe2Cpu';
+  static const captureDecode = 'debug.captureDecode';
 
   /// The first start began with Fancy graphics off (a slow phone): say so
   /// once the tour is done.

@@ -3,6 +3,7 @@ import AVFoundation
 import AVKit
 import CoreHaptics
 import Flutter
+import ImageIO
 import MetricKit
 import Network
 import Photos
@@ -62,6 +63,8 @@ import os
       let level = UIDevice.current.batteryLevel
       result(level < 0 ? nil : Int((level * 100).rounded()))
     }
+    // darkroom/decode: captures decoded by iOS's own decoder (Debug).
+    CaptureDecode.register(registrar.messenger())
     // darkroom/crash: the native crashes iOS reported (MetricKit), as
     // Android's ApplicationExitInfo (lib/core/diagnostics/crash_log.dart).
     let crash = FlutterMethodChannel(name: "darkroom/crash", binaryMessenger: registrar.messenger())
@@ -533,6 +536,107 @@ enum PartyVault {
     var add = base(name).merging(update) { $1 }
     add[kSecAttrSynchronizable as String] = kCFBooleanTrue
     return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+  }
+}
+
+/// darkroom/decode: a capture's JPEG decoded by iOS's own decoder (ImageIO;
+/// lib/core/processing/capture_decode.dart, Debug > Film Engine 2). Asked
+/// from a Dart isolate and answered on a background queue, so neither the
+/// screen's thread nor Dart's waits on it.
+///
+/// The request: the sample (4 bytes, little-endian: 1, 2, 4 or 8, a
+/// fraction of the size each way), then the file's path (UTF-8). The
+/// answer: width, height and a third number (4 bytes each, little-endian),
+/// then the pixels (RGBA, as stored: not turned by EXIF, colours as the
+/// file has them). A failure is width 0, the third number the length of
+/// the reason that follows; Dart then decodes the capture itself.
+enum CaptureDecode {
+  static func register(_ messenger: FlutterBinaryMessenger) {
+    let queue = messenger.makeBackgroundTaskQueue?()
+    let channel = FlutterBasicMessageChannel(
+      name: "darkroom/decode",
+      binaryMessenger: messenger,
+      codec: FlutterBinaryCodec.sharedInstance(),
+      taskQueue: queue)
+    channel.setMessageHandler { message, reply in
+      reply(CaptureDecode.answer(message as? Data))
+    }
+  }
+
+  private static func header(_ a: Int, _ b: Int, _ c: Int) -> [UInt8] {
+    var out = [UInt8]()
+    for v in [a, b, c] {
+      let u = UInt32(truncatingIfNeeded: v)
+      out.append(UInt8(u & 0xff))
+      out.append(UInt8((u >> 8) & 0xff))
+      out.append(UInt8((u >> 16) & 0xff))
+      out.append(UInt8((u >> 24) & 0xff))
+    }
+    return out
+  }
+
+  private static func failure(_ why: String) -> Data {
+    let text = Array(why.utf8)
+    return Data(header(0, 0, text.count) + text)
+  }
+
+  private static func answer(_ message: Data?) -> Data {
+    guard let message = message, message.count > 4 else { return failure("no request") }
+    let bytes = [UInt8](message)
+    let sample = Int(bytes[0])
+    guard [1, 2, 4, 8].contains(sample), bytes[1] == 0, bytes[2] == 0, bytes[3] == 0 else {
+      return failure("sample")
+    }
+    guard let path = String(bytes: bytes[4...], encoding: .utf8) else { return failure("path") }
+    guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
+      let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+      let fullW = (props[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
+      let fullH = (props[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue,
+      fullW > 0, fullH > 0
+    else { return failure("could not open") }
+    // (a "thumbnail" as long as the picture, or a fraction of it: decoded
+    // at that size, and not turned upright)
+    let longest = (max(fullW, fullH) + sample - 1) / sample
+    let options: [CFString: Any] = [
+      kCGImageSourceCreateThumbnailFromImageAlways: true,
+      kCGImageSourceCreateThumbnailWithTransform: false,
+      kCGImageSourceThumbnailMaxPixelSize: longest,
+      kCGImageSourceShouldCacheImmediately: true,
+    ]
+    guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+      return failure("could not decode")
+    }
+    let w = image.width
+    let h = image.height
+    guard w > 0, h > 0 else { return failure("empty picture") }
+    var out = Data(count: 12 + w * h * 4)
+    guard out.count == 12 + w * h * 4 else { return failure("out of memory") }
+    out.replaceSubrange(0..<12, with: header(w, h, 0))
+    // Drawn in the picture's own colours (no conversion: the values the
+    // file has, as Dart's decoder reads them).
+    var own: CGColorSpace? = nil
+    if let space = image.colorSpace, space.model == .rgb, space.supportsOutput { own = space }
+    let drawn: Bool = out.withUnsafeMutableBytes { (raw: UnsafeMutableRawBufferPointer) -> Bool in
+      guard let base = raw.baseAddress else { return false }
+      let info = CGImageAlphaInfo.noneSkipLast.rawValue
+      var context: CGContext? = nil
+      if let own = own {
+        context = CGContext(
+          data: base + 12, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+          space: own, bitmapInfo: info)
+      }
+      if context == nil {
+        context = CGContext(
+          data: base + 12, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: info)
+      }
+      guard let ctx = context else { return false }
+      ctx.interpolationQuality = .none
+      ctx.setBlendMode(.copy)
+      ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+      return true
+    }
+    return drawn ? out : failure("could not draw")
   }
 }
 

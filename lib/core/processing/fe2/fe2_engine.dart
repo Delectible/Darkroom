@@ -13,6 +13,7 @@ import '../../app_info.dart';
 import '../../device/device_memory.dart';
 import '../../device/gpu_gate.dart';
 import '../../device/white_balance.dart';
+import '../capture_decode.dart';
 import '../capture_processor.dart' show CaptureProcessor;
 import '../isolate_jobs.dart';
 import '../../shaders/fe2_viewfinder.dart';
@@ -137,6 +138,22 @@ class Fe2Engine {
     _cpuWay = w;
     await prefs?.setString(PrefKeys.fe2Cpu, w.name);
   }
+
+  /// Who decodes a capture (Debug; Dart unless switched).
+  static DecodeWay get decodeWay =>
+      _decodeWay ??= DecodeWay.values.asNameMap()[prefs?.getString(PrefKeys.captureDecode)] ?? DecodeWay.dart;
+  static DecodeWay? _decodeWay;
+  static Future<void> setDecodeWay(DecodeWay w) async {
+    _decodeWay = w;
+    await prefs?.setString(PrefKeys.captureDecode, w.name);
+  }
+
+  /// For an isolate about to decode a capture (null: Dart, as ever).
+  static DecodeAsk? get decodeAsk =>
+      decodeWay == DecodeWay.dart ? null : DecodeAsk(decodeWay, RootIsolateToken.instance);
+
+  /// Debug > Decode Test.
+  static Future<String> decodeTest() => decodeTestInIsolate(RootIsolateToken.instance);
 
   /// Strips a CPU print starting now is cut into: the cores not spoken for
   /// (half the phone's, shared between the prints developing), at most 4;
@@ -357,15 +374,15 @@ class Fe2Engine {
     final jf = Fe2Jank.start('front');
     try {
       json = await packJson();
-      p = await Fe2Jank.step('front (isolate)', () => fe2FrontInIsolate(job, json));
+      p = await Fe2Jank.step('front (isolate)', () => fe2FrontInIsolate(job, json, decode: decodeAsk));
     } catch (e) {
       Fe2Jank.end(jf);
-      final r = (await renderPhotoInIsolate(job)).withEngine('${Fe2Engines.old}: $e');
+      final r = (await renderPhotoInIsolate(job, decode: decodeAsk)).withEngine('${Fe2Engines.old}: $e');
       _note(job, r, t);
       return r;
     }
     Fe2Jank.end(jf);
-    if (p == null) return renderPhotoInIsolate(job);
+    if (p == null) return renderPhotoInIsolate(job, decode: decodeAsk);
     final (gpu, note) = mode == Fe2Mode.gpu ? await _onGpu(job, p) : (null, 'CPU only');
     final jb = Fe2Jank.start('back');
     final bands = strips;
@@ -516,6 +533,7 @@ class Fe2Engine {
         'Film Engine 2: ${mode.label}${mode == Fe2Mode.cpu ? ' (default)' : ''}',
         'On the CPU: ${cpuWay.label}${cpuWay == Fe2CpuWay.strips ? ' (default)' : ''}; '
             'a print starting now: $strips strip${strips == 1 ? '' : 's'}',
+        '${decodeWay.label}${decodeWay == DecodeWay.dart ? ' (default)' : ' (Dart if it fails)'}',
         'Prints at once: up to $atOnce (cores ${Platform.numberOfProcessors}, '
             'RAM ${DeviceMemory.gb?.toStringAsFixed(1) ?? '?'} GB${DeviceMemory.low ? ', low' : ''}); '
             'now $running developing, $waiting waiting',

@@ -427,6 +427,8 @@ open class MainActivity : FlutterActivity() {
         val t = android.os.SystemClock.elapsedRealtime()
         super.configureFlutterEngine(flutterEngine)
         pluginsMs = android.os.SystemClock.elapsedRealtime() - t
+        // darkroom/decode: captures decoded by Android's own decoder (Debug).
+        CaptureDecode.register(flutterEngine.dartExecutor.binaryMessenger)
         volumeChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "darkroom/volume").also {
             it.setMethodCallHandler { call, result ->
                 when (call.method) {

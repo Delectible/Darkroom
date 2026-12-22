@@ -71,9 +71,8 @@ class GrainPlates {
           px[i * 3 + c] = (128 + (buf[i] - mean) * inv * scale).round().clamp(0, 255);
         }
       }
-      File(
-        p.join(dir, 'plate_${k.toString().padLeft(2, '0')}.png'),
-      ).writeAsBytesSync(img.encodePng(im, level: 1));
+      File(p.join(dir, 'plate_${k.toString().padLeft(2, '0')}.png'))
+          .writeAsBytesSync(img.encodePng(im, level: 1));
     }
   }
 

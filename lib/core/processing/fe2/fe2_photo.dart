@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import '../../../features/cameras/domain/camera_catalog.dart';
+import '../capture_decode.dart';
 import '../film/film_profile.dart';
 import '../photo_pipeline.dart';
 import 'fe2_check.dart';
@@ -119,6 +120,7 @@ class Fe2Ahead {
         'proxy': p.proxy.length,
         'frontMs': p.frontMs,
         'loadMs': p.loadMs,
+        'decode': st.decode,
       }),
     );
     final b = BytesBuilder(copy: false)
@@ -157,7 +159,8 @@ class Fe2Ahead {
         white: (m['white'] as num).toDouble(),
       );
       final ev = (j['ev'] as num?)?.toDouble(), flash = j['flash'] as bool;
-      final st = PhotoStage(Uint8List.sublistView(all, at + pl), w, h, ev, flash, j['orig'] as String?);
+      final st = PhotoStage(Uint8List.sublistView(all, at + pl), w, h, ev, flash, j['orig'] as String?)
+        ..decode = j['decode'] as String?;
       final shot = Fe2App.shot(job, ev, flash);
       return Fe2Prepared(
           st,
@@ -253,6 +256,20 @@ class Fe2Exposure {
 /// print cut short (the app closed) is made again from its raw file.
 class Fe2Photo {
   const Fe2Photo._();
+
+  /// Before [front] or [run]: the capture decoded the Debug way
+  /// (PhotoPipeline.warm), unless the front was done at capture.
+  static Future<void> warm(PhotoJob job, String packJson, DecodeAsk? ask) async {
+    if (ask == null || ask.way == DecodeWay.dart) return;
+    try {
+      final id = Fe2App.stockFor(job.cameraId);
+      if (id == null) return await CaptureDecode.warm(job, ask);
+      if (File(Fe2Ahead.pathOf(job.rawPath)).existsSync()) return;
+      await CaptureDecode.warm(job, ask, short: Fe2Pack.parse(packJson).stocks[id]!.scanPx);
+    } catch (_) {
+      // (a broken pack: front says so)
+    }
+  }
 
   /// Null if the camera has no Film Engine 2 stock.
   static Fe2Prepared? front(PhotoJob job, String packJson, {bool saved = true}) {
@@ -364,7 +381,8 @@ class Fe2Photo {
     return r.withEngine(
       '${p.stock}, ${Fe2Light.name(p.shot.light)}'
       '${job.light == null ? ' (guessed)' : ' (${p.shot.light})'}; ${p.exposure ?? '-'}; '
-      '${p.ahead ? 'front at capture ${p.loadMs} ms, read ${p.frontMs} ms' : 'front ${p.frontMs} ms (load ${p.loadMs})'}; $how; back ${t.elapsedMilliseconds} ms '
+      '${p.ahead ? 'front at capture ${p.loadMs} ms, read ${p.frontMs} ms' : 'front ${p.frontMs} ms (load ${p.loadMs})'}'
+      '${st.decode == null ? '' : ', decode ${st.decode}'}; $how; back ${t.elapsedMilliseconds} ms '
       '(film $film, file ${t.elapsedMilliseconds - film})',
     );
   }

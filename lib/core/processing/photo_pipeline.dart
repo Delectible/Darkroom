@@ -7,6 +7,7 @@ import 'package:image/image.dart' as img;
 import '../../features/cameras/domain/camera_catalog.dart';
 import '../../features/cameras/domain/camera_spec.dart';
 import '../utils/pixel_font.dart';
+import 'capture_decoded.dart';
 import 'crop_math.dart';
 import 'film/film_profile.dart';
 import 'film/film_process.dart';
@@ -199,6 +200,9 @@ class PhotoResult {
 class PhotoStage {
   PhotoStage(this.data, this.width, this.height, this.sceneEv, this.flashFired, this.originalPath);
 
+  /// How the capture was decoded, when not by Dart (CaptureDecode's note).
+  String? decode;
+
   /// RGB bytes.
   Uint8List data;
   final int width, height;
@@ -287,7 +291,44 @@ class PhotoPipeline {
         LookRenderer.meanLuma(data, w, h) < 0.22 ||
             (spec.film != null && sceneEv != null && spec.film!.process.underFor(sceneEv) >= 1),
     };
-    return PhotoStage(data, w, h, sceneEv, flashFired, originalPath);
+    final decode = CapturePre.lastNote;
+    CapturePre.lastNote = null;
+    return PhotoStage(data, w, h, sceneEv, flashFired, originalPath)..decode = decode;
+  }
+
+  static const previewLong = 900;
+
+  /// The part of a capture ([width] x [height] as stored) the job keeps
+  /// (in stored pixels), and the size it is shrunk to (stored way round).
+  static (({int x, int y, int width, int height}), int, int) frame(
+    PhotoJob job,
+    int width,
+    int height,
+    int orientation,
+    int targetLong,
+    int? short,
+  ) {
+    final swap = orientation >= 5 && orientation <= 8;
+    final crop = CropMath.stillCrop(
+      width: swap ? height : width,
+      height: swap ? width : height,
+      previewAspect: job.previewAspect,
+      ratio: job.aspect,
+    );
+    final rawCrop = CropMath.toRawSpace(
+      oriented: crop,
+      rawWidth: width,
+      rawHeight: height,
+      exifOrientation: orientation,
+    );
+    // Target size: low-res pipelines render small then upscale at the end.
+    var long = targetLong;
+    if (short != null) {
+      final s = math.min(rawCrop.width, rawCrop.height), l = math.max(rawCrop.width, rawCrop.height);
+      long = math.min(long, (short * l / s).round());
+    }
+    final (tw, th) = CropMath.fitLongEdge(rawCrop.width, rawCrop.height, long);
+    return ((x: rawCrop.x, y: rawCrop.y, width: rawCrop.width, height: rawCrop.height), tw, th);
   }
 
   /// The film stock by today's engine (FilmRenderer), the Colour filter
@@ -378,15 +419,50 @@ class PhotoPipeline {
   /// to [targetLong] and turns it upright: the RGB picture to develop, and
   /// the scene's brightness from its EXIF.
   static (img.Image, double?) _load(PhotoJob job, String path, int targetLong, {int? short}) {
-    final raw = File(path).readAsBytesSync();
-    img.Image? decoded = img.decodeJpg(raw) ?? img.decodeImage(raw);
-    if (decoded == null) {
-      throw const FormatException('Capture could not be decoded');
+    img.Image? decoded;
+    final img.ExifData exif;
+    // the capture's own size (decoded ahead, the picture may be a half or
+    // less of it)
+    final int fullW, fullH;
+    var orientation = 1;
+    final pre = CapturePre.take(path);
+    if (pre != null) {
+      exif = pre.exif;
+      orientation = exif.imageIfd.orientation ?? 1;
+      fullW = pre.fullWidth;
+      fullH = pre.fullHeight;
+      decoded = img.Image.fromBytes(
+        width: pre.width,
+        height: pre.height,
+        bytes: pre.rgba.buffer,
+        bytesOffset: pre.rgba.offsetInBytes,
+        numChannels: 4,
+      );
+      CapturePre.lastNote = pre.note;
+    } else {
+      final raw = File(path).readAsBytesSync();
+      decoded = img.decodeJpg(raw) ?? img.decodeImage(raw);
+      if (decoded == null) {
+        throw const FormatException('Capture could not be decoded');
+      }
+      exif = decoded.exif;
+      orientation = exif.imageIfd.orientation ?? 1;
+      fullW = decoded.width;
+      fullH = decoded.height;
     }
-    final orientation = decoded.exif.imageIfd.orientation ?? 1;
+    // the size to shrink to: from the capture's own size
+    final (fullCrop, tw, th) = frame(job, fullW, fullH, orientation, targetLong, short);
+    if (pre != null) {
+      // decoded ahead for a smaller size than this one needs: Dart's, whole
+      final k = fullW / decoded.width;
+      if (fullCrop.width / k < tw - 1 || fullCrop.height / k < th - 1) {
+        CapturePre.lastNote = '${pre.note}, too small here: Dart';
+        return _load(job, path, targetLong, short: short);
+      }
+    }
     // (the scene's own brightness: the phone's exposure, less the
     // compensation it was told to add)
-    final sceneEv = switch (sceneEvOf(decoded.exif)) {
+    final sceneEv = switch (sceneEvOf(exif)) {
       final ev? => ev + job.exposureComp,
       null => null,
     };
@@ -394,17 +470,15 @@ class PhotoPipeline {
     final ow = swap ? decoded.height : decoded.width;
     final oh = swap ? decoded.width : decoded.height;
 
-    final crop = CropMath.stillCrop(
-      width: ow,
-      height: oh,
-      previewAspect: job.previewAspect,
-      ratio: job.aspect,
-    );
-    final rawCrop = CropMath.toRawSpace(
-      oriented: crop,
-      rawWidth: decoded.width,
-      rawHeight: decoded.height,
-      exifOrientation: orientation,
+    // (the same part of the picture, whatever fraction of it was decoded)
+    final kx = fullW / decoded.width, ky = fullH / decoded.height;
+    final cx = (fullCrop.x / kx).round().clamp(0, decoded.width - 1);
+    final cy = (fullCrop.y / ky).round().clamp(0, decoded.height - 1);
+    final rawCrop = (
+      x: cx,
+      y: cy,
+      width: (fullCrop.width / kx).round().clamp(1, decoded.width - cx),
+      height: (fullCrop.height / ky).round().clamp(1, decoded.height - cy),
     );
     var image = img.copyCrop(
       decoded,
@@ -415,13 +489,6 @@ class PhotoPipeline {
     );
     decoded = null; // let the full frame be collected before we allocate more
 
-    // Target size: low-res pipelines render small then upscale at the end.
-    var long = targetLong;
-    if (short != null) {
-      final s = math.min(image.width, image.height), l = math.max(image.width, image.height);
-      long = math.min(long, (short * l / s).round());
-    }
-    final (tw, th) = CropMath.fitLongEdge(image.width, image.height, long);
     if (tw != image.width || th != image.height) {
       image = img.copyResize(image, width: tw, height: th, interpolation: img.Interpolation.average);
     }
@@ -494,7 +561,7 @@ class PhotoPipeline {
   }
 
   static void preview(PhotoJob job) {
-    final (image, _) = _load(job, job.rawPath, 900);
+    final (image, _) = _load(job, job.rawPath, previewLong);
     final w = image.width, h = image.height;
     final data = image.toUint8List();
     _exposures(job, data, w, h);

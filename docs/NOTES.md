@@ -580,9 +580,34 @@ it on carries `PhotoJob.fe2` (and the light, `PhotoJob.light`).
   strips, 162 MB 2100 ms". Closing the app mid-print: nothing is written
   until the finished file's rename, the strips die with the app, the shot
   develops again from its raw at the next start.
-  Not done (ideas): the front's JPEG decode (pure Dart, 1.2-2.7 s on the
-  phones, already off the print's turn by `Fe2Ahead`) by the phone's own
-  decoder; the front half of the chain in strips.
+  Not done (idea): the front half of the chain in strips.
+- Capture decode by the phone (Debug, off by default; `capture_decode.dart`,
+  `DecodeWay`, `PrefKeys.captureDecode`): the pure-Dart JPEG decode was
+  1.2-2.7 s of every front on the phones. "Decode: Phone" asks the native
+  side (`darkroom/decode`: `CaptureDecode.kt` BitmapFactory, `AppDelegate`
+  ImageIO; both the CPU, no GPU) straight from the isolate
+  (`BackgroundIsolateBinaryMessenger`, a binary channel answered on a
+  background task queue: nothing crosses the screen's thread, no temp
+  file). The pipeline stays synchronous: `CaptureDecode.warm(job, ask)`
+  runs first in the isolate and leaves the pixels for `_load`
+  (`CapturePre`, plain Dart so `tool/pipeline_smoke.dart` still runs on
+  the VM). It asks for whole, 1/2, 1/4 or 1/8 size: the smallest that
+  still covers the crop at the size the camera keeps (a 12 MP capture:
+  whole for the 2000 px stocks, half for Instant / Snapshot, quarter for
+  the darkroom's 900 px picture). Pixels come back as stored (EXIF's turn
+  and the crop stay in Dart; note image 4.12's `decodeJpg` turns a picture
+  upright itself, the phone's doesn't) and in the file's own colours (no
+  P3 -> sRGB conversion: the values Dart's decoder reads). Any failure
+  (no answer, wrong size, turned, out of memory, 10 s, not a JPEG, the
+  background worker's engine having no such channel) is noted and Dart
+  decodes: a shot never depends on it. The shot's note: "decode phone 1/1
+  85 ms" or "decode phone failed (...), Dart". Debug > Film Engine 2 >
+  Engine > Decode Test makes a 12 MP JPEG and reports Dart's time, the
+  phone's at 1/1, 1/2, 1/4 with the difference from Dart's, and that a
+  picture stored on its side comes back as stored. Flutter's own decoder
+  was tried and dropped: from an isolate it brought the test engine down
+  (segfault), and its picture passes through the GPU. The native side is
+  not compiled or run here: the first build proves it (Decode Test first).
 - Front at capture (`Fe2Ahead`): the darkroom's preview isolate now does
   Film Engine 2's front (decode, lens, scan size, meter) from the same
   decode and keeps it beside the raw (`<raw>.fe2`: header, meter copy,

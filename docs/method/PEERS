@@ -1,3 +1,4 @@
-# name  repository  branch
+# name  repository  branch    (Hub = the main copy)
+Hub https://github.com/DingoDigital/dingodigital-site main
 Darkroom https://github.com/Delectible/Darkroom main
 Duel https://github.com/Delectible/Duel main

@@ -11,7 +11,11 @@ mine=$(git -C "$here" remote get-url origin 2>/dev/null | sed 's/\.git$//;s#.*/#
 link() { # /spar works as a command in this project
   local top; top=$(git -C "$here" rev-parse --show-toplevel) || return 0
   [ -f "$here/spar/SKILL.md" ] && [ ! -e "$top/.claude/skills/spar" ] || return 0
-  mkdir -p "$top/.claude/skills" && ln -sfn ../../docs/method/spar "$top/.claude/skills/spar" && git -C "$top" add .claude/skills/spar
+  mkdir -p "$top/.claude/skills" && ln -sfn ../../docs/method/spar "$top/.claude/skills/spar" || return 0
+  # Where a push of .claude/ would start an app build, the link stays on this machine.
+  if grep -lE '^ *paths-ignore:' "$top"/.github/workflows/*.y*ml 2>/dev/null | xargs -r grep -LF '.claude/**' | grep -q .; then
+    echo '/.claude/skills/spar' >> "$(git -C "$top" rev-parse --git-path info/exclude | sed "s#^\([^/]\)#$top/\1#")"
+  else git -C "$top" add .claude/skills/spar; fi
 }
 take() {
   [ "$mine" = dingodigital-site ] && { echo "This is the hub: merge by hand."; return 1; }

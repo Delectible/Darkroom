@@ -29,6 +29,11 @@ One page:
 Look up facts, assume taste, say what you assumed. Ask only if two readings
 would give different kinds of result and nothing on file decides it.
 
+**The checker starts here:** it corrects the brief against the project before
+anyone makes anything, and adds how the screens really look, what each gesture
+does now and which waits or limits matter. (In the first run the brief missed
+that the viewfinder is a small window, and all six ideas were drawn too big.)
+
 ## 1. Cast (you), shown to Luca in a few lines, then carry on
 1. Find the goal's real tensions: two *good* things that can't both be had in full.
 2. Each end of the strongest one becomes a maker. The next maker rejects the
@@ -48,7 +53,7 @@ cards: what you see or do, why it matters, what it costs, **and a rough sample**
 The plain agent just answers the goal well, once: the baseline.
 
 ## 3. Check, facts only
-The checker searches the project (and the web where it matters) and marks each
+The same checker searches the project (and the web where it matters) and marks each
 card NEW, EXTENDS (what), EXISTS, REFUSED, BREAKS A RULE or CAN'T BE BUILT, with
 proof. EXTENDS goes back to its maker: what's new here? The last four are scrapped.
 
@@ -63,7 +68,8 @@ Each maker gets its rivals' cards and samples, and must:
 
 Only facts, a broken rule or its own maker can kill a card; taste can only
 demand changes. No quotas. New cards go past the checker.
-Stop when a round changes no sample and adds no card that beats a survivor.
+Stop when a round changes no sample and adds no card that beats a survivor. With one round (quick), use the harder
+limit in it.
 Fewer than two left: recast around another tension, once, then say it honestly.
 
 ## 5. Finish
@@ -71,7 +77,7 @@ Take the three furthest apart that pass the four tests. Finish them and the
 baseline to the same level, and look at them. What only worked in words goes.
 
 ## 6. Judge, blind
-Two new agents get the brief and the four, without names, in opposite orders.
+Two new agents (quick: one, and no baseline) get the brief and the four, without names, in opposite orders.
 They compare in pairs: which passes the tests, which would be remembered
 tomorrow, which could only belong to this product. A verdict on taste quotes
 one of Luca's picks or is marked "guess". They disagree: Luca sees both sides.

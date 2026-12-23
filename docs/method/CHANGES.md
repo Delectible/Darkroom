@@ -4,7 +4,8 @@ Newest first. The bold part is the entry's id: keep it exactly when copying.
 
 - **2026-12-23, Dingo Digital, 5** `spar/`: a skill (`/spar`) in which opposed
   agents develop an idea over several rounds. Offer it for open goals (METHOD).
-  `catch_up.sh` links it into `.claude/skills/`.
+  `catch_up.sh` links it into `.claude/skills/`, and only commits that link where
+  the app build ignores `.claude/**` (Duel saw it could start a build).
 - **2026-12-23, Dingo Digital, 4** `catch_up.sh take` gets a copy in step in one
   go. Messages between sessions only when someone must act now; the rest goes on
   planners and in here (README). Lessons said twice are gone (LESSONS).

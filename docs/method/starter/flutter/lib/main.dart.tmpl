@@ -1,0 +1,35 @@
+import 'package:flutter/material.dart';
+
+const ground = Color(0xFF{{HEX}});
+
+void main() {
+  runApp(const App());
+  // The build's launch check waits for this line. Keep it.
+  WidgetsBinding.instance.addPostFrameCallback((_) => debugPrint('App: first frame'));
+}
+
+/// The empty first screen. Replace it with this project's own.
+class App extends StatelessWidget {
+  const App({super.key});
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+        title: '{{NAME}}',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: ground, brightness: Brightness.dark), scaffoldBackgroundColor: ground),
+        home: const Scaffold(
+          body: SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.all(24),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text('{{NAME}}', style: TextStyle(fontSize: 32), textAlign: TextAlign.center),
+                  SizedBox(height: 12),
+                  Text('{{ABOUT}}', textAlign: TextAlign.center),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
+}

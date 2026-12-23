@@ -1,0 +1,30 @@
+# {{NAME}}: notes for Claude
+
+{{ABOUT}} Built with {{KIND}}.
+How we work: the Development Method, `docs/method/` (`METHOD.md`, and the
+matching topic in `LESSONS.md`). Run `docs/method/catch_up.sh` at the start.
+This page wins where they differ.
+
+## This project
+- Planner: not made yet. Do a round at the start (`docs/method/planner/README.md`).
+- Tests on: not said yet.
+- `project.json`: name, app id, address, colour; `"public": false` asks search
+  engines to stay away; `"apps": true` starts the phone builds.
+- **"push"** = what's ready goes to `main`, and the live site is updated:
+  `{{BUILDIT}} && node tool/deploy.mjs`, then the tests against the
+  live address. Only when Luca says it, except the very first version.
+- **"start the apps"** = `"apps": true`; `docs/PIPELINE.md`.
+- Versions: {{VERSIONAT}}. What's new, in plain words: `whatsnew.txt`.
+- Checks: {{CHECKS}}.
+
+## Never
+- Commit a key, a password or a signing file (`tool/test-key.bin` is a public test
+  key, on purpose).
+- Change the app id `{{APPID}}` once a store has it.
+- Remove the "App: first frame" line: the build's launch check waits for it.
+- Commit `android/` or `ios/`: made fresh for each build, then `tool/native.mjs`.
+- Say something looks right without having looked at a screenshot.
+
+## Map
+- `docs/VISION.md`: what it's for. `docs/NOTES.md`: how each area works.
+- `docs/CHANGELOG.md`: every request, numbered.

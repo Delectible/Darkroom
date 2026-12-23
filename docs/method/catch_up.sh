@@ -1,12 +1,14 @@
 #!/bin/bash
-# What do the other projects know that this copy doesn't? Reads each peer's
-# docs/method (nothing is changed here) and prints the CHANGES entries missing
-# from ours, then which files differ. Usage: docs/method/catch_up.sh [Name]
+# What does the hub know that this copy doesn't? Prints the CHANGES entries
+# missing from ours, then which files differ. Nothing is changed here.
+# At the hub itself it reads every project instead.
+# Usage: docs/method/catch_up.sh [Name from PEERS | all]
 here=$(cd "$(dirname "$0")" && pwd); tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 mine=$(git -C "$here" remote get-url origin 2>/dev/null | sed 's/\.git$//;s#.*/##' | tr A-Z a-z)
 grep -v '^#' "$here/PEERS" | while read -r name url branch; do
   [ -n "$name" ] || continue
-  [ -n "$1" ] && [ "$1" != "$name" ] && continue
+  want=${1:-Hub}; [ "$mine" = dingodigital-site ] && want=${1:-all}
+  [ "$want" = all ] || [ "$want" = "$name" ] || continue
   [ "$(basename "$url" | tr A-Z a-z)" = "$mine" ] && continue
   echo "== $name"
   if ! timeout 60 git clone -q --depth 1 --filter=blob:none --sparse -b "$branch" "$url" "$tmp/$name" 2>"$tmp/err"; then

@@ -1,0 +1,1 @@
+{"appId": "{{APPID}}", "appName": "{{NAME}}", "webDir": "dist", "loggingBehavior": "production", "backgroundColor": "{{COLOUR}}"}

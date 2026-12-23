@@ -1,0 +1,16 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:{{PKG}}/main.dart';
+
+void main() {
+  for (final size in const [Size(390, 844), Size(844, 390), Size(1280, 900)]) {
+    testWidgets('opens and fits ${size.width.toInt()} × ${size.height.toInt()}', (t) async {
+      t.view.physicalSize = size;
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(const App());
+      expect(find.text('{{NAME}}'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+  }
+}

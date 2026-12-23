@@ -1,0 +1,6 @@
+/* A blank start, not a look: choose this project's own type, colour and motion. */
+:root { color-scheme: dark; background: {{COLOUR}}; color: #fff; }
+* { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+body { min-height: 100dvh; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); font-family: system-ui, sans-serif; }
+main { min-height: 100dvh; display: grid; place-content: center; gap: 12px; padding: 24px; max-width: 60ch; margin: auto; }
+@media (prefers-reduced-motion: reduce) { * { animation-duration: 1ms !important; transition-duration: 1ms !important; } }

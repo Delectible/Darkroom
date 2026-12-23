@@ -8,9 +8,8 @@ Shared by all of Luca's projects: the **Development Method**, `docs/method/`
 `docs/method/` in github.com/DingoDigital/dingodigital-site (Luca, 23 Dec
 2026); this whole folder is Darkroom's copy. Run `docs/method/catch_up.sh` at
 the start of a session, and send new lessons and planner page changes to the
-hub's session only, not to the other projects. Until the hub's files are on
-its `main` and taken over here, our `docs/method/README.md` still describes
-the old way. This page wins where they differ.
+hub's session only, not to the other projects. This page wins where they
+differ.
 
 ## How we work
 

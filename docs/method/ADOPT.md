@@ -1,10 +1,13 @@
 # Adopting the method in a project
 
-Say: "set this project up with our development method, take it from
-Darkroom" (or any project that has it). Claude then:
+A **new** project: `starter/START.md` does all of this and more. This page is
+for one that already exists.
 
-0. Copies `docs/method/` whole from there, adds this project to `PEERS`, and
-   tells the other sessions, so they add it too.
+Say: "set this project up with our development method, take it from
+dingodigital-site". Claude then:
+
+0. Copies `docs/method/` whole from there, and tells the
+   hub's session, which adds this project to `PEERS` and `docs/projects.json`.
 
 1. Reads what's there first: CLAUDE.md, docs, open lists, recent history.
 2. Fills in `templates/CLAUDE.md`, merging it with an existing one. Project
@@ -15,7 +18,7 @@ Darkroom" (or any project that has it). Claude then:
    tidied, with plans and questions.
 5. Shows Luca the planner and the few choices only he can make: what
    "push" and "publish" mean here, which devices he tests on.
-6. Looks for lessons in the old project worth bringing back here.
+6. Looks for lessons in the old project worth sending to the hub.
 
 An older list or roadmap stays untouched until he says the planner
 replaces it.

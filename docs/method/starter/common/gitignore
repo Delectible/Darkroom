@@ -1,0 +1,16 @@
+node_modules/
+dist/
+build/
+android/
+ios/
+test-results/
+playwright-report/
+.wrangler/
+.dart_tool/
+.idea/
+*.iml
+.flutter-plugins*
+.metadata
+*.p8
+*.jks
+.env*

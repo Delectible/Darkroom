@@ -1,0 +1,210 @@
+name: Build
+# Every push to main is checked. The apps are only built once project.json says "apps": true (docs/PIPELINE.md).
+# The website is put live by Claude (tool/deploy.mjs), not from here.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
+  workflow_dispatch:
+    inputs:
+      apps: { description: Build the apps even if project.json says no, type: boolean, default: true }
+permissions: { contents: read }
+concurrency: { group: 'build-${{ github.ref }}', cancel-in-progress: true }
+env:
+  BUILD: ${{ github.run_number }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      apps: ${{ steps.p.outputs.apps }}
+      id: ${{ steps.p.outputs.id }}
+      appid: ${{ steps.p.outputs.appid }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: node -e 'const p=require("./project.json");console.log("apps="+(p.apps||process.env.ASKED==="true")+"\nid="+p.id+"\nappid="+p.appId)' >> "$GITHUB_OUTPUT"
+        env: { ASKED: '${{ inputs.apps }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+%web      - run: npm ci
+%web      - run: npm run build
+%web      - run: npm test
+%web      - run: npx playwright install --with-deps chromium
+%web      - run: npm run e2e
+%flutter      - uses: subosito/flutter-action@v2
+%flutter        with: { channel: stable, flutter-version: 3.47.8, cache: true }
+%flutter      - run: flutter pub get
+%flutter      - run: flutter analyze
+%flutter      - run: flutter test
+
+  android:
+    needs: check
+    if: needs.check.outputs.apps == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+%web      - run: npm ci && npm run build && npx cap add android
+%flutter      - uses: subosito/flutter-action@v2
+%flutter        with: { channel: stable, flutter-version: 3.47.8, cache: true }
+%flutter      - name: Make the Android project
+%flutter        run: |
+%flutter          flutter create --org "{{ORG}}" --project-name "{{PKG}}" --platforms android .
+%flutter          git checkout -- .
+%flutter          flutter pub get
+      - name: Unpack the private upload key
+        env: { KEY: '${{ secrets.ANDROID_KEYSTORE_BASE64 }}' }
+        run: |
+          if [ -n "$KEY" ]; then
+            echo "$KEY" | base64 -d > "$RUNNER_TEMP/upload.jks"; echo "KEYSTORE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+          else echo "::notice title=Test key::No ANDROID_KEYSTORE_BASE64 secret: signed with the public test key. Fine to try out, not for a store."; fi
+      - run: node tool/native.mjs android
+      - name: Build the .apk and .aab
+        env: { KEYSTORE_PASSWORD: '${{ secrets.ANDROID_KEYSTORE_PASSWORD }}' }
+        run: |
+          mkdir dist-apps
+%web          (cd android && ./gradlew --no-daemon -q assembleRelease bundleRelease)
+%web          cp android/app/build/outputs/apk/release/app-release.apk "dist-apps/{{ID}}-$BUILD.apk"
+%web          cp android/app/build/outputs/bundle/release/app-release.aab "dist-apps/{{ID}}-$BUILD.aab"
+%flutter          flutter build apk --release --build-number="$BUILD"
+%flutter          flutter build appbundle --release --build-number="$BUILD"
+%flutter          cp build/app/outputs/flutter-apk/app-release.apk "dist-apps/{{ID}}-$BUILD.apk"
+%flutter          cp build/app/outputs/bundle/release/app-release.aab "dist-apps/{{ID}}-$BUILD.aab"
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: dist-apps/ }
+
+  # Opens the .apk on an emulator: it must draw its first screen and still be running.
+  launch:
+    needs: [check, android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: android, path: dist }
+      - name: Fast emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        env: { APPID: '${{ needs.check.outputs.appid }}' }
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install -r dist/*.apk
+            adb logcat -c
+            adb shell monkey -p "$APPID" -c android.intent.category.LAUNCHER 1
+            for i in $(seq 30); do adb logcat -d | grep -q "App: first frame" && break; sleep 2; done
+            sleep 3; adb exec-out screencap -p > launch.png; adb logcat -d > logcat.txt
+            grep -E "App: |FATAL|AndroidRuntime|E flutter" logcat.txt | tail -40 || true
+            grep -q "App: first frame" logcat.txt || { echo "::error::The app never drew its first screen"; exit 1; }
+            adb shell pidof "$APPID" > /dev/null || { echo "::error::The app is no longer running"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: launch, path: "launch.png\nlogcat.txt" }
+
+  # Mac minutes are free on public repos and cost 10x on private ones: there, only with [ios] in the message or by hand.
+  ios:
+    needs: check
+    if: needs.check.outputs.apps == 'true' && (!github.event.repository.private || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ios]'))
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: Newest Xcode (from April 2027 Apple wants the iOS 27 SDK)
+        run: |
+          best=$(ls -d /Applications/Xcode_*.app | sed -E 's|.*/Xcode_([0-9.]+)\.app$|\1|' | grep -E '^[0-9]+(\.[0-9]+)*$' | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)
+          if [ -n "$best" ]; then sudo xcode-select -s "/Applications/Xcode_$best.app"; fi
+          xcodebuild -version
+%web      - run: npm ci && npm run build && npx cap add ios
+%flutter      - uses: subosito/flutter-action@v2
+%flutter        with: { channel: stable, flutter-version: 3.47.8, cache: true }
+%flutter      - name: Make the iPhone project
+%flutter        run: |
+%flutter          flutter create --org "{{ORG}}" --project-name "{{PKG}}" --platforms ios .
+%flutter          git checkout -- .
+%flutter          flutter pub get
+      - run: node tool/native.mjs ios
+%flutter      - run: flutter build ios --release --no-codesign --build-number="$BUILD"
+      - name: Archive, unsigned
+        run: |
+          set -o pipefail
+          xcodebuild {{XCODE}} -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" CODE_SIGNING_ALLOWED=NO archive | tail -n 40
+          test -d "$RUNNER_TEMP/App.xcarchive"
+      - name: Is App Store Connect ready?
+        id: store
+        if: github.ref == 'refs/heads/main'
+        env: &apple
+          APPSTORE_KEY: ${{ secrets.APPSTORE_KEY }}
+          APPSTORE_KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          APPSTORE_ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: node tool/stores.mjs apple
+      - name: Sign and send to TestFlight
+        if: steps.store.outputs.ok == 'true'
+        env: *apple
+        run: |
+          trap 'rm -f "$RUNNER_TEMP/key.p8"' EXIT
+          printf '%s\n' "$APPSTORE_KEY" > "$RUNNER_TEMP/key.p8"
+          for k in method:string:app-store-connect destination:string:upload "teamID:string:$APPLE_TEAM_ID" signingStyle:string:automatic uploadSymbols:bool:true manageAppVersionAndBuildNumber:bool:false; do
+            IFS=: read -r a b c <<< "$k"; /usr/libexec/PlistBuddy -c "Add :$a $b $c" "$RUNNER_TEMP/export.plist"; done
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/key.p8" -authenticationKeyID "$APPSTORE_KEY_ID" -authenticationKeyIssuerID "$APPSTORE_ISSUER_ID"
+
+  release:
+    needs: [check, launch]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: android, path: dist }
+      - uses: softprops/action-gh-release@v2
+        with: { tag_name: 'build-${{ github.run_number }}', name: 'Build ${{ github.run_number }}', body_path: whatsnew.txt, target_commitish: '${{ github.sha }}', files: 'dist/*' }
+
+  play:
+    needs: [check, launch]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Is Google Play ready?
+        id: store
+        env: { PLAY_SERVICE_ACCOUNT_JSON: '${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}' }
+        run: node tool/stores.mjs google
+      - uses: actions/download-artifact@v4
+        if: steps.store.outputs.ok == 'true'
+        with: { name: android, path: dist }
+      - run: mkdir notes && head -c 490 whatsnew.txt > notes/whatsnew-en-AU
+      - name: To the internal testers
+        id: send
+        if: steps.store.outputs.ok == 'true'
+        continue-on-error: true
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: ${{ needs.check.outputs.appid }}
+          releaseFiles: dist/*.aab
+          tracks: internal
+          status: completed
+          whatsNewDirectory: notes
+      # Until the app's store forms are filled in, Play only takes drafts.
+      - name: As a draft instead
+        if: steps.send.outcome == 'failure'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: ${{ needs.check.outputs.appid }}
+          releaseFiles: dist/*.aab
+          tracks: internal
+          status: draft
+          whatsNewDirectory: notes

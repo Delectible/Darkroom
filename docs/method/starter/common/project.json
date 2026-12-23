@@ -1,0 +1,10 @@
+{
+  "name": "{{NAME}}",
+  "id": "{{ID}}",
+  "appId": "{{APPID}}",
+  "site": "{{SITE}}",
+  "about": "{{ABOUT}}",
+  "colour": "{{COLOUR}}",
+  "public": false,
+  "apps": false
+}

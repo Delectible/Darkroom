@@ -13,7 +13,7 @@
 5. **Prove.** Checked here first (tests, screenshots, measurements), then
    one build for the whole batch.
 6. **Learn.** Results go back on the planner, phone checks under "Try on
-   your phone", generic lessons into this method and to the other projects.
+   your phone", generic lessons into this method and to the hub (README).
 
 ## Ideas are Claude's job too
 - **Capture:** an idea, wish or loose end goes on the planner the same turn.

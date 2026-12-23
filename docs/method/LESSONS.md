@@ -4,14 +4,10 @@ By topic. True for more than one project; app-specific ones stay in each
 project's notes. How they travel: `README.md`.
 
 ## Working with Luca
-- Short, plain replies. Ask clarifying questions before big revisions as
-  multiple choice (recommended option first, one line of trade-off each),
-  then build without further check-ins.
-- Keep changes focused; don't gold-plate. Say plainly what wasn't checked.
+The rest is in `METHOD.md`, "Talking with Luca".
+- Ask before big revisions as multiple choice (recommended option first, one
+  line of trade-off each), then build without further check-ins.
 - Text he pastes mid-task is a new request: answer it in the same turn.
-- He reads on his phone. End a turn with one clear question when a
-  decision is his (push / hold), recommendation first.
-- Open-ended visual changes: show 2–3 screenshot options before building.
 - Keep his photos and personal data out of the public repos; renders go to
   scratch or sent files only.
 
@@ -30,9 +26,6 @@ project's notes. How they travel: `README.md`.
   the gesture), screenshots, the data in hand. (Darkroom: "print grows on
   swipe" was AnimatedSwitcher's loose Stack letting the image take its
   intrinsic size; a 30-line probe test proved it before any build.)
-- Before asking for a push, lump in everything pending: fixes, the next
-  experiment's switches, extra measurements. One build should answer
-  several questions.
 - Measure without a build where possible: runtime Debug switches (A/B a
   code path on the phone), data the app fetches from a branch (Darkroom's
   `speed-plan` branch). When a phone report can't pinpoint a problem,
@@ -199,6 +192,10 @@ project's notes. How they travel: `README.md`.
   widely: run `flutter build web` before calling a change done, since tests
   never touch that compiler. Find such a crash by building copies with one
   suspect changed in each, side by side.
+- Pin Flutter in CI (`flutter-version`), and move up on purpose together with
+  `pubspec.lock`. Stable 3.50 took Material out of the SDK (`material_ui`,
+  `dart fix --code=migrate_design_widgets`), needs Java 21 for Android's lint
+  and broke an unpinned build overnight. (Darkroom.)
 - `rootBundle` reads files over 50 KB on another isolate, which a widget
   test's clock never lets finish: load them in `tester.runAsync` first.
 - A form's main button at the end of a scrolling page falls off small
@@ -212,7 +209,7 @@ project's notes. How they travel: `README.md`.
   stale or duplicated when you touch a file.
 - A problem that has come up twice gets a lessons entry: never make the
   same mistake a third time.
-- CLAUDE.md stays short: the rules for every session and a map of the
-  docs to read per area.
+- Before adding a line, look for the one it replaces. What a test, a script or
+  the code already enforces doesn't need a sentence.
 - Every requested change gets a numbered changelog item, in each repo's
   own format.

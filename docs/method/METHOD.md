@@ -26,6 +26,8 @@
   own text alone, and says what a good moment for it is (`cue`).
 - **Suggest:** with each batch, 1 to 3 new ideas that grew out of the work,
   with a recommendation.
+- **Spar:** for an open goal where a wrong pick costs a build, offer `spar`
+  (`spar/SKILL.md`: opposed agents, several rounds) in one line. Never unasked.
 - **Lump in:** before a batch, look for ideas touching the same screens or
   code, and name them. Only what he marked Go gets built.
 - **Remind:** when an idea's moment comes, say so in a line or two.

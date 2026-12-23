@@ -9,7 +9,9 @@ Publish a copy of `page.html` (own `<title>`) with
 `capabilities: {"db":{},"user":{},"assets":{},"dictation":{}}`, icon
 `checklist`. Then write `meta/config`:
 `{name, areas:[…], devices:[…], groups:[{key,name,blurb}…],
-versions:[newest first, 4 or so]}` (add each release: bug reports preselect it). The first group
+versions:[newest first, 4 or so]}` (the first is the newest
+build Luca can have in hand, not the one being built: add a release once it's
+out, because bug reports preselect it). The first group
 is "next": its questions are the ones shown under For you.
 
 ## Data (ArtifactData)

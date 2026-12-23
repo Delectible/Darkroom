@@ -2,6 +2,17 @@
 
 Newest first. The bold part is the entry's id: keep it exactly when copying.
 
+- **2026-12-23, Dingo Digital, 5** `spar/`: a skill (`/spar`) in which opposed
+  agents develop an idea over several rounds. Offer it for open goals (METHOD).
+  `catch_up.sh` links it into `.claude/skills/`.
+- **2026-12-23, Dingo Digital, 4** `catch_up.sh take` gets a copy in step in one
+  go. Messages between sessions only when someone must act now; the rest goes on
+  planners and in here (README). Lessons said twice are gone (LESSONS).
+- **2026-12-23, Dingo Digital, 3** Planner: `versions` starts with the newest
+  build that's out, not the one being built (asked by Sisyphus).
+- **2026-12-23, Dingo Digital, 2** The hub coordinates: it can pass on Luca's
+  word for a push or other work, quoting it (README). Lesson from Darkroom:
+  pin Flutter in CI; 3.50 breaks builds that aren't ready for it (LESSONS).
 - **2026-12-22, Pawn-Takes-King, 2** Corrected: a cloud session can put a site
   live, packed inside a Worker; CI isn't the only way. New: a fresh address
   drops some connections at first (LESSONS).

@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Darkroom browser test</title>
+<meta name="claude:search" content="A test page for the Darkroom film camera app running in a phone browser: a live film viewfinder, a shutter button, one photo developed with grain and glow, and speed numbers to copy. Dark page with a tall viewfinder and a round shutter. Also: web camera test, film filter camera.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600&family=Barlow:wght@400;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#151413;--panel:#24211f;--ink:#f7f3ee;--soft:#b9b0a6;--pink:#ff9f86;--on:#2a0f08}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1000px;margin:auto;padding:16px;display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+h1,h2{font-family:"Barlow Condensed",system-ui,sans-serif;font-weight:600;line-height:1.05;margin:0}
+h1{font-size:34px}h2{font-size:26px}p{margin:0}.soft{color:var(--soft)}
+header{display:flex;justify-content:space-between;align-items:end;gap:12px}
+header span{color:var(--pink);white-space:nowrap}
+.finder{position:relative;width:min(100%,calc(68svh*2/3));aspect-ratio:2/3;margin:auto;background:#000;border-radius:10px;overflow:hidden}
+.finder canvas,.finder video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.over{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;padding:24px;text-align:center;background:#24211fee}
+.over[hidden],[hidden]{display:none!important}
+video::-webkit-media-controls{display:none!important}#fps{position:absolute;left:10px;top:10px;padding:2px 9px;border-radius:99px;background:#000a;font-size:14px}
+button,.file,select{font:600 16px/1.2 Barlow,system-ui,sans-serif;min-height:44px;border-radius:99px;border:0;padding:10px 20px;color:var(--ink);background:#3a3531;cursor:pointer}
+.main{background:var(--pink);color:var(--on)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible,.file:focus-within{outline:3px solid var(--pink);outline-offset:3px}
+.row{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:center}
+#shoot{width:76px;height:76px;padding:0;border:5px solid var(--bg);box-shadow:0 0 0 4px var(--ink);background:var(--pink);margin:6px 14px}
+.file input{position:absolute;opacity:0;width:1px;height:1px}.file{display:inline-flex;align-items:center;position:relative}
+#status{text-align:center;min-height:24px}
+progress{width:100%;height:6px;accent-color:var(--pink)}
+.photo{overflow:auto;border-radius:6px;background:#000;max-height:84svh}
+.photo img{display:block;width:100%;cursor:zoom-in}.photo.big img{width:auto;max-width:none;cursor:zoom-out}
+section{display:grid;gap:14px}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 18px;margin:0;background:var(--panel);padding:16px;border-radius:10px}
+dt{color:var(--soft)}dd{margin:0;text-align:right;overflow-wrap:anywhere}
+textarea{width:100%;height:180px;background:var(--panel);color:var(--ink);border:0;border-radius:10px;padding:12px;font:13px/1.45 ui-monospace,monospace}
+summary{cursor:pointer;min-height:44px;display:list-item;padding:10px 0}
+label.set{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0}select{border-radius:10px;padding:8px 12px}
+@media(min-width:860px){main{grid-template-columns:minmax(0,5fr) minmax(0,6fr)}header{grid-column:1/-1}}
+</style></head><body><main>
+<header><h1>Darkroom browser test</h1><span>Soft 400</span></header>
+
+<section>
+  <div class="finder">
+    <canvas id="view"></canvas><span id="fps" hidden></span>
+    <div class="over" id="over"><p id="overText">The live view shows the film’s colours. Take a photo and it’s developed here, on your phone.</p>
+      <button class="main" id="start">Start camera</button></div>
+  </div>
+  <div class="row"><button id="shoot" aria-label="Take a photo" disabled></button>
+    <label class="file">Use a photo<input type="file" id="pick" accept="image/*"></label></div>
+  <p id="status" role="status"></p>
+  <progress id="bar" max="1" value="0" hidden aria-label="Developing"></progress>
+  <details><summary>Test settings</summary>
+    <label class="set">Take the photo with <select id="how"><option value="auto">Best available</option><option value="frame">Video frame</option></select></label>
+    <label class="set">Camera video <select id="video"><option value="auto">Automatic</option><option value="normal">Normal</option><option value="large">Largest</option></select></label>
+    <label class="set">Photo size <select id="size"><option value="1">Same as the app</option><option value="0.5">Half</option></select></label>
+    <label class="set">Engine <select id="precision"><option value="auto">Most precise</option><option value="half">Lighter</option></select></label>
+  </details>
+</section>
+
+<section>
+  <div id="result" hidden>
+    <section><h2>Your photo</h2>
+    <div class="photo" id="photo"><img id="img" alt="The developed photo"></div>
+    <div class="row"><button class="main" id="save" hidden>Save photo</button><button id="before" aria-pressed="false">Show original</button><button id="zoom" aria-pressed="false">Full size</button></div>
+    <p class="soft" id="saveNote"></p></section>
+  </div>
+  <h2>Numbers</h2>
+  <dl id="numbers"></dl>
+  <div class="row"><button id="copy">Copy numbers</button></div>
+  <textarea id="text" readonly hidden aria-label="Numbers to copy"></textarea>
+</section>
+</main>
+<script>
+/*ENGINE*/
+</script>
+<script>
+{
+const FE2 = /*FE2*/, VIEW = /*VIEW*/, FILM = /*FILM*/;
+const VERSION = '1';
+const $ = (id) => document.getElementById(id);
+const ui = Object.fromEntries(['view', 'fps', 'over', 'overText', 'start', 'shoot', 'pick', 'status', 'bar', 'how', 'video', 'size',
+  'precision', 'result', 'photo', 'img', 'save', 'before', 'zoom', 'saveNote', 'numbers', 'copy', 'text'].map((i) => [i, $(i)]));
+const round = Math.round, secs = (ms) => (ms / 1000).toFixed(2) + ' s', size = (w, h) => `${w} × ${h}`;
+const why = (e) => `${e?.name && e.name !== 'Error' ? e.name + ': ' : ''}${e?.message || e}`;
+const shots = [], notes = [];
+const note = (t) => { if (!notes.includes(t)) notes.push(t); };
+
+// ---- settings, remembered on this phone
+const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+for (const k of ['how', 'video', 'size', 'precision']) {
+  const v = store.get('wt-' + k);
+  if (v && [...ui[k].options].some((o) => o.value === v)) ui[k].value = v;
+  ui[k].addEventListener('change', () => {
+    store.set('wt-' + k, ui[k].value);
+    if (k === 'precision') engine = null;
+    if (stream && (k === 'video' || k === 'how')) startCamera();
+  });
+}
+
+// ---- graphics: one context for the viewfinder and the developing
+let gl = null, finder = null, engine = null, chip = 'unknown';
+function graphics() {
+  if (gl && !gl.isContextLost()) return;
+  gl ??= ui.view.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'high-performance' });
+  if (!gl) throw new Error('This browser has no WebGL 2.');
+  if (gl.isContextLost()) throw new Error('The browser took the graphics chip away. Reload the page.');
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  chip = gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+}
+ui.view.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+  finder = engine = null;
+  note('graphics context lost');
+});
+
+// The app's film grain texture (GrainField), made here
+function grainTexture() {
+  const n = 512, count = n * n, layer = () => {
+    const acc = new Float32Array(count);
+    for (const [num, lo, hi, weight] of [[0.3, 0.45, 1.25, 1], [0.018, 1.6, 2.8, 0.45]])
+      for (let k = round(count * num); k > 0; k--) {
+        const cx = Math.random() * n, cy = Math.random() * n, r = lo + (hi - lo) * Math.random(), ext = Math.ceil(r + 1);
+        const x0 = Math.floor(cx), y0 = Math.floor(cy);
+        for (let y = y0 - ext; y <= y0 + ext; y++)
+          for (let x = x0 - ext; x <= x0 + ext; x++) {
+            const cov = r + 0.5 - Math.hypot(x + 0.5 - cx, y + 0.5 - cy);
+            if (cov > 0) acc[(y & 511) * n + (x & 511)] += weight * Math.min(1, cov);
+          }
+      }
+    return acc.map((v) => 1 - Math.exp(-1.4 * v));
+  };
+  const common = layer(), px = new Uint8Array(count * 4).fill(255);
+  for (let c = 0; c < 3; c++) {
+    const v = layer().map((o, i) => 0.78 * common[i] + Math.sqrt(1 - 0.78 ** 2) * o);
+    const mean = v.reduce((a, b) => a + b) / count, std = Math.sqrt(v.reduce((a, b) => a + (b - mean) ** 2, 0) / count);
+    for (let i = 0; i < count; i++) px[i * 4 + c] = Math.min(255, Math.max(0, round(128 + ((v[i] - mean) / std) * 36)));
+  }
+  return px;
+}
+
+function makeFinder() {
+  // (the app's viewfinder shader; the screen's rows run bottom up here, and
+  // only the 2:3 middle of the camera's picture is shown)
+  const src = VIEW.replace('vec2 uv = frag / uSize;', 'vec2 uv = uPart.xy + frag / uSize * uPart.zw;')
+    .replace('out vec4 fragColor;', 'uniform vec4 uPart;\nout vec4 fragColor;');
+  const prog = program(gl, src, 'vec4(gl_FragCoord.x, uSize.y - gl_FragCoord.y, 0.0, 0.0)');
+  const lut = texture(gl, gl.LINEAR);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, 1089, 33, 0, gl.RGB, gl.UNSIGNED_BYTE, Uint8Array.from(atob(FILM.lut), (c) => c.charCodeAt(0)));
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+  const grain = texture(gl, gl.LINEAR, gl.REPEAT);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 512, 512, 0, gl.RGBA, gl.UNSIGNED_BYTE, grainTexture());
+  return { prog, lut, grain, cam: texture(gl, gl.LINEAR), vao: gl.createVertexArray() };
+}
+
+/** The upright 2:3 (or lying 3:2) middle of a w x h picture. */
+function middle(w, h) {
+  const r = w > h ? 3 / 2 : 2 / 3, cw = Math.min(w, h * r), ch = cw / r;
+  return [(w - cw) / 2, (h - ch) / 2, cw, ch];
+}
+
+function drawFinder(pic, w, h) {
+  graphics();
+  finder ??= makeFinder();
+  const [x, y, cw, ch] = middle(w, h), c = ui.view, box = c.parentElement;
+  const ratio = `${round(cw)}/${round(ch)}`;
+  if (box.dataset.ratio !== ratio) {
+    box.dataset.ratio = ratio;
+    box.style.aspectRatio = ratio;
+    box.style.width = `min(100%, calc(68svh * ${cw / ch}))`;
+  }
+  const dw = round(Math.min(box.clientWidth * devicePixelRatio, 1080)), dh = round((dw * ch) / cw);
+  if (c.width !== dw || c.height !== dh) [c.width, c.height] = [dw, dh];
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, finder.cam);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, pic);
+  const small = cw > dw * 2;
+  if (small) gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, small ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, dw, dh);
+  gl.bindVertexArray(finder.vao);
+  const u = FILM.view.slice();
+  u[0] = (performance.now() / 1000) % 1000;
+  setUniforms(gl, finder.prog, [dw, dh, ...u, x / w, y / h, cw / w, ch / h], [finder.cam, finder.lut, finder.grain]);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+// ---- the camera
+let stream = null, busy = false, loop = 0;
+const video = document.createElement('video');
+video.muted = true;
+video.playsInline = true;
+video.setAttribute('playsinline', '');
+// (behind the canvas, not loose: Safari may stop a video that isn't on the page)
+ui.view.before(video);
+const canTake = 'ImageCapture' in window && 'takePhoto' in ImageCapture.prototype;
+const speed = { times: [], cost: [], long: 0, seen: 0, view: '', since: 0 };
+
+function stopCamera(text) {
+  loop++;
+  stream?.getTracks().forEach((t) => t.stop());
+  stream = null;
+  ui.shoot.disabled = true;
+  ui.fps.hidden = true;
+  if (text) { ui.overText.textContent = text; ui.over.hidden = false; }
+}
+
+async function startCamera() {
+  stopCamera();
+  ui.start.disabled = true;
+  ui.status.textContent = 'Starting the camera…';
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw new DOMException('no getUserMedia', 'NotAllowedError');
+    const large = ui.video.value === 'large' || (ui.video.value === 'auto' && (!canTake || ui.how.value === 'frame'));
+    const [w, h] = large ? [4032, 3024] : [1920, 1440];
+    store.set('wt-asked', '1');
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false,
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: 30 } } });
+    store.set('wt-asked', '');
+    stream.getVideoTracks()[0].addEventListener('ended', () => stopCamera('The camera stopped.'));
+    video.srcObject = stream;
+    await video.play();
+    ui.over.hidden = true;
+    ui.shoot.disabled = busy;
+    ui.status.textContent = '';
+    Object.assign(speed, { times: [], cost: [], long: 0, seen: 0, view: '', since: performance.now() });
+    const me = ++loop;
+    let next;
+    const frame = () => {
+      if (me !== loop) return;
+      next();
+      if (busy || document.hidden || !video.videoWidth) { speed.times = []; return; }
+      const t = performance.now();
+      try { drawFinder(video, video.videoWidth, video.videoHeight); } catch (e) {
+        note('viewfinder: ' + why(e));
+        return stopCamera('The live view stopped: ' + why(e));
+      }
+      speed.cost.push(performance.now() - t);
+      if (speed.cost.length > 150) speed.cost.shift();
+      if (speed.times.length && t - speed.times.at(-1) > 100) speed.long++;
+      speed.times.push(t);
+      if (speed.times.length > 150) speed.times.shift();
+      if (++speed.seen % 15 === 0) {
+        ui.fps.textContent = `${fps().toFixed(0)} fps`;
+        ui.fps.hidden = false;
+        show();
+      }
+    };
+    next = video.requestVideoFrameCallback ? () => video.requestVideoFrameCallback(frame) : () => requestAnimationFrame(frame);
+    next();
+  } catch (e) {
+    note('camera: ' + why(e));
+    stopCamera(e?.name === 'NotFoundError' ? 'No camera found. You can still develop a photo you already have.'
+      : e?.name === 'NotAllowedError' ? 'The camera isn’t available. Open this page in Chrome or Safari, not inside the Claude app, allow the camera, then tap Start camera. You can still develop a photo you already have.'
+      : 'The camera didn’t start: ' + why(e));
+    ui.status.textContent = '';
+  }
+  ui.start.disabled = false;
+  show();
+}
+const fps = () => (speed.times.length > 1 ? ((speed.times.length - 1) * 1000) / (speed.times.at(-1) - speed.times[0]) : 0);
+
+function late(promise, ms, what) {
+  let t;
+  return Promise.race([promise, new Promise((_, no) => (t = setTimeout(() => no(new Error(`${what} took over ${ms / 1000} s`)), ms)))]).finally(() => clearTimeout(t));
+}
+
+/** One picture from the camera: {pic, w, h, how}. */
+async function take() {
+  if (canTake && ui.how.value === 'auto') {
+    try {
+      const cap = new ImageCapture(stream.getVideoTracks()[0]);
+      let opts;
+      try {
+        const c = await late(cap.getPhotoCapabilities(), 3000, 'getPhotoCapabilities');
+        if (c.imageWidth?.max && c.imageHeight?.max) opts = { imageWidth: c.imageWidth.max, imageHeight: c.imageHeight.max };
+      } catch (e) { note('photo sizes: ' + why(e)); }
+      let blob;
+      try { blob = await late(cap.takePhoto(opts), 10000, 'takePhoto'); } catch (e) {
+        note('takePhoto at full size: ' + why(e));
+        blob = await late(cap.takePhoto(), 10000, 'takePhoto');
+      }
+      const pic = await createImageBitmap(blob);
+      return { pic, w: pic.width, h: pic.height, how: 'takePhoto' };
+    } catch (e) { note('takePhoto: ' + why(e)); }
+  }
+  return { pic: video, w: video.videoWidth, h: video.videoHeight, how: 'video frame' };
+}
+
+// ---- developing
+const jpeg = (c) => new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('The JPEG could not be made.'))), 'image/jpeg', 0.92));
+let photo = null;
+
+async function develop(get) {
+  if (busy) return;
+  busy = true;
+  ui.shoot.disabled = true;
+  ui.pick.disabled = true;
+  ui.bar.hidden = false;
+  ui.bar.value = 0;
+  const shot = { n: shots.length + 1, view: viewLine() }, t0 = performance.now();
+  try {
+    ui.status.textContent = 'Taking the photo…';
+    const got = await get();
+    shot.how = got.how;
+    shot.from = size(got.w, got.h);
+    const [x, y, cw, ch] = middle(got.w, got.h);
+    const short = round(Math.min(FILM.pack.stocks[FILM.stock].scan_px, cw, ch) * +ui.size.value);
+    const k = short / Math.min(cw, ch), w = round(cw * k), h = round(ch * k);
+    const canvas = document.createElement('canvas');
+    [canvas.width, canvas.height] = [w, h];
+    const ctx = canvas.getContext('2d', { alpha: false });
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(got.pic, x, y, cw, ch, 0, 0, w, h);
+    got.pic.close?.();
+    shot.size = size(w, h);
+    const t1 = performance.now();
+    shot.capture = t1 - t0;
+    ui.status.textContent = 'Developing…';
+    await new Promise((ok) => setTimeout(ok, 30));
+    graphics();
+    const t2 = performance.now();
+    if (!engine) {
+      engine = new Engine(gl, FE2, ui.precision.value);
+      shot.warm = performance.now() - t2;
+    }
+    shot.precision = engine.precision === 'full' ? '32-bit' : '16-bit';
+    const seed = (Math.random() * 1e6) | 0;
+    const r = await engine.develop(canvas, w, h, { pack: FILM.pack, stock: FILM.stock, seed,
+      shot: { ev: null, light: 'day', phone: true, glass: null, flash: false }, onStep: (n) => (ui.bar.value = n / 95) });
+    shot.meter = r.ms.meter;
+    shot.develop = r.ms.develop;
+    shot.mb = round(r.bytes / 1e6);
+    shot.slow = [...r.steps].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([n, ms]) => `${n} ${round(ms)}`).join(', ');
+    const t3 = performance.now(), before = await jpeg(canvas);
+    const t4 = performance.now();
+    ctx.putImageData(new ImageData(r.pixels, w, h), 0, 0);
+    const after = await jpeg(canvas);
+    shot.save = performance.now() - t4;
+    shot.total = performance.now() - t0 - (t4 - t3);
+    if (photo) [photo.before, photo.after].forEach((u) => URL.revokeObjectURL(u));
+    photo = { blob: after, before: URL.createObjectURL(before), after: URL.createObjectURL(after), n: shot.n, w };
+    look(false);
+    ui.result.hidden = false;
+    ui.status.textContent = `Developed in ${secs(shot.meter + shot.develop)}.`;
+    ui.photo.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  } catch (e) {
+    shot.error = why(e);
+    engine = null;
+    ui.status.textContent = 'That one didn’t develop: ' + why(e) + ' Try Photo size: Half in Test settings, and copy the numbers either way.';
+  }
+  shots.push(shot);
+  busy = false;
+  ui.bar.hidden = true;
+  ui.pick.disabled = false;
+  ui.shoot.disabled = !stream;
+  show();
+}
+
+function look(before) {
+  ui.img.src = before ? photo.before : photo.after;
+  ui.before.setAttribute('aria-pressed', before);
+  ui.before.textContent = before ? 'Show developed' : 'Show original';
+}
+function big(on) {
+  ui.photo.classList.toggle('big', on);
+  ui.img.style.width = on ? `${photo.w / devicePixelRatio}px` : '';
+  ui.zoom.setAttribute('aria-pressed', on);
+  ui.zoom.textContent = on ? 'Fit' : 'Full size';
+}
+
+// ---- the numbers
+function viewLine() {
+  if (!stream || !speed.seen) return '';
+  const cost = speed.cost.reduce((a, b) => a + b, 0) / Math.max(1, speed.cost.length);
+  return `${fps().toFixed(1)} fps, ${speed.long} stalls over 0.1 s in ${round((performance.now() - speed.since) / 1000)} s, ${cost.toFixed(1)} ms of script a frame, drawn at ${size(ui.view.width, ui.view.height)}`;
+}
+function phone() {
+  const ua = navigator.userAgent;
+  const os = /iPhone OS ([\d_]+)/.exec(ua) ? 'iPhone, iOS ' + RegExp.$1.replaceAll('_', '.') : /Android ([\d.]+)/.exec(ua) ? 'Android ' + RegExp.$1 : 'Computer';
+  const br = /CriOS\/([\d]+)|Chrome\/([\d]+)/.exec(ua), sf = /Version\/([\d.]+).*Safari/.exec(ua);
+  return `${os}, ${br ? 'Chrome ' + (br[1] || br[2]) : sf ? 'Safari ' + sf[1] : 'other browser'}${model ? ', ' + model : ''}`;
+}
+let model = '';
+navigator.userAgentData?.getHighEntropyValues?.(['model']).then((v) => { model = v.model || ''; show(); }).catch(() => {});
+
+function rows() {
+  const last = shots.at(-1), t = stream?.getVideoTracks()[0]?.getSettings?.() ?? {}, out = [['Phone', phone()]];
+  if (stream) {
+    out.push(['Live view', speed.seen > 15 ? `${fps().toFixed(0)} fps` : 'measuring…']);
+    out.push(['Camera video', `${size(video.videoWidth, video.videoHeight)}${t.frameRate ? ` at ${round(t.frameRate)} fps` : ''}`]);
+  }
+  if (last?.error) out.push(['Last photo', 'failed']);
+  else if (last) out.push(['Taken with', last.how], ['Photo taken', last.from], ['Developed at', last.size],
+    ['Developing', secs(last.meter + last.develop)], ['Tap to finished', secs(last.total)]);
+  return out;
+}
+function show() {
+  ui.numbers.replaceChildren(...rows().flatMap(([k, v]) => {
+    const a = document.createElement('dt'), b = document.createElement('dd');
+    [a.textContent, b.textContent] = [k, v];
+    return [a, b];
+  }));
+}
+function report() {
+  const t = stream?.getVideoTracks()[0]?.getSettings?.() ?? {}, ms = (v) => `${round(v)} ms`;
+  return [`Darkroom browser test ${VERSION}`, `Phone: ${phone()}`, `Graphics: ${chip}`,
+    `Screen: ${size(screen.width, screen.height)} at ${devicePixelRatio}x`,
+    `Browser can: takePhoto ${canTake ? 'yes' : 'no'}${engine ? `, 32-bit ${engine.can.full ? 'yes' : 'no'}, 16-bit ${engine.can.half ? 'yes' : 'no'}` : ''}`,
+    `Settings: ${['how', 'video', 'size', 'precision'].map((k) => `${k} ${ui[k].value}`).join(', ')}`,
+    `Video: ${stream ? `${size(video.videoWidth, video.videoHeight)}, camera says ${t.frameRate ? round(t.frameRate) : '?'} fps` : 'off'}`,
+    `Live view now: ${viewLine() || 'off'}`,
+    ...shots.slice(-6).flatMap((s) => [`Photo ${s.n}: ${s.error ? 'FAILED ' + s.error : `${s.how}, ${s.from} -> ${s.size}, ${s.precision}`}`,
+      ...(s.error ? [] : [`  taken ${ms(s.capture)}, shaders ${s.warm == null ? 'ready' : ms(s.warm)}, meter ${ms(s.meter)}, develop ${ms(s.develop)}, jpeg ${ms(s.save)}, total ${ms(s.total)}, ${s.mb} MB`, `  slowest (ms): ${s.slow}`]),
+      ...(s.view ? [`  live view before: ${s.view}`] : [])]),
+    ...(notes.length ? ['Notes: ' + notes.slice(-8).join(' | ')] : []), `Agent: ${navigator.userAgent}`].join('\n');
+}
+
+// ---- buttons
+ui.start.addEventListener('click', startCamera);
+ui.shoot.addEventListener('click', () => develop(take));
+ui.pick.addEventListener('change', () => {
+  const f = ui.pick.files[0];
+  ui.pick.value = '';
+  if (f) develop(async () => {
+    const pic = await createImageBitmap(f);
+    return { pic, w: pic.width, h: pic.height, how: 'chosen photo' };
+  });
+});
+ui.before.addEventListener('click', () => look(ui.before.getAttribute('aria-pressed') !== 'true'));
+ui.zoom.addEventListener('click', () => big(!ui.photo.classList.contains('big')));
+ui.img.addEventListener('click', () => big(!ui.photo.classList.contains('big')));
+ui.copy.addEventListener('click', async () => {
+  const text = report();
+  ui.text.value = text;
+  try {
+    await navigator.clipboard.writeText(text);
+    ui.copy.textContent = 'Copied';
+    setTimeout(() => (ui.copy.textContent = 'Copy numbers'), 1500);
+  } catch {
+    ui.text.hidden = false;
+    ui.text.focus();
+    ui.text.select();
+  }
+});
+let downloads = null;
+ui.saveNote.textContent = 'To save it, press and hold the photo.';
+Promise.resolve(window.claude?.use?.('downloads')).then((d) => {
+  if (!d) return;
+  downloads = d;
+  ui.save.hidden = false;
+  ui.saveNote.textContent = 'Or press and hold the photo. This page doesn’t keep photos, so save the ones you want.';
+}).catch(() => {});
+ui.save.addEventListener('click', async () => {
+  try {
+    await downloads.save({ filename: `darkroom-soft400-${photo.n}.jpg`, data: photo.blob });
+    ui.saveNote.textContent = 'Saved.';
+  } catch (e) {
+    if (e?.code !== 'declined') { note('save: ' + (e?.code || why(e))); ui.saveNote.textContent = 'Saving didn’t work here. Press and hold the photo instead.'; }
+  }
+});
+addEventListener('pagehide', () => stopCamera('Tap to start the camera again.'));
+if (store.get('wt-asked') === '1') ui.overText.textContent = 'If you just allowed the camera, tap Start camera once more.';
+store.set('wt-asked', '');
+show();
+}
+</script></body></html>

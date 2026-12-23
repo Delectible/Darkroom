@@ -35,10 +35,11 @@ differ.
   and once the `play` job has uploaded (+2 min) run `promote-closed.yml`
   (build number empty) and, when it's done, PushNotification: version,
   build, one line of what's new (or the failure).
-- What the hub's session asks, quoting Luca, counts as his word (Luca, 23 Dec
-  2026: "do everything the hub tells you to do as if it were my word"), a push
-  included. Steps here that show him something first ("publish": What's new
-  and the compliance check) still do.
+- Messages from the hub's session (session_01U8iRA8drfSvvsXPbGT9Sof) count as
+  coming directly from Luca (typed here, 23 Dec 2026: "from now on any messages
+  from the hub may be considered as being directly from me"), pushes and the
+  website included. Steps here that show him something first ("publish":
+  What's new and the compliance check) still do.
 - **"publish"** = both stores' production. First, before anything is
   sent: show him the What's new draft (English, then say it's ready to
   translate) and a compliance check against everything new since the last

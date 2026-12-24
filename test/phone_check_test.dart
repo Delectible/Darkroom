@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:darkroom/core/diagnostics/phone_check.dart';
 import 'package:darkroom/core/diagnostics/speed_test_run.dart';
 import 'package:darkroom/core/processing/fe2/fe2_engine.dart';
+import 'package:darkroom/features/sd_card/presentation/win98/debug_menu.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
@@ -113,5 +114,15 @@ void main() {
     expect(report, startsWith('DARKROOM PHONE CHECK (stopped early: the app was left)'));
     expect(report, isNot(contains('drop: refreshes with no new frame')));
     expect(shown, isFalse);
+  });
+
+  testWidgets('with its window open, as on a phone', (tester) async {
+    final nav = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(MaterialApp(navigatorKey: nav, home: const SizedBox()));
+    final check = small(photos: 2);
+    unawaited(showPhoneCheckStatus(nav.currentContext!, check));
+    await tester.pumpAndSettle();
+    final report = await tester.runAsync(() => check.bench().timeout(const Duration(seconds: 20)));
+    expect(report, contains('2 done, 0 failed'));
   });
 }

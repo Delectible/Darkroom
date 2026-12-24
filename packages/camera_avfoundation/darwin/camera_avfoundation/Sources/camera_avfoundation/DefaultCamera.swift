@@ -97,6 +97,8 @@ final class DefaultCamera: NSObject, Camera {
   private var isRecordingPaused = false
   private var isFirstVideoSample = false
   private var isAudioSetup = false
+  // DARKROOM PATCH: this take has no sound (setupWriter).
+  private var recordingWithoutSound = false
   /// Time of the end of the last sample.
   private var lastSampleEndTime = CMTime.invalid
   /// Whether the recording is disconnected.
@@ -703,8 +705,22 @@ final class DefaultCamera: NSObject, Camera {
 
     videoWriterInput.expectsMediaDataInRealTime = true
 
+    // DARKROOM PATCH: no frame is written while the sound's session isn't
+    // running (a call, another app holding the microphone), so the whole
+    // clip came out empty. Start it again; if it won't, record without sound.
+    audioWriterInput = nil
+    recordingWithoutSound = false
+    if mediaSettings.enableAudio && !audioCaptureSession.isRunning {
+      audioCaptureSession.startRunning()
+      recordingWithoutSound = !audioCaptureSession.isRunning
+      #if os(iOS)
+        DarkroomControls.shared.log(
+          "sound was not running; \(recordingWithoutSound ? "recording without it" : "started again")")
+      #endif
+    }
+
     // Add the audio input
-    if mediaSettings.enableAudio {
+    if mediaSettings.enableAudio && !recordingWithoutSound {
       var audioChannelLayout = AudioChannelLayout()
       audioChannelLayout.mChannelLayoutTag = kAudioChannelLayoutTag_Mono
 
@@ -762,6 +778,9 @@ final class DefaultCamera: NSObject, Camera {
     }
 
     isRecording = false
+    // DARKROOM PATCH: stopped before any frame came, the writer still says
+    // it completed, with an empty file: that's a failed take.
+    let empty = isFirstVideoSample
 
     // When `isRecording` is true `startWriting` was already called so `videoWriter.status`
     // is always either `.writing` or `.failed` and `finishWriting` does not throw exceptions so
@@ -769,7 +788,15 @@ final class DefaultCamera: NSObject, Camera {
     videoWriter?.finishWriting { [weak self] in
       guard let strongSelf = self else { return }
 
-      if strongSelf.videoWriter?.status == .completed {
+      if empty {
+        if let path = strongSelf.videoRecordingPath {
+          try? FileManager.default.removeItem(atPath: path)
+        }
+        strongSelf.videoRecordingPath = nil
+        completion(
+          .failure(
+            PigeonError(code: "emptyRecording", message: "No picture was recorded", details: nil)))
+      } else if strongSelf.videoWriter?.status == .completed {
         strongSelf.updateOrientation()
         completion(.success(strongSelf.videoRecordingPath!))
         strongSelf.videoRecordingPath = nil
@@ -1454,7 +1481,7 @@ final class DefaultCamera: NSObject, Camera {
     handleSampleBufferStreaming(sampleBuffer)
 
     if isRecording && !isRecordingPaused && videoCaptureSession.isRunning
-      && audioCaptureSession.isRunning
+      && (audioCaptureSession.isRunning || recordingWithoutSound)
     {
       if videoWriter?.status == .failed, let error = videoWriter?.error {
         reportErrorMessage("\(error)")

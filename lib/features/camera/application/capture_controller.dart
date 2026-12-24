@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:camera/camera.dart';
@@ -333,6 +334,15 @@ class CaptureController extends Notifier<CaptureState> {
 
   Future<void> toggleRecording() => state.isRecording ? stopRecording() : startRecording();
 
+  /// A clip smaller than this holds no picture (the owner's iPhone, 24
+  /// December: an empty file was queued, and showed as a corrupt one).
+  static const emptyClip = 1024;
+
+  @visibleForTesting
+  static String recordingFailed(CameraException e) => e.code == 'emptyRecording'
+      ? 'Nothing was recorded. Please try again.'
+      : 'Recording failed: ${e.description ?? e.code}';
+
   /// Stops the recording on [c] and queues the clip. Also used by the session
   /// controller when the app is backgrounded mid-recording.
   Future<void> _finaliseRecordingOn(CameraController c) async {
@@ -345,6 +355,12 @@ class CaptureController extends Notifier<CaptureState> {
     state = state.copyWith(clearRecording: true);
     try {
       final file = await c.stopVideoRecording();
+      final bytes = await File(file.path).length();
+      CameraLog.add('recorded ${DateTime.now().difference(since).inMilliseconds} ms, $bytes bytes');
+      if (bytes < emptyClip) {
+        unawaited(File(file.path).delete().then((_) {}, onError: (_) {}));
+        throw CameraException('emptyRecording', null);
+      }
       ref.read(allowanceProvider.notifier).useVideo(ctx.spec, DateTime.now().difference(since));
       Haptics.cue('record.saved');
       try {
@@ -370,7 +386,8 @@ class CaptureController extends Notifier<CaptureState> {
           );
       unawaited(_maybeAskNotificationPermission(ctx));
     } on CameraException catch (e) {
-      state = state.copyWith(message: 'Recording failed: ${e.description ?? e.code}');
+      CameraLog.add('recording failed after ${DateTime.now().difference(since).inMilliseconds} ms: $e');
+      state = state.copyWith(message: recordingFailed(e));
     }
   }
 

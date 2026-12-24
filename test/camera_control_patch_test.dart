@@ -14,8 +14,20 @@ void main() {
     expect(File('$src/DefaultCamera.swift').readAsStringSync(), contains('DarkroomControls.shared.attach('));
     final pubspec = File('pubspec.yaml').readAsStringSync();
     expect(pubspec, contains('path: packages/camera_avfoundation'));
+    // a take with no frame fails, and a missing microphone doesn't empty one
+    final camera = File('$src/DefaultCamera.swift').readAsStringSync();
+    expect(camera, contains('let empty = isFirstVideoSample'));
+    expect(camera, contains('code: "emptyRecording"'));
+    expect(camera, contains('(audioCaptureSession.isRunning || recordingWithoutSound)'));
+    expect(
+      File('lib/features/camera/application/capture_controller.dart').readAsStringSync(),
+      contains("'emptyRecording'"),
+    );
     // the channel's two ends agree
     expect(File('$src/DarkroomControls.swift').readAsStringSync(), contains('"darkroom/camera_control"'));
-    expect(File('lib/core/device/camera_control.dart').readAsStringSync(), contains("'darkroom/camera_control'"));
+    expect(
+      File('lib/core/device/camera_control.dart').readAsStringSync(),
+      contains("'darkroom/camera_control'"),
+    );
   });
 }

@@ -1140,7 +1140,8 @@ UI
 - **Phone Check** (2.6.12; Debug > Performance, on top; `phone_check.dart`)
   is what to ask for after a build: swipe and corkboard
   (`SpeedPlan.phoneCheck`, before anything warms the phone), Decode Test,
-  ten made-up 12 MP photos through `Fe2Engine.develop(keep: false)` (as many
+  made-up 12 MP photos for 30 s (at most ten; 2.6.13: always ten took far too
+  long on his phone) through `Fe2Engine.develop(keep: false)` (as many
   at once as real ones; not in the shots list, the pace or the board), one
   report, also in Earlier Results. No camera in it. Stop, closing its window
   or leaving the app ends it with what was measured; files are in a temp

@@ -19,24 +19,29 @@ import 'speed_test_run.dart';
 /// Debug > Phone Check: every measurement worth asking for after a build,
 /// one after another, in one report to paste. The camera swipe and the
 /// corkboard first (a phone warmed by developing would drop frames), then
-/// the Decode Test, then ten made-up photos through Film Engine 2, as many
-/// at once as real ones.
+/// the Decode Test, then made-up photos through Film Engine 2, as many at
+/// once as real ones, for [developFor]: a slow phone does fewer, not longer.
 ///
 /// The photos are made here, live in a temporary folder and never reach the
 /// board, the darkroom's guesses or Film Engine 2's list of shots. They
 /// skip the camera, so this says nothing about that. Leaving the app or
-/// closing the window stops it: the photos being developed finish, their
-/// files go, and the report has what was measured until then.
+/// closing the window stops it at once, with a report of what was measured
+/// until then (photos being developed finish unseen, then their files go).
 class PhoneCheck {
-  PhoneCheck({this.photos = 10, this.width = 4032, this.height = 3024, Future<String> Function()? decodeTest})
-    : _decodeTest = decodeTest ?? Fe2Engine.decodeTest;
+  PhoneCheck({
+    this.photos = 10,
+    this.width = 4032,
+    this.height = 3024,
+    this.developFor = const Duration(seconds: 30),
+    Future<String> Function()? decodeTest,
+  }) : _decodeTest = decodeTest ?? Fe2Engine.decodeTest;
 
-  /// How many sample photos, and their size (12 megapixels, as the phones').
+  /// No photo is started after this long (the ones begun are finished).
+  final Duration developFor;
+
+  /// The most sample photos, and their size (12 megapixels, as the phones').
   final int photos, width, height;
   final Future<String> Function() _decodeTest;
-
-  /// About how long it all takes, in minutes (for the question before).
-  static const minutes = 3;
 
   static const _folder = 'phone_check_';
 
@@ -45,9 +50,14 @@ class PhoneCheck {
 
   bool get stopped => _why != null;
   String? _why;
+  final _halt = Completer<void>();
+
+  /// [work], or null as soon as the check is stopped.
+  Future<T?> _unlessStopped<T>(Future<T> work) => Future.any<T?>([work, _halt.future.then((_) => null)]);
 
   void stop([String why = 'stopped']) {
     _why ??= why;
+    if (!_halt.isCompleted) _halt.complete();
     SpeedTestRun.stop();
   }
 
@@ -83,13 +93,19 @@ class PhoneCheck {
   /// The parts without a screen: the Decode Test and the sample photos.
   Future<String> bench() async {
     status.value = ('Decode Test...', 0);
+    final t = Stopwatch()..start();
     String decode;
     try {
-      decode = await _decodeTest();
+      decode = await _unlessStopped(_decodeTest()) ?? 'not finished';
     } catch (e) {
       decode = 'failed ($e)';
     }
-    return ['DECODE TEST', decode, '', if (!stopped) await _develop()].join('\n').trimRight();
+    return [
+      'DECODE TEST (${t.elapsed.inSeconds} s)',
+      decode,
+      '',
+      if (!stopped) await _develop(),
+    ].join('\n').trimRight();
   }
 
   Future<String> _develop() async {
@@ -101,14 +117,17 @@ class PhoneCheck {
       }
     }
     final dir = await temp.createTemp(_folder);
+    // (what's still being worked on in there: its files go after it)
+    var busy = <Future<void>>[];
     try {
       status.value = ('Making the sample photos...', 0);
       final (day, night) = ('${dir.path}/day.jpg', '${dir.path}/night.jpg');
       final (w, h) = (width, height);
-      await Isolate.run(() {
-        File(day).writeAsBytesSync(sample(w, h, night: false));
-        File(night).writeAsBytesSync(sample(w, h, night: true));
-      }, debugName: 'phone-check-samples');
+      final making = Stopwatch()..start();
+      busy = [_make(day, w, h, night: false), _make(night, w, h, night: true)];
+      await _unlessStopped(Future.wait(busy));
+      if (stopped) return 'DEVELOPING: not reached';
+      making.stop();
 
       // every stock of the engine in turn
       final cameras = [
@@ -120,13 +139,22 @@ class PhoneCheck {
       final secs = <double>[];
       final real = Fe2Engine.running + Fe2Engine.waiting;
       var next = 0, out = 0, failed = 0;
-      void tell() => status.value = ('Developing sample photos: $out of $photos done...', out / photos);
-      tell();
       final all = Stopwatch()..start();
+      void tell() {
+        if (stopped) return;
+        final left = (developFor - all.elapsed).inSeconds;
+        status.value = (
+          'Developing sample photos: $out done, ${left > 0 ? '$left s left' : 'finishing the last ones'}...',
+          math.min(1, math.max(all.elapsedMilliseconds / developFor.inMilliseconds, out / photos)),
+        );
+      }
+
+      tell();
+      final tick = Timer.periodic(const Duration(seconds: 1), (_) => tell());
       final memBefore = ProcessInfo.currentRss;
       final atOnce = Fe2Engine.atOnce;
       Future<void> worker() async {
-        while (!stopped && next < photos) {
+        while (!stopped && next < photos && all.elapsed < developFor) {
           final k = next++;
           final camera = cameras[k % cameras.length];
           final dark = k.isOdd;
@@ -155,9 +183,7 @@ class PhoneCheck {
               keep: false,
             );
             t.stop();
-            final wrong = (r.engine ?? '').contains(Fe2Engines.old)
-                ? 'FELL BACK'
-                : await Isolate.run(() => faulty(thumb), debugName: 'phone-check-look');
+            final wrong = (r.engine ?? '').contains(Fe2Engines.old) ? 'FELL BACK' : await _look(thumb);
             if (wrong != null) failed++;
             secs.add(t.elapsedMilliseconds / 1000);
             line =
@@ -178,12 +204,15 @@ class PhoneCheck {
         }
       }
 
-      await Future.wait([for (var i = 0; i < atOnce; i++) worker()]);
+      busy = [for (var i = 0; i < atOnce; i++) worker()];
+      await _unlessStopped(Future.wait(busy));
+      tick.cancel();
+      all.stop();
       final heat = await Heat.read();
       String mb(int b) => '${b >> 20} MB';
       final sorted = [...secs]..sort();
       return [
-        'DEVELOPING ($photos made-up photos, ${width}x$height)',
+        'DEVELOPING (made-up photos, ${width}x$height, for ${developFor.inSeconds} s; made in ${making.elapsed.inSeconds} s)',
         '$out done, $failed failed, ${(all.elapsedMilliseconds / 1000).toStringAsFixed(1)} s in all, '
             'up to $atOnce at once'
             '${sorted.isEmpty ? '' : '; each: middle ${sorted[sorted.length ~/ 2].toStringAsFixed(1)} s, slowest ${sorted.last.toStringAsFixed(1)} s'}',
@@ -193,9 +222,22 @@ class PhoneCheck {
         ...rows.nonNulls,
       ].join('\n');
     } finally {
-      await dir.delete(recursive: true).then<void>((_) {}, onError: (Object _) {});
+      final gone = Future.wait(busy)
+          .then<void>((_) {}, onError: (Object _) {})
+          .then((_) => dir.delete(recursive: true))
+          .then<void>((_) {}, onError: (Object _) {});
+      if (!stopped) await gone;
     }
   }
+
+  // (static, so the isolates take only what they need along)
+  static Future<String?> _look(String thumb) =>
+      Isolate.run(() => faulty(thumb), debugName: 'phone-check-look');
+
+  static Future<void> _make(String path, int w, int h, {required bool night}) => Isolate.run(
+    () => File(path).writeAsBytesSync(sample(w, h, night: night)),
+    debugName: 'phone-check-sample',
+  );
 
   /// A made-up photo as a JPEG: sky, ground, a wall of bricks and a little
   /// noise; at [night] dark, with bright lamps (the glow has work to do).

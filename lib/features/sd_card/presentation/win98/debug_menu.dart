@@ -103,8 +103,8 @@ final _tools = <_Tool>[
   _Tool(
     PixelIcon.info,
     'Phone Check',
-    'After an update: about ${PhoneCheck.minutes} minutes, hands off, one report to copy. The camera swipe '
-        'and the corkboard, the Decode Test, then ten made-up photos through the film engine: speeds, '
+    'After an update: a minute or two, hands off, one report to copy. The camera swipe '
+        'and the corkboard, the Decode Test, then half a minute of made-up photos through the film engine: speeds, '
         'heat, memory and anything that fails. Nothing lands on the corkboard. It doesn\'t test the '
         'camera itself.',
     (context, ref) async {
@@ -112,7 +112,7 @@ final _tools = <_Tool>[
         context,
         title: 'Phone Check',
         message:
-            'Takes about ${PhoneCheck.minutes} minutes, longer on a slow phone. Turn battery saver off, '
+            'Takes a minute or two. Turn battery saver off, '
             'put the phone down upright and leave the app open. The report is there to copy at the end.',
         icon: Win98MessageIcon.question,
         buttons: const ['Start', 'Cancel'],

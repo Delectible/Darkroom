@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:darkroom/core/diagnostics/phone_check.dart';
@@ -37,14 +38,40 @@ void main() {
     expect(left(), isEmpty);
   });
 
+  test('a slow phone does fewer photos, not a longer check', () async {
+    final check = PhoneCheck(
+      width: 480,
+      height: 360,
+      photos: 500,
+      developFor: const Duration(seconds: 2),
+      decodeTest: () async => 'decoded',
+    );
+    final t = Stopwatch()..start();
+    final report = await check.bench();
+    expect(t.elapsed, lessThan(const Duration(seconds: 12)));
+    expect(report, contains(', 0 failed'));
+    expect(left(), isEmpty);
+  });
+
+  test('Stop does not wait for a step that takes long', () async {
+    final check = small(decode: () => Completer<String>().future);
+    final run = check.bench();
+    check.stop();
+    expect(await run.timeout(const Duration(seconds: 1)), contains('not finished'));
+  });
+
   test('stopped part way: what was done until then, files gone', () async {
     final check = small(photos: 40);
     check.status.addListener(() {
-      if (check.status.value.$1.contains(': 2 of')) check.stop();
+      if (check.status.value.$1.contains(': 2 done')) check.stop();
     });
     final report = await check.bench();
     final done = int.parse(RegExp(r'(\d+) done').firstMatch(report)!.group(1)!);
     expect(done, inInclusiveRange(2, 8));
+    // (the ones being developed finish first, unseen)
+    for (var i = 0; i < 100 && left().isNotEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
     expect(left(), isEmpty);
   });
 

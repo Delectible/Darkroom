@@ -217,9 +217,9 @@ void main() {
     await tester.tap(find.text('go'));
     await tester.pumpAndSettle();
     expect(find.text('Getting ready...'), findsOneWidget);
-    check.status.value = ('Developing sample photos: 4 of 10 done...', 0.4);
+    check.status.value = ('Developing sample photos: 4 done, 18 s left...', 0.4);
     await tester.pump();
-    expect(find.text('Developing sample photos: 4 of 10 done...'), findsOneWidget);
+    expect(find.text('Developing sample photos: 4 done, 18 s left...'), findsOneWidget);
     await shoot(tester, 'win98_phone_check');
     await tester.tap(find.text('Stop'));
     await tester.pumpAndSettle();

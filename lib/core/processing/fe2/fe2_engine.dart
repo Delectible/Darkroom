@@ -380,12 +380,13 @@ class Fe2Engine {
   static int get waiting => _turns.waiting;
 
   /// [onStart]: its turn has come. [pace]: when it was shot and its guess,
-  /// for the numbers.
+  /// for the numbers. [keep]: in the last shots (not Phone Check's samples).
   static Future<PhotoResult> develop(
     PhotoJob job, {
     DateTime? due,
     void Function()? onStart,
     PaceJob? pace,
+    bool keep = true,
   }) async {
     final queued = DateTime.now();
     await Heat.read();
@@ -393,7 +394,7 @@ class Fe2Engine {
       onStart?.call();
       final waited = DateTime.now().difference(queued).inMilliseconds;
       try {
-        return await _develop(job, waited: waited, others: _turns.running - 1, pace: pace);
+        return await _develop(job, waited: waited, others: _turns.running - 1, pace: pace, keep: keep);
       } finally {
         // (before the next one's turn: how many may run now)
         await Heat.read();
@@ -401,7 +402,13 @@ class Fe2Engine {
     });
   }
 
-  static Future<PhotoResult> _develop(PhotoJob job, {int waited = 0, int others = 0, PaceJob? pace}) async {
+  static Future<PhotoResult> _develop(
+    PhotoJob job, {
+    int waited = 0,
+    int others = 0,
+    PaceJob? pace,
+    bool keep = true,
+  }) async {
     final t = Stopwatch()..start();
     final heat = Heat.now;
     String json;
@@ -413,7 +420,7 @@ class Fe2Engine {
     } catch (e) {
       Fe2Jank.end(jf);
       final r = (await renderPhotoInIsolate(job, decode: decodeAsk)).withEngine('${Fe2Engines.old}: $e');
-      _note(job, r, t);
+      if (keep) _note(job, r, t);
       return r;
     }
     Fe2Jank.end(jf);
@@ -433,6 +440,7 @@ class Fe2Engine {
     final after = await Heat.read();
     String s(Duration d) => '${(d.inMilliseconds / 1000).toStringAsFixed(1)} s';
     final guess = pace?.guess;
+    if (!keep) return r;
     _note(
       job,
       r,

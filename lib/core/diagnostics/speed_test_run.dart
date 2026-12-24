@@ -228,7 +228,7 @@ class SpeedTestRun {
 
   /// Keeps the screen from timing out (and locking) while a run is under
   /// way: no taps reach Android or iOS during it, only the run's own.
-  static Future<void> _keepAwake(bool on) async {
+  static Future<void> keepAwake(bool on) async {
     try {
       await MethodChannel(Platform.isIOS ? 'darkroom/device' : 'darkroom/display')
           .invokeMethod<void>('keepAwake', on)
@@ -444,11 +444,13 @@ class SpeedTestRun {
   /// first), then calls [done] with the results (also when stopped early).
   ///
   /// With [plan] (a test plan loaded from the repository, SpeedPlan), its
-  /// steps instead of the usual ones.
+  /// steps instead of the usual ones. [keep] false: not among the earlier
+  /// results (it goes into a longer report, PhoneCheck).
   static Future<void> run(
     NavigatorState navigator, {
     required void Function(String results) done,
     SpeedPlan? plan,
+    bool keep = true,
   }) async {
     if (running) return;
     _stop = false;
@@ -481,7 +483,7 @@ class SpeedTestRun {
     // (the quality manager holds still: the run steps through its own
     // switches, and its own swipes aren't the person's)
     Quality.paused = true;
-    unawaited(_keepAwake(true));
+    unawaited(keepAwake(true));
     String? before, head;
     var wasFancy = true;
     try {
@@ -604,7 +606,7 @@ class SpeedTestRun {
       navigator.popUntil((r) => r.isFirst);
       status.value = null;
       await _channel('strongVote', false);
-      await _keepAwake(false);
+      await keepAwake(false);
       _hand
         ..removeListener(onHand)
         ..value = null;
@@ -630,7 +632,7 @@ class SpeedTestRun {
             'DARKROOM SPEED TEST: the results failed ($e)\n$st\n\n${[...rows.values.expand((r) => r), ..._notes].join('\n')}';
       }
       lastResults = text;
-      await SpeedTestHistory.add(text);
+      if (keep) await SpeedTestHistory.add(text);
       done(text);
     }
   }
@@ -974,6 +976,14 @@ class SpeedTestRun {
     return v is num && v.isFinite && v > 0 ? v.toDouble() : null;
   }
 
+  static const _legend = 'fps: frames a second ';
+
+  /// A run's results without the explanation of the columns at the end.
+  static String brief(String results) {
+    final at = results.lastIndexOf('\n$_legend');
+    return at < 0 ? results : results.substring(0, at).trimRight();
+  }
+
   static Future<String> _results(
     Map<_Part, List<String>> rows, {
     required bool stopped,
@@ -1037,7 +1047,7 @@ class SpeedTestRun {
       if (probes.isNotEmpty) ...['', 'PROBES (UI-thread paint ms a frame, costliest first)', ...probes],
       if (_notes.isNotEmpty) ...['', 'PROBLEMS', ..._notes],
       '',
-      'fps: frames a second while moving (at rest: all frames, the camera\'s rate). '
+      '${_legend}while moving (at rest: all frames, the camera\'s rate). '
           'drop: refreshes with no new frame while moving (the screen is ${_hz.round()} Hz; not counted: '
           'a finger holding still with no animation running, nothing to draw). '
           'd60: the same counted against 60 Hz (0% = smooth at 60; the rest of drop is the screen held at 60 '
@@ -1335,6 +1345,14 @@ class SpeedPlan {
 
   /// Lines of the plan that couldn't be used (shown before it runs).
   final List<String> problems;
+
+  /// Phone Check's part of a run: the camera swipe and the corkboard.
+  static final phoneCheck = parse('''
+{"name": "Phone Check", "about": "The camera swipe and the corkboard.", "steps": [
+  {"name": "camera rest", "do": [{"rest": 3}]},
+  {"name": "camera swipe", "do": [{"swipe": {"times": 6}}]},
+  {"name": "corkboard", "do": ["board in", "board scroll", "out"]}
+]}''', builtIn: true);
 
   static const folder = 'assets/speed_plans';
   static const _api = 'https://api.github.com/repos/delectible/darkroom/contents/$folder?ref=speed-plan';

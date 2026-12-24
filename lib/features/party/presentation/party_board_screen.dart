@@ -725,28 +725,34 @@ class PartyPicture extends StatelessWidget {
       fit: thumb || full ? BoxFit.cover : BoxFit.contain,
       filterQuality: crisp,
       gaplessPlayback: true,
-      frameBuilder: (_, child, frame, sync) => sync || frame != null
-          ? child
-          : full
+      frameBuilder: (_, child, frame, sync) => sync || !full
+          ? (sync || frame != null ? child : const SizedBox.expand())
           // (the board's small copy, already in memory, until it's ready)
-          ? Stack(
+          : Stack(
               fit: StackFit.expand,
               children: [
-                Image(
-                  image: providerOf(photo, thumb: true),
-                  fit: BoxFit.cover,
-                  filterQuality: crisp,
-                  gaplessPlayback: true,
-                ),
+                if (frame != null)
+                  child
+                else
+                  Image(
+                    image: providerOf(photo, thumb: true),
+                    fit: BoxFit.cover,
+                    filterQuality: crisp,
+                    gaplessPlayback: true,
+                  ),
                 // (still not here after 2 s: what it's waiting on)
                 if (photo.path == null && photo.asset == null)
-                  const Align(
+                  Align(
                     alignment: Alignment.bottomCenter,
-                    child: PartyWait.note(screen: 'photo viewer', kinds: ['picture'], boxed: true),
+                    child: PartyWait.note(
+                      screen: 'photo viewer',
+                      kinds: const ['picture'],
+                      boxed: true,
+                      waiting: frame == null,
+                    ),
                   ),
               ],
-            )
-          : const SizedBox.expand(),
+            ),
       errorBuilder: (_, _, _) => const ColoredBox(
         color: PartyStyle.card,
         child: Center(child: Icon(Icons.broken_image_outlined, color: PartyStyle.muted)),

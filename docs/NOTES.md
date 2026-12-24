@@ -1137,6 +1137,14 @@ UI
   Numbers from Android can be odd (a Pixel's peak_refresh_rate is
   Infinity): check `isFinite` before rounding. If a run misbehaves on a
   phone, ask for Debug > Diagnostics > Crash Reports first.
+- **Phone Check** (2.6.12; Debug > Performance, on top; `phone_check.dart`)
+  is what to ask for after a build: swipe and corkboard
+  (`SpeedPlan.phoneCheck`, before anything warms the phone), Decode Test,
+  ten made-up 12 MP photos through `Fe2Engine.develop(keep: false)` (as many
+  at once as real ones; not in the shots list, the pace or the board), one
+  report, also in Earlier Results. No camera in it. Stop, closing its window
+  or leaving the app ends it with what was measured; files are in a temp
+  folder, cleared at the end and at the next start.
 - 2.0.15: Settings stops the camera's stream while open (as the picker);
   swipes do too (above). Low RAM is <= 4.2 GB now. 2.0.16: under Settings
   the camera screen is a picture of itself (`_coverScreen`; Offstage +

@@ -28,6 +28,7 @@ import '../../../../core/diagnostics/lag_watch.dart';
 import '../../../../core/diagnostics/launch_timer.dart';
 import '../../../../core/diagnostics/net_log.dart';
 import '../../../../core/diagnostics/perf_recorder.dart';
+import '../../../../core/diagnostics/phone_check.dart';
 import '../../../../core/diagnostics/speed_test_run.dart';
 import '../../../../core/diagnostics/speed_tests.dart';
 import '../../../../core/performance/quality.dart';
@@ -99,6 +100,50 @@ final _speedTests = <(String, ValueNotifier<bool>, String)>[
 ];
 
 final _tools = <_Tool>[
+  _Tool(
+    PixelIcon.info,
+    'Phone Check',
+    'After an update: about ${PhoneCheck.minutes} minutes, hands off, one report to copy. The camera swipe '
+        'and the corkboard, the Decode Test, then ten made-up photos through the film engine: speeds, '
+        'heat, memory and anything that fails. Nothing lands on the corkboard. It doesn\'t test the '
+        'camera itself.',
+    (context, ref) async {
+      final go = await showWin98MessageBox(
+        context,
+        title: 'Phone Check',
+        message:
+            'Takes about ${PhoneCheck.minutes} minutes, longer on a slow phone. Turn battery saver off, '
+            'put the phone down upright and leave the app open. The report is there to copy at the end.',
+        icon: Win98MessageIcon.question,
+        buttons: const ['Start', 'Cancel'],
+      );
+      if (go != 0 || !context.mounted) return;
+      final container = ProviderScope.containerOf(context, listen: false);
+      SpeedTestRun.header = () => _testHeader(container.read);
+      final navigator = Navigator.of(context);
+      final check = PhoneCheck();
+      var open = false;
+      unawaited(() async {
+        final text = await check.run(
+          navigator,
+          showStatus: () {
+            if (!navigator.mounted) return;
+            open = true;
+            unawaited(
+              showPhoneCheckStatus(navigator.context, check).whenComplete(() {
+                open = false;
+                // (closed by hand; after the end it changes nothing)
+                check.stop();
+              }),
+            );
+          },
+        );
+        if (!navigator.mounted) return;
+        if (open) navigator.pop();
+        await _showResults(navigator.context, text, title: 'Phone Check Result');
+      }());
+    },
+  ),
   _Tool(
     PixelIcon.views,
     'Run Speed Test',
@@ -1048,7 +1093,10 @@ class _DebugMenu extends ConsumerStatefulWidget {
 /// The Debug window's folders, in order, and the tools in each (by name).
 /// A tool left out lands in Other.
 final _groups = <(String, List<String>)>[
-  ('Performance', ['Run Speed Test', 'Performance Report', 'Quality Manager', 'FPS Counter', 'Slow Motion']),
+  (
+    'Performance',
+    ['Phone Check', 'Run Speed Test', 'Performance Report', 'Quality Manager', 'FPS Counter', 'Slow Motion'],
+  ),
   ('Darkroom', ['Darkroom Development', 'Develop Everything Now', 'Development Stats', 'Film Engine 2']),
   ('Pro & Unlocks', ['Darkroom Pro', 'Refill Film & Battery', 'Unlock All Skins']),
   ('Party Roll', ['Network Report', 'Party Roll Moderator']),
@@ -1533,8 +1581,11 @@ String _resultLabel(DateTime at, String text) {
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   String two(int v) => v.toString().padLeft(2, '0');
   final version = RegExp(r'Darkroom (\d+\.\d+\.\d+)').firstMatch(text)?.group(1);
-  final secs = int.tryParse(RegExp(r'SPEED TEST[^,]*, (\d+)s').firstMatch(text)?.group(1) ?? '');
+  final secs = int.tryParse(
+    RegExp(r'(?:SPEED TEST|PHONE CHECK)[^,]*, (\d+)s').firstMatch(text)?.group(1) ?? '',
+  );
   return [
+    if (text.startsWith('DARKROOM PHONE CHECK')) 'Phone Check',
     '${at.day} ${months[at.month - 1]} ${two(at.hour)}:${two(at.minute)}',
     ?version,
     if (secs != null) '${(secs / 60).round()} min',
@@ -1542,67 +1593,103 @@ String _resultLabel(DateTime at, String text) {
   ].join(', ');
 }
 
-/// The speed test's result, with a big Copy button.
-Future<void> _showResults(BuildContext context, String text) => showWin98Window<void>(
+/// Phone Check at work: what it's doing, and Stop.
+@visibleForTesting
+Future<void> showPhoneCheckStatus(BuildContext context, PhoneCheck check) => showWin98Window<void>(
   context,
-  title: 'Speed Test Result',
-  width: 360,
+  title: 'Phone Check',
+  width: 300,
   icon: const PixelIconView(PixelIcon.info),
-  builder: (context) => StatefulBuilder(
-    builder: (context, setState) {
-      var copied = false;
-      return StatefulBuilder(
-        builder: (context, setInner) => Padding(
-          padding: const EdgeInsets.all(8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                copied
-                    ? 'Copied. Paste it into a message to whoever asked for it.'
-                    : 'Done. Copy this and send it (it fits in one message).',
-                style: W98.text.copyWith(fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 6),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 300),
-                child: Win98Bevel(
-                  style: BevelStyle.sunken,
-                  color: W98.white,
-                  padding: const EdgeInsets.all(6),
-                  child: SingleChildScrollView(
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Text(text, style: W98.text.copyWith(fontSize: 9, fontFamily: 'monospace')),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Row(
+  builder: (context) => Padding(
+    padding: const EdgeInsets.all(10),
+    child: ValueListenableBuilder(
+      valueListenable: check.status,
+      builder: (context, s, _) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(s.$1, style: W98.text.copyWith(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 4),
+          Text('Keep the app open. The report comes at the end.', style: W98.text),
+          const SizedBox(height: 8),
+          Win98ProgressBar(value: s.$2),
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerRight,
+            child: Win98Button(
+              minWidth: 64,
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Stop'),
+            ),
+          ),
+        ],
+      ),
+    ),
+  ),
+);
+
+/// The speed test's result, with a big Copy button.
+Future<void> _showResults(BuildContext context, String text, {String title = 'Speed Test Result'}) =>
+    showWin98Window<void>(
+      context,
+      title: title,
+      width: 360,
+      icon: const PixelIconView(PixelIcon.info),
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) {
+          var copied = false;
+          return StatefulBuilder(
+            builder: (context, setInner) => Padding(
+              padding: const EdgeInsets.all(8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    child: Win98Button(
-                      onPressed: () {
-                        unawaited(Clipboard.setData(ClipboardData(text: text)));
-                        setInner(() => copied = true);
-                      },
-                      child: Text(copied ? 'Copied!' : 'Copy to Clipboard'),
+                  Text(
+                    copied
+                        ? 'Copied. Paste it into a message to whoever asked for it.'
+                        : 'Done. Copy this and send it (it fits in one message).',
+                    style: W98.text.copyWith(fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 6),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 300),
+                    child: Win98Bevel(
+                      style: BevelStyle.sunken,
+                      color: W98.white,
+                      padding: const EdgeInsets.all(6),
+                      child: SingleChildScrollView(
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Text(text, style: W98.text.copyWith(fontSize: 9, fontFamily: 'monospace')),
+                        ),
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 6),
-                  Win98Button(
-                    minWidth: 64,
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Close'),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Win98Button(
+                          onPressed: () {
+                            unawaited(Clipboard.setData(ClipboardData(text: text)));
+                            setInner(() => copied = true);
+                          },
+                          child: Text(copied ? 'Copied!' : 'Copy to Clipboard'),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Win98Button(
+                        minWidth: 64,
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: const Text('Close'),
+                      ),
+                    ],
                   ),
                 ],
               ),
-            ],
-          ),
-        ),
-      );
-    },
-  ),
-);
+            ),
+          );
+        },
+      ),
+    );

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/diagnostics/net_log.dart';
+import '../../../core/theme/fold.dart';
 import 'party_colors.dart';
 import 'party_style.dart';
 
@@ -18,13 +19,22 @@ class PartyWait extends StatefulWidget {
   /// A spinner with the note under it, once it's been 2 s.
   const PartyWait({super.key, required this.screen, required this.kinds, this.local, this.spinner})
     : note = false,
-      boxed = false;
+      boxed = false,
+      waiting = true;
 
   /// The note alone (under a "Loading…" or a button's own spinner; [boxed]:
-  /// on a dark card, over a picture).
-  const PartyWait.note({super.key, required this.screen, required this.kinds, this.local, this.boxed = false})
-    : note = true,
-      spinner = null;
+  /// on a dark card, over a picture). Where what's around it stays when the
+  /// wait ends, keep it there and set [waiting] false: it fades while its
+  /// room closes, instead of going at once.
+  const PartyWait.note({
+    super.key,
+    required this.screen,
+    required this.kinds,
+    this.local,
+    this.boxed = false,
+    this.waiting = true,
+  }) : note = true,
+       spinner = null;
 
   /// The screen, for the report ("party info").
   final String screen;
@@ -38,12 +48,15 @@ class PartyWait extends StatefulWidget {
   final bool note;
   final bool boxed;
 
+  /// False: nothing to wait for (yet, or any more).
+  final bool waiting;
+
   @override
   State<PartyWait> createState() => _PartyWaitState();
 }
 
 class _PartyWaitState extends State<PartyWait> {
-  final _clock = Stopwatch()..start();
+  final _clock = Stopwatch();
   Timer? _timer;
   String? _text;
   String? _stage;
@@ -52,14 +65,36 @@ class _PartyWaitState extends State<PartyWait> {
   @override
   void initState() {
     super.initState();
+    if (widget.waiting) _start();
+  }
+
+  @override
+  void didUpdateWidget(PartyWait old) {
+    super.didUpdateWidget(old);
+    if (old.waiting != widget.waiting) widget.waiting ? _start() : _end();
+  }
+
+  void _start() {
+    _text = null;
+    _clock
+      ..reset()
+      ..start();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+  }
+
+  /// The wait is over (its last words stay until the note has closed).
+  void _end() {
+    _timer?.cancel();
+    _clock.stop();
+    if (_stage != null) NetLog.waitEnded(widget.screen, _clock.elapsed, left: _left);
+    _stage = null;
   }
 
   void _tick() {
     if (_clock.elapsed < const Duration(seconds: 2)) return;
     if (_stage == null || _clock.elapsed.inSeconds % 5 == 0) {
       // (the phone's connection: offline, or Wi-Fi with no internet)
-      unawaited(NetLog.connection().then((_) => mounted ? _update() : null));
+      unawaited(NetLog.connection().then((_) => mounted && widget.waiting ? _update() : null));
     }
     _update();
   }
@@ -84,41 +119,37 @@ class _PartyWaitState extends State<PartyWait> {
 
   @override
   void dispose() {
-    _timer?.cancel();
-    if (_stage != null) NetLog.waitEnded(widget.screen, _clock.elapsed, left: _left);
+    _end();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final text = _text;
-    final note = AnimatedSize(
-      duration: const Duration(milliseconds: 200),
-      alignment: Alignment.topCenter,
-      child: text == null
-          ? const SizedBox(width: double.infinity)
-          : Padding(
-              padding: EdgeInsets.only(top: widget.note ? 6 : 16, left: 8, right: 8),
-              child: Text(
-                text,
-                textAlign: widget.note ? TextAlign.start : TextAlign.center,
-                style: PartyStyle.body.copyWith(fontSize: 13),
-              ),
+    final note = Fold(
+      open: widget.waiting && _text != null,
+      builder: (_) {
+        // (its room follows as the words change)
+        final words = AnimatedSize(
+          duration: const Duration(milliseconds: 200),
+          alignment: Alignment.topCenter,
+          child: Padding(
+            padding: EdgeInsets.only(top: widget.note ? 6 : 16, left: 8, right: 8),
+            child: Text(
+              _text ?? '',
+              textAlign: widget.note ? TextAlign.start : TextAlign.center,
+              style: PartyStyle.body.copyWith(fontSize: 13),
             ),
+          ),
+        );
+        if (!widget.boxed) return words;
+        return Container(
+          margin: const EdgeInsets.all(10),
+          padding: const EdgeInsets.fromLTRB(10, 2, 10, 8),
+          decoration: BoxDecoration(color: const Color(0xD9120E09), borderRadius: BorderRadius.circular(10)),
+          child: words,
+        );
+      },
     );
-    if (widget.boxed) {
-      return text == null
-          ? const SizedBox.shrink()
-          : Container(
-              margin: const EdgeInsets.all(10),
-              padding: const EdgeInsets.fromLTRB(10, 2, 10, 8),
-              decoration: BoxDecoration(
-                color: const Color(0xD9120E09),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: note,
-            );
-    }
     if (widget.note) return note;
     return Center(
       child: ConstrainedBox(

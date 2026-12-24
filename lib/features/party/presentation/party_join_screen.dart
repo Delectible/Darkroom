@@ -241,7 +241,7 @@ class _PartyJoinScreenState extends ConsumerState<PartyJoinScreen> {
                 ),
         ),
       ),
-      if (_joining) const PartyWait.note(screen: 'join', kinds: ['join', 'health check']),
+      PartyWait.note(screen: 'join', kinds: const ['join', 'health check'], waiting: _joining),
       const SizedBox(height: 14),
       Center(
         child: TextButton(

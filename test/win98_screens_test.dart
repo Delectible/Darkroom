@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:darkroom/core/diagnostics/phone_check.dart';
 import 'package:darkroom/core/brand/app_look.dart';
 import 'package:darkroom/core/db/media_repository.dart';
 import 'package:darkroom/core/processing/fe2/fe2_engine.dart';
@@ -148,6 +149,7 @@ void main() {
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
     // Performance starts open (the speed test on top); other folders open on a tap.
+    expect(find.text('Phone Check'), findsOneWidget);
     expect(find.text('Run Speed Test'), findsOneWidget);
     expect(find.text('Performance Report'), findsOneWidget);
     await tester.tap(find.text('Performance'));
@@ -192,6 +194,36 @@ void main() {
       if (tab == 'Engine') await shoot(tester, 'win98_fe2');
     }
     expect(find.text('Copy All'), findsOneWidget);
+  });
+
+  testWidgets('Phone Check says what it is doing, and Stop closes it', (tester) async {
+    await phone(tester);
+    final check = PhoneCheck();
+    await tester.pumpWidget(
+      app(
+        Builder(
+          builder: (context) => Scaffold(
+            backgroundColor: const Color(0xFF008080),
+            body: Center(
+              child: ElevatedButton(
+                onPressed: () => showPhoneCheckStatus(context, check),
+                child: const Text('go'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('go'));
+    await tester.pumpAndSettle();
+    expect(find.text('Getting ready...'), findsOneWidget);
+    check.status.value = ('Developing sample photos: 4 of 10 done...', 0.4);
+    await tester.pump();
+    expect(find.text('Developing sample photos: 4 of 10 done...'), findsOneWidget);
+    await shoot(tester, 'win98_phone_check');
+    await tester.tap(find.text('Stop'));
+    await tester.pumpAndSettle();
+    expect(find.text('Stop'), findsNothing);
   });
 
   testWidgets('floppy span dialog asks for the next disk', (tester) async {

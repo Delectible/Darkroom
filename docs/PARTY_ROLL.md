@@ -130,6 +130,8 @@ D1 trip (mostly 304s); photo files from Cloudflare's cache with no D1 at all.
   usual at 8 s, a Wi-Fi hint at 12 s, "you can leave" at 20 s. On the
   invite, join, board, Party Info guests, new party, moderation and a photo
   that's slow in the viewer. Each message (with its stage) is in the report.
+  Where what's around the note stays (the Join button, the viewer), keep the
+  note there and set `waiting` false: it folds away (2.6.12).
 - **Kept on the phone:** photo lists, Party Info (guest list + ETag,
   `party_info/<event>.json`), moderation lists, pictures (400 MB / 35 days),
   the faster address. A party's lists go when it leaves the phone.

@@ -680,7 +680,9 @@ it on carries `PhotoJob.fe2` (and the light, `PhotoJob.light`).
   a raw is truly lost. `CaptureProcessor.recover` tries stuck ones once per
   app version (`app_settings` key `stuck.triedOn`) and sets aside a shot
   started `maxStarts` times without an end. Never delete a raw on an error.
-- "Ready in about..." (`DevelopPace`, prefs `stats.pace`): the middle of the
+- "Ready in about..." (`DevelopPace`, prefs `stats.pace`): 
+  (2.6.13: the first half at capture, one photo at a time, counts too: key
+  `<camera>:front`, `PaceJob.ahead`) the middle of the
   last five times per film, over `CaptureProcessor.line` and the slots. The
   guess and the real time are in the Film Engine 2 numbers.
 - `Fold` (`core/theme/fold.dart`): to open and shut a part of a screen.

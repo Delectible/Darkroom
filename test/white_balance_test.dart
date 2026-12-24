@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:darkroom/core/device/white_balance.dart';
@@ -72,5 +73,30 @@ void main() {
       ).readAsStringSync(),
       contains('case "whiteBalance":'),
     );
+  });
+
+  test('no answer at the shutter: the last reading, if only seconds old', () async {
+    addTearDown(() {
+      WhiteBalance.phoneForTest = null;
+      WhiteBalance.forgetForTest();
+    });
+    WhiteBalance.forgetForTest();
+    WhiteBalance.phoneForTest = () async => null;
+    expect(await WhiteBalance.light(), isNull);
+    WhiteBalance.phoneForTest = () async => (4273.0, 0.0);
+    final measured = await WhiteBalance.light();
+    expect(measured, isNotNull);
+    // none, an error, too slow
+    for (final phone in <Future<(double, double)?> Function()>[
+      () async => null,
+      () async => throw StateError('closed'),
+      () => Completer<(double, double)?>().future,
+    ]) {
+      WhiteBalance.phoneForTest = phone;
+      expect(await WhiteBalance.light(), measured);
+      expect(WhiteBalance.last, contains('s old'));
+    }
+    WhiteBalance.forgetForTest(age: const Duration(seconds: 11));
+    expect(await WhiteBalance.light(), isNull);
   });
 }

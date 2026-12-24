@@ -23,21 +23,48 @@ class WhiteBalance {
   /// The last reading, for Debug > Film Engine 2.
   static String? last;
 
+  /// The last good reading and when (the viewfinder asks every 2 s too).
+  static ((double, double), DateTime)? _good;
+
+  /// How old that may be to stand in for a reading that didn't come.
+  static const goodFor = Duration(seconds: 10);
+
   /// The light as measured (Fe2Light.measured: kelvin and tint), or null if
-  /// the phone didn't say.
+  /// the phone didn't say. A camera being swapped or closed right after the
+  /// shutter gives no answer (or a late one): the last one stands in, if
+  /// it's only seconds old.
   static Future<String?> light() async {
     try {
       final r = await read().timeout(const Duration(milliseconds: 300));
-      if (r == null) {
-        last = 'no reading';
-        return null;
-      }
+      if (r == null) return _recent('no reading');
       last = '${r.$1.round()} K, tint ${r.$2.toStringAsFixed(3)}: ${lightFor(r.$1, r.$2)}';
       return Fe2Light.measured(r.$1, r.$2);
     } catch (e) {
-      last = 'no reading: $e';
+      return _recent('no reading: $e');
+    }
+  }
+
+  static String? _recent(String why) {
+    final good = _good;
+    final age = good == null ? null : DateTime.now().difference(good.$2);
+    if (good == null || age! > goodFor) {
+      last = why;
       return null;
     }
+    final (k, duv) = good.$1;
+    last =
+        '${k.round()} K, tint ${duv.toStringAsFixed(3)}: ${lightFor(k, duv)} (${age.inSeconds} s old; $why)';
+    return Fe2Light.measured(k, duv);
+  }
+
+  /// The phone's answer, replaced in tests.
+  @visibleForTesting
+  static Future<(double, double)?> Function()? phoneForTest;
+
+  @visibleForTesting
+  static void forgetForTest({Duration? age}) {
+    final good = _good;
+    _good = age == null || good == null ? null : (good.$1, good.$2.subtract(age));
   }
 
   /// Debug > Film Engine 2 > Light: what the phone gives now (its raw
@@ -85,6 +112,12 @@ class WhiteBalance {
 
   /// (kelvin, Duv: + green, - magenta; 0 on iPhone), or null.
   static Future<(double, double)?> read() async {
+    final r = await (phoneForTest ?? _ask)();
+    if (r != null) _good = (r, DateTime.now());
+    return r;
+  }
+
+  static Future<(double, double)?> _ask() async {
     if (Platform.isIOS) {
       final m = await _ios.invokeMapMethod<String, Object?>('whiteBalance');
       final k = (m?['kelvin'] as num?)?.toDouble();

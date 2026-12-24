@@ -9,7 +9,8 @@ class AppInfo {
   /// What changed in this build, in plain words: Google Play's "What's new"
   /// (tool/play/whats_new.py). Replace it every build.
   static const latest =
-      'Party Roll: the note that says what a slow screen is waiting for now fades away smoothly.';
+      'More faithful colours when you shoot right after swapping cameras, a better guess of when prints will be '
+      'ready, and a Party Roll note that fades away smoothly.';
 
   /// Help > About: the main ideas of each version, a few words each.
   static const revisions = <(String, List<String>)>[

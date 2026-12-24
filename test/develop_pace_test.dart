@@ -40,6 +40,20 @@ void main() {
     expect(DevelopPace.msFor(PaceJob('super8:clip', now, units: 5)), 10000);
   });
 
+  test('the first half counts, one photo at a time (the owner\'s iPhone, 24 December)', () {
+    took('a', 2);
+    PaceJob shot() => PaceJob('a', now)..ahead = true;
+    // no history of first halves: as before
+    expect(DevelopPace.finishes([shot()], slots: 3, now: now), [at(2)]);
+    DevelopPace.addAhead(PaceJob('b', now)..aheadStarted = now, at(3));
+    // alone: 3 + 2; behind one that began 1 s ago: 2 + 3 + 2
+    expect(DevelopPace.finishes([shot()], slots: 3, now: now), [at(5)]);
+    final jobs = [shot()..aheadStarted = at(-1), shot(), PaceJob('a', now)];
+    expect(DevelopPace.finishes(jobs, slots: 3, now: now), [at(4), at(7), at(2)]);
+    // ('front' times aren't taken for a whole print's)
+    expect(DevelopPace.msFor(PaceJob('c', now)), 2000);
+  });
+
   test('words', () {
     String? w(int s) => DevelopPace.words(Duration(seconds: s));
     expect(w(5), isNull);

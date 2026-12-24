@@ -312,27 +312,33 @@ class CaptureProcessor {
     // kept for the print's turn (Fe2Ahead; a few at a time, they're big)
     final previewed = Future(() async {
       await ready;
+      final pace = line[id];
       if (job.fe2 && _ahead.length < aheadMax) {
         _ahead.add(id);
         try {
           final json = await Fe2Engine.packJson();
           // one at a time: a burst of shots shouldn't crowd the cores
-          final ok = await _aheadLine.run(
-            DateTime.now(),
-            () => fe2AheadInIsolate(job, json, decode: Fe2Engine.decodeAsk),
-          );
-          if (ok) return;
+          final ok = await _aheadLine.run(DateTime.now(), () {
+            pace?.aheadStarted = DateTime.now();
+            return fe2AheadInIsolate(job, json, decode: Fe2Engine.decodeAsk);
+          });
+          if (ok) {
+            if (pace != null) DevelopPace.addAhead(pace, DateTime.now());
+            pace?.ahead = false;
+            return;
+          }
         } on Object {
           // the usual preview; the front runs at the print's turn
         }
         _ahead.remove(id);
       }
+      pace?.ahead = false;
       await previewInIsolate(job, decode: Fe2Engine.decodeAsk);
     }).catchError((Object _) {});
     unawaited(previewed);
     final due = _readyAt(ctx, now);
     if (ctx.spec.mode == AppMode.film) {
-      final pace = _inLine(id, spec.id, due);
+      final pace = _inLine(id, spec.id, due)..ahead = job.fe2 && _ahead.length < aheadMax;
       final all = line.values.toList();
       pace.guess = DevelopPace.finishes(all, slots: Fe2Engine.atOnce, now: now)?[all.indexOf(pace)];
       // (the work alone, not its film timer)

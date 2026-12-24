@@ -1140,12 +1140,14 @@ UI
 - **Phone Check** (2.6.12; Debug > Performance, on top; `phone_check.dart`)
   is what to ask for after a build: swipe and corkboard
   (`SpeedPlan.phoneCheck`, before anything warms the phone), Decode Test,
-  made-up 12 MP photos for 30 s (at most ten; 2.6.13: always ten took far too
-  long on his phone) through `Fe2Engine.develop(keep: false)` (as many
+  made-up 12 MP photos for 30 s (at most ten) through `Fe2Engine.develop(keep: false)` (as many
   at once as real ones; not in the shots list, the pace or the board), one
   report, also in Earlier Results. No camera in it. Stop, closing its window
   or leaving the app ends it with what was measured; files are in a temp
-  folder, cleared at the end and at the next start.
+  folder, cleared at the end and at the next start. 2.6.12's never ended: a
+  closure given to `Isolate.run` took the check, its notifier and the open
+  window along, and threw. Isolate work goes in static functions, and a
+  thing with a window is tested with its window open.
 - 2.0.15: Settings stops the camera's stream while open (as the picker);
   swipes do too (above). Low RAM is <= 4.2 GB now. 2.0.16: under Settings
   the camera screen is a picture of itself (`_coverScreen`; Offstage +

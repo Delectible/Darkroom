@@ -96,16 +96,19 @@ class PhoneCheck {
     final t = Stopwatch()..start();
     String decode;
     try {
-      decode = await _unlessStopped(_decodeTest()) ?? 'not finished';
+      decode = await _unlessStopped(_decodeTest().timeout(const Duration(seconds: 60))) ?? 'not finished';
     } catch (e) {
       decode = 'failed ($e)';
     }
-    return [
-      'DECODE TEST (${t.elapsed.inSeconds} s)',
-      decode,
-      '',
-      if (!stopped) await _develop(),
-    ].join('\n').trimRight();
+    final decodeTook = t.elapsed.inSeconds;
+    var develop = '';
+    try {
+      if (!stopped) develop = await _develop();
+    } catch (e) {
+      // (whatever happens, the check ends with a report: in 2.6.12 it didn't)
+      develop = 'DEVELOPING failed ($e)';
+    }
+    return ['DECODE TEST ($decodeTook s)', decode, '', develop].join('\n').trimRight();
   }
 
   Future<String> _develop() async {
@@ -230,7 +233,8 @@ class PhoneCheck {
     }
   }
 
-  // (static, so the isolates take only what they need along)
+  // (static: a closure made in the check itself takes the check along, its
+  // [status] and so the open window, which can't be sent to an isolate)
   static Future<String?> _look(String thumb) =>
       Isolate.run(() => faulty(thumb), debugName: 'phone-check-look');
 

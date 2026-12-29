@@ -3,14 +3,12 @@ class AppInfo {
   const AppInfo._();
 
   static const name = 'Darkroom';
-  static const version = '2.6.14';
+  static const version = '2.6.15';
   static const build = '1998.10.05';
 
   /// What changed in this build, in plain words: Google Play's "What's new"
   /// (tool/play/whats_new.py). Replace it every build.
-  static const latest =
-      'More faithful colours when you shoot right after swapping cameras, a better guess of when prints will be '
-      'ready, and a fix for videos that could come out empty on iPhone.';
+  static const latest = 'A little more visible film grain on every film camera except the disposable.';
 
   /// Help > About: the main ideas of each version, a few words each.
   static const revisions = <(String, List<String>)>[

@@ -655,7 +655,8 @@ it on carries `PhotoJob.fe2` (and the light, `PhotoJob.light`).
   Test), Frames (`Fe2Jank`); Copy All for a report.
 - Grain (2.6.8, the owner: real prints barely show grain): RMS halved on
   every stock but Postcard 50 and Instant (`tool/film_lab/fe2/stocks.py`,
-  rebaked). The Grain setting multiplies it (Weak 0.6, Strong 1.6). Grain size: Noir and Neon 0.6 of the old, every other stock 0.7 (it was coarser than the picture's detail); `SIZES=` in the sheet tool compares sizes.
+  rebaked). 2.6.15: x1.3 on every stock but Snapshot 27 (same sizes), the
+  owner's ask. The Grain setting multiplies it (Weak 0.6, Strong 1.6). Grain size: Noir and Neon 0.6 of the old, every other stock 0.7 (it was coarser than the picture's detail); `SIZES=` in the sheet tool compares sizes.
   `tool/fe2_grain_sheet.dart` renders a photo through the app's CPU engine
   at print size, 100% crops at several grain scales.
 - Background: no GPU pass is drawn or read while the app isn't in front

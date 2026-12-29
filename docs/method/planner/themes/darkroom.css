@@ -1,0 +1,8 @@
+/* Darkroom: red safelight, prints with a paper edge */
+@import url('https://fonts.googleapis.com/css2?family=Special+Elite&family=Figtree:wght@400;500;600;700&display=swap');
+:root:not(#any){color-scheme:dark;--bg:#1c100e;--card:#2b1916;--sunk:#140b09;--ink:#f7e9dc;--soft:#c9a797;--line:#4d2f29;--pen:#ffb199;--pen-bg:#4a221b;--mark:#ff7059;--mark-bg:#4d1b14;--ok:#a9d59a;--ok-bg:#263620;--warn:#f0c069;--warn-bg:#40301a;--btn:#cf3623;--btn-ink:#ffffff;}
+:root{--head:"Special Elite",monospace}
+body{font-family:Figtree,system-ui,sans-serif}
+header{--bg:#3a100b;--line:#7a2318}
+.card{border-radius:4px;border-top:7px solid #ede4d6}
+.b.main{border-radius:4px}

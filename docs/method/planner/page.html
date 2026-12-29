@@ -1,6 +1,6 @@
 <title>Project planner</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta name="claude:search" content="Project planner and roadmap: jot notes, ideas with plans, limits and considerations, questions to answer, phone checks, the batch to build next, finished work.">
+<meta name="claude:search" content="Project planner and roadmap: jot notes, ideas with plans, limits and considerations, questions to answer, phone checks, a button that sends the next batch to Claude, bugs, finished work.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&display=swap">
 <style>
@@ -100,7 +100,7 @@ background-image:linear-gradient(45deg,transparent 50%,var(--soft) 50%),linear-g
 .opt[aria-pressed=true]{border-color:var(--pen);background:var(--pen-bg);color:var(--pen)}
 .box{border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:11px 13px}
 .box textarea{min-height:23px}
-.rep textarea{font:13px/1.45 ui-monospace,Menlo,monospace;font-size:16px;max-height:300px;overflow-y:auto}
+.rep textarea{font:16px/1.45 ui-monospace,Menlo,monospace;max-height:300px;overflow-y:auto}
 .optrow textarea{font-size:16px!important;min-height:56px!important}
 
 .dtop{display:flex;align-items:center;justify-content:space-between;min-height:52px;margin:-8px 0 4px}
@@ -150,7 +150,13 @@ body.typing:not(.wide) #bar{display:none}
 #note button{font-weight:700;text-decoration:underline;min-height:36px}
 .ro #bar,.ro .go,.ro .foot,.ro .addpt,.ro .bs{display:none}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.s.all{-webkit-line-clamp:7}.act{flex-wrap:wrap}.two{display:flex;gap:8px;width:100%;padding:0 13px 13px}.two .b{flex:1}
+.ask .bs{align-items:center}.ask .bs span{color:var(--soft);font-size:14px;margin-left:auto}
+.sum1{margin:6px 0 0;padding:0;list-style:none}.sum1 li{padding:3px 0}
+textarea::placeholder,input::placeholder{color:var(--soft);opacity:1}
+h1,.sec>h2,.head{font-family:var(--head,inherit)}
 </style>
+<style id="theme">/* make.mjs puts themes/<project>.css here */</style>
 
 <header>
   <div class="top gut"><h1>Darkroom planner</h1><button id="status" class="busy" aria-live="polite"><span>Opening</span><i></i></button></div>
@@ -164,7 +170,7 @@ body.typing:not(.wide) #bar{display:none}
     <div id="list"></div></section>
   <section id="detail" aria-label="Details"></section>
 </main>
-<div id="bar" class="gut"><div><button id="jot"></button><button class="b batch" id="batchb" hidden></button></div></div>
+<div id="bar" class="gut"><div><button id="jot"></button><button class="b batch" id="sendb" hidden></button></div></div>
 <div id="veil" hidden></div>
 <div id="sheet" class="gut" role="dialog" aria-modal="true" aria-labelledby="sh" hidden></div>
 <div id="toast" role="status" hidden></div>
@@ -211,7 +217,7 @@ const COLS=['items','asks','msgs','jots','meta'];
 const server={},live={},fails={};COLS.forEach(c=>{server[c]=new Map();fails[c]=0;});
 const LINES=new Set(['plan','limits','consider','finish','cue','steps','cause']),WORDS=new Set(['title','summary','text','said','note','report']);
 const outbox=new Map(),busy=new Map(),timers=new Map(),mounted=new Set();
-let db=null,assets=null,dict=null,ro=false,phase='opening',slow=false;
+let db=null,assets=null,dict=null,mcp=null,sending=false,ro=false,phase='opening',slow=false;
 const OK='drm.o:';
 for(const k of ls.keys())if(k.startsWith(OK)){const e=J(ls.get(k));if(e&&e.fields)outbox.set(k.slice(OK.length),e);}
 const persist=p=>{const e=outbox.get(p);ls.set(OK+p,e?JSON.stringify({...e,n:0}):null);};
@@ -319,14 +325,14 @@ function sub(col){clearTimeout(resub[col]);try{subs[col]?.()}catch{}
 async function connect(){
   setTimeout(()=>{slow=true;stat()},10000);
   const use=n=>{try{return Promise.resolve(window.claude?.use?.(n)??null).catch(()=>null)}catch{return Promise.resolve(null)}};
-  use('assets').then(a=>{assets=a;});use('dictation').then(d=>{dict=d;});
+  use('assets').then(a=>{assets=a;});use('dictation').then(d=>{dict=d;});use('mcp').then(m=>{mcp=m;});
   use('user').then(async u=>{const c=await u?.can?.('data.write').catch(()=>null);if(c===false){ro=true;document.body.classList.add('ro');paint();}});
   db=await use('db');if(!db){phase='lost';return stat();}
   COLS.forEach(sub);
 }
 addEventListener('online',()=>{outbox.forEach(e=>e.n=0);retry()});addEventListener('offline',stat);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)flushAll();else retry();});
-addEventListener('pagehide',flushAll);setInterval(stat,3000);
+document.addEventListener('visibilitychange',()=>{if(document.hidden){putAway();flushAll();}else retry();});
+addEventListener('pagehide',()=>{putAway();flushAll();});setInterval(stat,3000);
 
 /* ---------- drawing ---------- */
 let raf=0;const paint=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;draw()});};
@@ -347,9 +353,9 @@ document.addEventListener('focusin',e=>document.body.classList.toggle('typing',i
 document.addEventListener('focusout',()=>setTimeout(()=>{document.body.classList.toggle('typing',isText(document.activeElement));paint();},60));
 
 /* One text box bound to one stored field. Saves as you type; takes in outside changes only while you aren't in it. */
-function field(col,id,f,{ph='',label,cls=''}={}){
+function field(col,id,f,{ph='',label,cls='',also}={}){
   const t=h('textarea',{rows:1,placeholder:ph,'aria-label':label||ph,readonly:ro});const w={p:col+'/'+id,f,el:t,shown:view(col,id)?.[f]||''};t.value=w.shown;
-  t.addEventListener('input',()=>{fit(t);edit(col,id,{[f]:t.value},{base:{[f]:w.shown}});});
+  t.addEventListener('input',()=>{fit(t);edit(col,id,{[f]:t.value,...also?.()},{base:{[f]:w.shown}});});
   t.addEventListener('blur',()=>later(w.p,0));
   w.mergeIn=()=>{};w.patch=()=>{if(document.activeElement===t)return;const v=view(col,id)?.[f]||'';if(t.value!==v){t.value=v;fit(t);}w.shown=v;};
   mounted.add(w);return h('div',{cls},t);}
@@ -377,11 +383,15 @@ function points(id,f,label){
   return h('div',{},box,h('button',{cls:'addpt',text:'Add a point',on:{click:()=>mk('',box.lastElementChild).querySelector('textarea').focus()}}));}
 
 /* ---------- actions ---------- */
-let toastT;function toast(msg,undo){const t=$('#toast');clearTimeout(toastT);t.replaceChildren(h('span',{text:msg}),...(undo?[h('button',{text:'Undo',on:{click:()=>{undo();t.hidden=true;}}})]:[]));t.hidden=false;toastT=setTimeout(()=>t.hidden=true,undo?7000:3500);}
+let toastT;function toast(msg,undo,label='Undo'){const t=$('#toast');clearTimeout(toastT);t.replaceChildren(h('span',{text:msg}),...(undo?[h('button',{text:label,on:{click:()=>{undo();t.hidden=true;}}})]:[]));t.hidden=false;toastT=setTimeout(()=>t.hidden=true,undo?7000:3500);}
 function change(col,id,patch,msg){const cur=view(col,id)||{},old={};for(const f in patch)old[f]=cur[f]??null;edit(col,id,patch,{soon:true});if(msg)toast(msg,()=>edit(col,id,old,{soon:true}));}
-const setStatus=(id,s,msg)=>change('items',id,s==='done'?{status:s,doneAt:now()}:{status:s},msg);
-function again(id){const i=view('items',id);change('items',id,{status:'idea',back:(i.back||0)+1},'Open again');edit('msgs',uid(),{item:id,from:'you',text:'It still happens.',at:now()},{create:true,soon:true});}
-const toggleGo=it=>it.status==='go'?setStatus(it.id,'idea','Taken out of the batch'):setStatus(it.id,'go','In the batch');
+/* Doing something with an item also counts as having seen its news. */
+const seen=id=>isNew(view('items',id)||{})?{seenAt:now()}:{};
+const setStatus=(id,s,msg)=>change('items',id,{status:s,...(s==='done'?{doneAt:now()}:s==='go'?{goAt:now()}:{}),...seen(id)},msg);
+function again(id){const i=view('items',id);change('items',id,{status:'idea',later:null,back:(i.back||0)+1,...seen(id)},'Open again');edit('msgs',uid(),{item:id,from:'you',text:'It still happens.',at:now()},{create:true,soon:true});}
+function notRight(id){const i=view('items',id);if(isBug(i))again(id);else change('items',id,{status:'go',goAt:now(),who:'claude',back:(i.back||0)+1,...seen(id)},'Goes back to Claude');openSheet(id);}
+const putOff=it=>it.later?change('items',it.id,{later:null},'Fixed before the next push'):change('items',it.id,{later:true,...(it.status==='go'?{status:'idea'}:{}),...seen(it.id)},'Waits until after the next push');
+const toggleGo=it=>it.status==='go'?setStatus(it.id,'idea','Taken off Claude’s list'):setStatus(it.id,'go','On Claude’s list');
 const items=()=>all('items').filter(i=>i.title!=null);
 const openAsk=a=>!a.answer&&!a.said&&!a.gone;
 const soonAsk=a=>{const i=view('items',a.item);return!!i&&(i.status==='go'||i.status==='doing'||i.status==='check'||(i.when||'')===(WHEN[1]?.[0]??''));};
@@ -392,28 +402,70 @@ function makeBug(text,x={}){const[first,...rest]=text.trim().split('\n');const c
   edit('items',id,{kind:'bug',title:cut?first.slice(0,87)+'…':first,summary:(cut?[first,...rest]:rest).join('\n').trim(),area:x.area||'Other',when:'',status:'idea',who:'claude',size:'',order:Date.now()/1e9,at:x.at||now(),fromYou:true,
     sev:x.sev||'2',often:x.often||'',device:x.phone||'',version:x.version||'',report:(x.report||'').slice(0,100000),shots:x.shots||[]},{create:true,soon:true});return id;}
 const isBug=i=>i.kind==='bug';
+const openBug=i=>isBug(i)&&['idea','go'].includes(i.status);
+const bySev=(a,c)=>(c.sev||2)-(a.sev||2)||String(c.at||'').localeCompare(String(a.at||''));
+
+/* ---------- news: gone once you've looked at it ---------- */
+const looked=new Map(),looking=new Map();
+const eye='IntersectionObserver'in window?new IntersectionObserver(es=>es.forEach(e=>{const[id,at]=(e.target.dataset.news||'').split('|');clearTimeout(looking.get(id));
+  if(e.isIntersecting)looking.set(id,setTimeout(()=>{if(!document.hidden&&e.target.isConnected)looked.set(id,at);},1500));}),{threshold:.6}):null;
+/* Not while you're reading: when you go to another tab or leave the page. */
+function putAway(){for(const[id,at]of looked){const i=view('items',id);if(i&&i.claudeAt===at&&isNew(i))edit('items',id,{seenAt:now()},{soon:true});}looked.clear();}
+
+/* ---------- sending to Claude: wakes the project's own session (meta/config: send = its scheduled task, since) ---------- */
+function toSend(){const s=view('meta','sent')||{},had=new Set(s.ids||[]),from=[s.at,view('meta','round')?.at,CFG.since].filter(Boolean).sort().pop()||'',after=t=>!!t&&t>from,its=items();
+  const build=its.filter(i=>i.status==='go'&&!isBug(i)).sort(byOrder),bugs=its.filter(i=>openBug(i)&&!i.later).sort(bySev),notes=all('jots').filter(j=>j.state==='new');
+  const answers=all('asks').filter(a=>(a.answer||a.said)&&!a.gone&&after(a.answeredAt)),says=all('msgs').filter(m=>m.from==='you'&&!m.gone&&!m.readAt&&after(m.at));
+  const fresh=build.filter(i=>!had.has(i.id)||after(i.goAt)).length+bugs.filter(i=>!had.has(i.id)&&(i.fromYou||i.status==='go'||i.back)).length+notes.filter(j=>!had.has(j.id)).length+answers.length+says.length;
+  return{build,bugs,notes,answers,says,fresh};}
+const titles=l=>l.slice(0,15).map(i=>i.title).join('; ')+(l.length>15?'; and '+(l.length-15)+' more':'');
+function sendText(p=toSend()){const b=view('meta','batch')||{},x=[];
+  if(p.bugs.length)x.push('Fix first, '+plural(p.bugs.length,'open bug')+': '+titles(p.bugs)+'.');
+  if(p.build.length)x.push('Build: '+titles(p.build)+'.');
+  const read=[p.answers.length&&plural(p.answers.length,'answer'),p.says.length&&plural(p.says.length,'message'),p.notes.length&&plural(p.notes.length,'note')].filter(Boolean);if(read.length)x.push('To read: '+read.join(', ')+'.');
+  if(p.build.length||p.bugs.length)x.push((b.after||'Show me first')==='Show me first'?'Show me before pushing.':'Push when it’s ready.');
+  return'Carry out the planner. '+x.join(' ')+(b.note?' '+b.note:'');}
+// The task is timed for the next whole minute, not fired: fired from a page it opens a new, empty session instead of the project's own.
+async function wake(id){for(const wait of[15e3,75e3])try{return await mcp.callTool('Claude Code Remote','update_trigger',{trigger_id:id,enabled:true,run_once_at:new Date(Math.ceil((Date.now()+wait)/6e4)*6e4).toISOString().slice(0,19)+'Z'});}catch(e){if(wait>2e4||e?.code!=='tool_error')throw e;}}
+async function send(){if(sending||ro)return;const p=toSend(),old=view('meta','sent')?.text,text=!p.fresh&&old||sendText(p);sending=true;paint();
+  try{flushAll();for(let i=0;i<40&&outbox.size;i++)await new Promise(y=>setTimeout(y,200));
+    if(outbox.size)return toast('Your last changes aren’t saved yet. Try again in a moment.');
+    if(!mcp||!CFG.send)return toast('This page can’t reach Claude here.',copyText,'Copy instead');
+    try{await wake(CFG.send);}
+    catch(e){console.warn('send',e?.code);return toast('That didn’t reach Claude.',copyText,'Copy instead');}
+    markSent(p,text);toast('Sent. Claude starts within two minutes.');
+  }finally{sending=false;paint();}}
+const markSent=(p,text)=>edit('meta','sent',{at:now(),ids:[...p.build,...p.bugs,...p.notes].map(i=>i.id),text,startedAt:null},{soon:true,create:!server.meta.has('sent')})||edit('meta','batch',{after:null,note:null},{soon:true,create:!server.meta.has('batch')});
+async function copyText(){const p=toSend(),t=sendText(p);let ok=false;try{await navigator.clipboard.writeText(t);ok=true;}
+  catch{const x=h('textarea',{});x.value=t;document.body.append(x);x.select();try{ok=document.execCommand('copy')}catch{}x.remove();}
+  if(ok)markSent(p,t);setTimeout(()=>toast(ok?'Copied. Paste it to Claude.':'Couldn’t copy. Just tell Claude: carry out the planner.'));}
 function makeIdea(text,extra={}){const[first,...rest]=text.trim().split('\n');const cut=first.length>80;const id='n-'+uid();
   edit('items',id,{title:cut?first.slice(0,77)+'…':first,summary:(cut?[first,...rest]:rest).join('\n').trim(),area:'Other',when:'',status:'idea',who:'claude',size:'',order:Date.now()/1e9,at:now(),fromYou:true,...extra},{create:true,soon:true});return id;}
 
 /* ---------- list views ---------- */
-const UI=Object.assign({tab:'you',open:null,q:'',area:'',by:'when',shut:{}},J(ls.get('drm.ui'))||{});UI.q='';
-const keepUI=()=>ls.set('drm.ui',JSON.stringify({tab:UI.tab,area:UI.area,by:UI.by,shut:UI.shut}));
-const TABS=[['you','For you'],['ideas','Ideas'],['bugs','Bugs'],['notes','Notes'],['batch','Batch'],['done','Done']];
-const goBtn=(it,big)=>h('button',{cls:'go'+(big?' big':''),'aria-pressed':String(it.status==='go'),'aria-label':(it.status==='go'?'Take out of the batch: ':'Add to the batch: ')+it.title,'data-fk':'go',on:{click:()=>toggleGo(view('items',it.id)&&{id:it.id,...view('items',it.id)})}},ring(),h('span',{text:'Go'}));
+const UI=Object.assign({open:null,q:'',area:'',by:'when',shut:{}},J(ls.get('drm.ui'))||{});UI.q='';UI.tab='you';
+const keepUI=()=>ls.set('drm.ui',JSON.stringify({area:UI.area,by:UI.by,shut:UI.shut}));
+const TABS=[['you','For you'],['claude','For Claude'],['ideas','Ideas'],['bugs','Bugs'],['done','Done']];
+const skipped=new Set();
+function tabTo(k){if(k!==UI.tab)putAway();UI.tab=k;draw();window.scrollTo(0,0);$('#listpane').scrollTop=0;}
+const goBtn=(it,big)=>h('button',{cls:'go'+(big?' big':''),'aria-pressed':String(it.status==='go'),'aria-label':(it.status==='go'?'Take off Claude’s list: ':'Put on Claude’s list: ')+it.title,'data-fk':'go',on:{click:()=>toggleGo(view('items',it.id)&&{id:it.id,...view('items',it.id)})}},ring(),h('span',{text:'Go'}));
 function card(it,asks,msgs,extra){const q=asks.filter(a=>a.item===it.id&&openAsk(a)).length,n=msgs.filter(m=>m.item===it.id&&!m.gone).length,nw=isNew(it),on=UI.open===it.id;
-  return{key:'i:'+it.id,sig:JSON.stringify([it.title,it.summary,it.kind,it.sev,it.often,it.device,it.version,it.area,it.size,it.status,q,n,nw,on,extra?.sig]),build:()=>h('div',{cls:'card row'+(on?' on':'')},
-    h('button',{cls:'open','data-fk':'o',on:{click:()=>go(it.id)}},h('span',{cls:'t',text:it.title||'Untitled'}),it.summary&&h('span',{cls:'s',text:it.summary}),
-      h('span',{cls:'m'},nw&&h('span',{cls:'n',text:'New from Claude'}),q>0&&h('span',{cls:'q',text:plural(q,'question')}),isBug(it)&&h('span',{cls:it.sev==='3'?'bad':'',text:'Bug: '+(SEV[it.sev]||SEV[2]).toLowerCase()}),h('span',{text:it.area||'Other'}),isBug(it)?[it.often,it.device,it.version].filter(Boolean).map(x=>h('span',{text:x})):it.size&&h('span',{text:SIZES[it.size]||it.size}),n>0&&h('span',{text:plural(n,'message')}),!['idea','go'].includes(it.status)&&h('span',{text:STAT[it.status]||it.status}))),
-    extra?extra.build():['idea','go'].includes(it.status)&&it.who!=='you'?goBtn(it):null)};}
+  return{key:'i:'+it.id,sig:JSON.stringify([it.title,it.summary,it.kind,it.sev,it.often,it.device,it.version,it.area,it.size,it.status,q,n,nw,on,it.later,extra?.sig,extra?.say&&it.claudeNote,extra?.news]),build:()=>h('div',{cls:'card row'+(on?' on':'')+(extra?.wide?' act':''),'data-news':extra?.news},
+    h('button',{cls:'open','data-fk':'o',on:{click:()=>go(it.id)}},h('span',{cls:'t',text:it.title||'Untitled'}),(extra?.say&&it.claudeNote||it.summary)&&h('span',{cls:'s'+(extra?.say?' all':''),text:extra?.say&&it.claudeNote||it.summary}),
+      h('span',{cls:'m'},nw&&!extra?.say&&h('span',{cls:'n',text:'New from Claude'}),q>0&&h('span',{cls:'q',text:plural(q,'question')}),isBug(it)&&h('span',{cls:it.sev==='3'?'bad':'',text:'Bug: '+(SEV[it.sev]||SEV[2]).toLowerCase()}),h('span',{text:it.area||'Other'}),isBug(it)?[it.often,it.device,it.version].filter(Boolean).map(x=>h('span',{text:x})):it.size&&h('span',{text:SIZES[it.size]||it.size}),n>0&&h('span',{text:plural(n,'message')}),!['idea','go'].includes(it.status)&&h('span',{text:STAT[it.status]||it.status}))),
+    extra?extra.build():openBug(it)?laterBtn(it).build():['idea','go'].includes(it.status)&&it.who!=='you'?goBtn(it):null)};}
 const headRow=(key,name,n,blurb)=>{const shut=!!UI.shut[key];return{key:'h:'+key,sig:JSON.stringify([name,n,shut]),build:()=>h('div',{},h('button',{cls:'head','aria-expanded':String(!shut),'data-fk':'h',on:{click:()=>{UI.shut[key]=!UI.shut[key];keepUI();paint();}}},name,h('span',{text:n}),svg('0 0 12 12','M2 4l4 4 4-4')),!shut&&blurb&&h('p',{cls:'blurb',text:blurb}))}};
 const group=(rows,key,name,list,blurb)=>{if(!list.length)return;rows.push(headRow(key,name,list.length,blurb));if(!UI.shut[key])rows.push(...list);};
 const emptyRow=(key,text)=>({key:'e:'+key,sig:text,build:()=>h('p',{cls:'empty',text})});
+const laterBtn=it=>({sig:'l'+!!it.later,build:()=>h('button',{cls:'b tick',text:it.later?'Fix it now':'Not now','data-fk':'l',on:{click:()=>putOff({id:it.id,...view('items',it.id)})}})});
+const tryBtns=i=>({say:true,wide:true,sig:'try',build:()=>h('div',{cls:'two'},h('button',{cls:'b main',text:'Works','data-fk':'t',on:{click:()=>setStatus(i.id,'done',isBug(i)?'Marked as fixed':'Marked as working')}}),h('button',{cls:'b',text:'Not right','data-fk':'u',on:{click:()=>notRight(i.id)}}))});
 const tick=(label,fn)=>({sig:label,build:()=>h('button',{cls:'b tick',text:label,'data-fk':'t',on:{click:fn}})});
 
-function askRow(a,withItem){const it=view('items',a.item);return{key:'a:'+a.id,sig:JSON.stringify([a.q,a.options,a.pick,a.answer,a.why,withItem&&it?.title]),build:()=>{
+function askRow(a,withItem,more){const it=view('items',a.item);return{key:'a:'+a.id,sig:JSON.stringify([a.q,a.options,a.pick,a.answer,a.why,withItem&&it?.title,more]),build:()=>{
   const el=h('div',{cls:'card ask'},withItem&&it&&h('button',{cls:'link',text:it.title,on:{click:()=>go(a.item)}}),h('h3',{text:a.q}),a.why&&h('p',{cls:'s',text:a.why}),
-    h('div',{cls:'opts'},(a.options||[]).map((o,i)=>{const L=o.label||o;return h('button',{cls:'opt','aria-pressed':String(a.answer===L),'data-fk':'o'+i,on:{click:()=>{const c=view('asks',a.id).answer;change('asks',a.id,{answer:c===L?null:L,answeredAt:now()},c===L?'Answer cleared':'Answered: '+L);}}},h('b',{text:L}),a.pick===L&&h('em',{text:'Claude’s pick'}),o.note&&h('small',{text:o.note}))})),
-    field('asks',a.id,'said',{ph:'Or say it your way',label:'Your own answer',cls:'box'}));return el;}};}
+    h('div',{cls:'opts'},(a.options||[]).map((o,i)=>{const L=o.label||o;return h('button',{cls:'opt','aria-pressed':String(a.answer===L),'data-fk':'o'+i,on:{click:()=>{const c=view('asks',a.id).answer;change('asks',a.id,{answer:c===L?null:L,answeredAt:now()},c===L?'Answer cleared':'Answered: '+L);if(a.item&&isNew(view('items',a.item)||{}))edit('items',a.item,{seenAt:now()});}}},h('b',{text:L}),a.pick===L&&h('em',{text:'Claude’s pick'}),o.note&&h('small',{text:o.note}))})),
+    field('asks',a.id,'said',{ph:'Or say it your way',label:'Your own answer',cls:'box',also:()=>({answeredAt:now()})}),
+    more>0&&h('div',{cls:'bs'},h('button',{cls:'b',text:'Skip for now','data-fk':'sk',on:{click:()=>{skipped.delete(a.id);skipped.add(a.id);paint();}}}),h('span',{text:more+' more after this'})));return el;}};}
 
 function shotsOf(m){return m.shots?.length?h('div',{cls:'shots'},m.shots.map(s=>/^[0-9a-f]{32}$/.test(s)?h('a',{href:'/_blob/'+s,target:'_blank',rel:'noopener'},h('img',{src:'/_blob/'+s,alt:'Screenshot',loading:'lazy'})):null)):null;}
 function jotRow(j){return{key:'j:'+j.id,sig:JSON.stringify([j.kind,j.phone,j.area,j.shots,j.state,j.into,j.reply,j.into&&view('items',j.into)?.title]),build:()=>h('div',{cls:'card'},
@@ -439,53 +491,60 @@ function listRows(){const its=items(),asks=all('asks'),msgs=all('msgs'),jots=all
     else{const known=new Set(WHEN.map(w=>w[0]));WHEN.forEach(([k,n,b])=>group(rows,'w-'+k,n,f.filter(i=>(known.has(i.when)?i.when:'')===k).map(i=>C(i)),b));}
     if(!rows.length)rows.push(emptyRow('i',ready?'No ideas here yet. Jot one below.':'Opening your ideas…'));
   }else if(UI.tab==='bugs'){
-    const b=its.filter(isBug),bySev=(a,c)=>(c.sev||2)-(a.sev||2)||String(c.at||'').localeCompare(String(a.at||''));
+    const b=its.filter(isBug);
     const half=!!draft('bug').text?.trim();rows.push({key:'bug:new',sig:String(half),build:()=>h('button',{cls:'b main',style:'width:100%;margin-bottom:6px;min-height:50px',text:half?'Finish your bug report':'Report a bug','data-fk':'nb',on:{click:()=>openSheet('',{bug:true})}})});
-    group(rows,'g-try','Fixed, does it work now?',b.filter(i=>i.status==='check').sort(bySev).map(i=>C(i,tick('Works',()=>setStatus(i.id,'done','Marked as fixed')))),'Still there? Open it and tap Still happens.');
+    group(rows,'g-try','Fixed, does it work now?',b.filter(i=>i.status==='check').sort(bySev).map(i=>C(i,tryBtns(i))));
     group(rows,'g-do','Being fixed',b.filter(i=>i.status==='doing').sort(bySev).map(i=>C(i)));
-    const o=b.filter(i=>['idea','go'].includes(i.status)).sort(bySev);group(rows,'g-open','Open',o.map(i=>C(i)),'Worst first. Tap Go on the ones for the next batch.');
+    const o=b.filter(openBug).sort(bySev);group(rows,'g-open','Fixed before the next push',o.filter(i=>!i.later).map(i=>C(i)),'Worst first. Tap Not now on one that can wait.');
+    group(rows,'g-later','Waits until after the next push',o.filter(i=>i.later).map(i=>C(i)));
     if(!o.length)rows.push(emptyRow('g',ready?'No open bugs.':'Opening…'));
     if(UI.shut['g-done']==null)UI.shut['g-done']=true;
     group(rows,'g-done','Fixed',b.filter(i=>i.status==='done').sort((a,c)=>String(c.doneAt||'').localeCompare(String(a.doneAt||''))).map(i=>C(i,tick('It’s back',()=>again(i.id)))));
   }else if(UI.tab==='you'){
-    group(rows,'y-new','New from Claude',its.filter(i=>isNew(i)&&i.status!=='trash').map(i=>C(i)));
     const live_=new Set(its.filter(i=>!['done','trash','parked'].includes(i.status)).map(i=>i.id));
     const qs=asks.filter(a=>openAsk(a)&&live_.has(a.item)).sort((a,b)=>byOrder(view('items',a.item),view('items',b.item)));
-    group(rows,'y-q','Quick questions',qs.filter(soonAsk).map(a=>askRow(a,true)),'Tap an answer. Skip any you like: Claude uses its own pick.');
-    group(rows,'y-try','Try on your phone',its.filter(i=>i.status==='check').sort(byOrder).map(i=>C(i,tick('Works',()=>setStatus(i.id,'done','Marked as working')))),'Tap one for what to look at. Something off? Open it and say so.');
-    group(rows,'y-do','Only you can do these',its.filter(i=>i.who==='you'&&['idea','go','doing'].includes(i.status)).sort(byOrder).map(i=>C(i,tick('Done',()=>setStatus(i.id,'done','Done')))));
+    const sk=[...skipped],soon=qs.filter(soonAsk).sort((a,b)=>sk.indexOf(a.id)-sk.indexOf(b.id)),picks=soon.filter(a=>a.pick);
+    if(soon.length){rows.push(headRow('y-q','Questions',soon.length));
+      if(!UI.shut['y-q']){rows.push(askRow(soon[0],true,soon.length-1));
+        if(picks.length>1)rows.push({key:'y-all',sig:String(picks.length),build:()=>h('button',{cls:'b quiet',style:'min-height:44px',text:'Use Claude’s pick for all '+picks.length,'data-fk':'all',on:{click:()=>{
+          const at=now();picks.forEach(a=>edit('asks',a.id,{answer:a.pick,answeredAt:at},{soon:true}));toast(plural(picks.length,'question')+' answered',()=>picks.forEach(a=>edit('asks',a.id,{answer:null,answeredAt:null},{soon:true})));}}})});}}
+    const tries=its.filter(i=>i.status==='check').sort((a,b)=>isBug(b)-isBug(a)||byOrder(a,b)),mine=its.filter(i=>i.who==='you'&&['idea','go','doing'].includes(i.status)).sort(byOrder);
+    group(rows,'y-try','Try these',tries.map(i=>C(i,tryBtns(i))));
+    group(rows,'y-do','Only you can do these',mine.map(i=>C(i,tick('Done',()=>setStatus(i.id,'done','Done')))));
+    if(ready&&!rows.length)rows.push(emptyRow('y0','Nothing needs you right now.'));
+    const busyIds=new Set([...tries,...mine].map(i=>i.id).concat(soon.map(a=>a.item)));
+    const nw=its.filter(i=>isNew(i)&&i.status!=='trash'&&!busyIds.has(i.id)).sort((a,b)=>b.claudeAt.localeCompare(a.claudeAt));
+    group(rows,'y-new','News from Claude',nw.map(i=>C(i,{...tick('Got it',()=>change('items',i.id,{seenAt:now()})),say:true,news:i.id+'|'+i.claudeAt})),'Nothing to do here. It clears once you’ve seen it.');
+    if(nw.length>1&&!UI.shut['y-new'])rows.splice(rows.findIndex(x=>x.key==='h:y-new')+1,0,{key:'y-got',sig:String(nw.length),build:()=>h('button',{cls:'b',style:'margin-bottom:8px',text:'Got it, all '+nw.length,'data-fk':'got',on:{click:()=>{
+      const was=nw.map(i=>[i.id,i.seenAt??null]),at=now();nw.forEach(i=>edit('items',i.id,{seenAt:at},{soon:true}));toast('News cleared',()=>was.forEach(([id,v])=>edit('items',id,{seenAt:v},{soon:true})));}}})});
     if(UI.shut['y-l']==null)UI.shut['y-l']=true;
-    group(rows,'y-l','Questions for later ideas',qs.filter(a=>!soonAsk(a)).map(a=>askRow(a,true)));
-    if(!rows.length)rows.push(emptyRow('y',ready?'Nothing is waiting for you.':'Opening…'));
-  }else if(UI.tab==='notes'){
-    const s=jots.sort((a,b)=>String(b.at).localeCompare(String(a.at)));
-    const n=s.filter(j=>j.state==='new');rows.push(...n.map(jotRow));
-    if(!n.length)rows.push(emptyRow('n','No loose notes. Anything you jot lands here, and Claude sorts it into the plan. You can edit notes right in the list.'));
-    group(rows,'n-s','Sorted into the plan',s.filter(j=>j.state==='sorted').map(jotRow));
-  }else if(UI.tab==='batch'){
-    const g=its.filter(i=>i.status==='go').sort(byOrder),d=its.filter(i=>i.status==='doing').sort(byOrder);
-    if(g.length){const open=asks.filter(a=>openAsk(a)&&g.some(i=>i.id===a.item)),b=view('meta','batch')||{};
-      rows.push({key:'b:top',sig:JSON.stringify([g.map(i=>[i.id,i.title,i.size,i.kind]),open.length,b.after]),build:()=>h('div',{cls:'card'},
-        h('span',{cls:'t',text:[plural(g.filter(i=>!isBug(i)).length,'idea'),plural(g.filter(isBug).length,'bug')].filter(x=>!x.startsWith('0')).join(' and ')+' ready for Claude'}),h('p',{cls:'s',text:'Copy the message and paste it to Claude, or just say “carry out the planner”.'}),
+    group(rows,'y-l','Questions that can wait',qs.filter(a=>!soonAsk(a)).map(a=>askRow(a,true)));
+    if(!rows.length)rows.push(emptyRow('y','Opening…'));
+  }else if(UI.tab==='claude'){
+    const p=toSend(),s=view('meta','sent'),b=view('meta','batch')||{},any=p.build.length+p.bugs.length+p.notes.length+p.fresh,d=its.filter(i=>i.status==='doing').sort(byOrder);
+    if(any){const li=[p.bugs.length&&plural(p.bugs.length,'bug')+' to fix first',p.build.length&&plural(p.build.length,'idea')+' to build',p.answers.length&&plural(p.answers.length,'answer')+' from you',p.says.length&&plural(p.says.length,'message')+' from you',p.notes.length&&plural(p.notes.length,'note')+' to sort'].filter(Boolean);
+      const was=s?.at&&!p.fresh?(s.startedAt?'Claude started on this '+when(s.startedAt)+'.':'Sent '+when(s.at)+'. It’s with Claude.'):'';
+      rows.push({key:'b:top',sig:JSON.stringify([li,b.after,was,sending]),build:()=>h('div',{cls:'card'},
+        h('span',{cls:'t',text:was||'Ready for Claude'}),h('ul',{cls:'sum1'},li.map(t=>h('li',{text:t}))),
         h('p',{cls:'lab',text:'When it’s built'}),h('div',{cls:'chips wrap'},['Show me first','Push when it’s ready'].map((x,i)=>h('button',{cls:'chip',text:x,'data-fk':'c'+i,'aria-pressed':String((b.after||'Show me first')===x),on:{click:()=>edit('meta','batch',{after:x},{soon:true,create:!server.meta.has('batch')})}}))),
-        h('p',{cls:'lab',text:'Anything for the whole batch'}),metaField(),
-        open.length>0&&h('p',{cls:'news',text:plural(open.length,'question')+' still open. Claude goes with its own pick unless you answer.'}),
-        h('div',{cls:'bs'},h('button',{cls:'b main',text:'Copy message for Claude','data-fk':'copy',on:{click:copyBatch}})))});
-      rows.push(...g.map(i=>C(i)));}
-    else rows.push(emptyRow('b','Nothing in the batch yet. Tap Go on any idea or bug, and it waits here until you tell Claude to build.'));
-    group(rows,'b-d','Being built',d.map(i=>C(i)));
+        h('p',{cls:'lab',text:'Anything else'}),metaField(),
+        h('div',{cls:'bs'},h('button',{cls:'b'+(was?'':' main'),text:sending?'Sending…':was?'Send again':'Send to Claude',disabled:sending,'data-fk':'send',on:{click:send}})))});}
+    else rows.push(emptyRow('b','Nothing for Claude yet. Tap Go on an idea, report a bug, or jot something down.'));
+    group(rows,'b-now','Being built',d.map(i=>C(i)));
+    group(rows,'b-bug','Bugs, fixed first',p.bugs.map(i=>C(i)));
+    group(rows,'b-go','To build',p.build.map(i=>C(i)));
+    group(rows,'n-new','Notes to sort',p.notes.sort((a,b)=>String(b.at).localeCompare(String(a.at))).map(jotRow),'Claude sorts these into the plan. You can still change them.');
   }else{
     group(rows,'d-d','Finished',its.filter(i=>i.status==='done').sort((a,b)=>String(b.doneAt||'').localeCompare(String(a.doneAt||''))).map(i=>C(i,tick('Reopen',()=>setStatus(i.id,'idea','Back in Ideas')))));
+    for(const k of['d-n','n-s'])if(UI.shut[k]==null)UI.shut[k]=true;
     group(rows,'d-p','Parked',its.filter(i=>i.status==='parked').map(i=>C(i,tick('Bring back',()=>setStatus(i.id,'idea','Back in Ideas')))));
     group(rows,'d-t','Removed',its.filter(i=>i.status==='trash').map(i=>C(i,tick('Restore',()=>setStatus(i.id,'idea','Restored')))));
+    group(rows,'d-n','Older news from Claude',its.filter(i=>i.claudeNote&&i.claudeAt&&!isNew(i)&&i.status!=='trash').sort((a,b)=>b.claudeAt.localeCompare(a.claudeAt)).slice(0,20).map(i=>C(i,{say:true,sig:'old',build:()=>null})));
+    group(rows,'n-s','Sorted notes',jots.filter(j=>j.state==='sorted').sort((a,b)=>String(b.at).localeCompare(String(a.at))).map(jotRow));
     if(!rows.length)rows.push(emptyRow('d','Finished ideas collect here.'));
   }
   return rows;}
-function metaField(){const f=field('meta','batch','note',{ph:'For example: keep it to one build',label:'Note for the whole batch',cls:'box'});return f;}
-function batchText(){const g=items().filter(i=>i.status==='go').sort(byOrder),b=view('meta','batch')||{};
-  return'Carry out the planner. Batch: '+g.map(i=>(isBug(i)?'fix: ':'')+i.title).join('; ')+'. '+((b.after||'Show me first')==='Show me first'?'Show me before pushing.':'Push when it’s ready.')+(b.note?' '+b.note:'');}
-async function copyBatch(){const t=batchText();try{await navigator.clipboard.writeText(t);toast('Copied. Paste it to Claude.');}
-  catch{const x=h('textarea',{});x.value=t;document.body.append(x);x.select();let ok=false;try{ok=document.execCommand('copy')}catch{}x.remove();toast(ok?'Copied. Paste it to Claude.':'Couldn’t copy. Just tell Claude: carry out the planner.');}}
+function metaField(){const f=field('meta','batch','note',{ph:'For example: keep it to one build',label:'Note for Claude with this batch',cls:'box'});return f;}
 
 /* ---------- one idea ---------- */
 let D=null;
@@ -511,8 +570,8 @@ function buildDetail(id){
   D.patch=()=>{const it=view('items',id);if(!it)return;
     for(const f in sel)if(document.activeElement!==sel[f])sel[f].value=it[f]||(f==='area'?'Other':f==='sev'?'2':'');
     sync(shotBox,it.shots?.length?[{key:'s',sig:String(it.shots),build:()=>shotsOf(it)}]:[]);
-    sync(goHere,it.who==='you'||it.status==='check'?[{key:'d',sig:it.status,build:()=>h('div',{style:'display:flex;gap:8px'},bug&&h('button',{cls:'b',text:'Still happens',on:{click:()=>{again(id);openSheet(id);}}}),h('button',{cls:'b main',text:it.status==='check'?'It works':'Done',on:{click:()=>{setStatus(id,'done','Marked done');go(null);}}}))}]
-      :['idea','go'].includes(it.status)?[{key:'g',sig:it.status,build:()=>goBtn({id,...it},true)}]:[{key:'s',sig:it.status,build:()=>h('span',{cls:'s',text:STAT[it.status]||''})}]);
+    sync(goHere,it.who==='you'||it.status==='check'?[{key:'d',sig:it.status,build:()=>h('div',{style:'display:flex;gap:8px'},it.status==='check'&&h('button',{cls:'b',text:'Not right',on:{click:()=>notRight(id)}}),h('button',{cls:'b main',text:it.status==='check'?'It works':'Done',on:{click:()=>{setStatus(id,'done','Marked done');go(null);}}}))}]
+      :openBug(it)?[{key:'l',sig:String(it.later),build:()=>laterBtn({id,...it}).build()}]:['idea','go'].includes(it.status)?[{key:'g',sig:it.status,build:()=>goBtn({id,...it},true)}]:[{key:'s',sig:it.status,build:()=>h('span',{cls:'s',text:STAT[it.status]||''})}]);
     sync(news,it.claudeNote?[{key:'n',sig:it.claudeNote+it.claudeAt,build:()=>h('p',{cls:'news',text:'Claude, '+when(it.claudeAt)+': '+it.claudeNote})}]:[]);
     sync(asks,all('asks').filter(a=>a.item===id&&!a.gone).map(a=>askRow(a)));
     sync(talk,all('msgs').filter(m=>m.item===id&&!m.gone).sort((a,b)=>String(a.at).localeCompare(String(b.at))).map(m=>({key:m.id,sig:JSON.stringify([m.from==='you'?0:m.text,m.shots,m.readAt,m.quote]),build:()=>h('div',{cls:'bub '+(m.from==='you'?'you':m.from==='page'?'page':'claude')},
@@ -530,18 +589,19 @@ function draw(){
   config();
   document.body.classList.toggle('wide',innerWidth>=1000);
   for(const w of[...mounted])if(w.el.isConnected)w.patch();else if(w.born)mounted.delete(w);else w.born=1;
-  const its=items(),n={you:0,bugs:its.filter(i=>isBug(i)&&['idea','go','doing'].includes(i.status)).length,notes:all('jots').filter(j=>j.state==='new').length,batch:its.filter(i=>i.status==='go').length};
+  const its=items(),n={you:0,claude:toSend().fresh,bugs:its.filter(i=>openBug(i)||isBug(i)&&i.status==='doing').length};
   const act=new Set(its.filter(i=>!['done','trash','parked'].includes(i.status)).map(i=>i.id));
-  n.you=its.filter(i=>(isNew(i)&&i.status!=='trash')||i.status==='check'||(i.who==='you'&&act.has(i.id))).length+all('asks').filter(a=>openAsk(a)&&act.has(a.item)&&soonAsk(a)).length;
-  sync($('#tabs'),TABS.map(([k,l])=>({key:k,sig:[UI.tab===k,n[k]].join(),build:()=>h('button',{'aria-current':String(UI.tab===k),'data-fk':k,on:{click:()=>{UI.tab=k;keepUI();draw();window.scrollTo(0,0);$('#listpane').scrollTop=0;}}},l,n[k]?h('b',{cls:k==='batch'?'hot':'',text:n[k]}):null)})));
+  n.you=its.filter(i=>i.status==='check'||(i.who==='you'&&act.has(i.id))).length+all('asks').filter(a=>openAsk(a)&&act.has(a.item)&&soonAsk(a)).length;
+  sync($('#tabs'),TABS.map(([k,l])=>({key:k,sig:[UI.tab===k,n[k]].join(),build:()=>h('button',{'aria-current':String(UI.tab===k),'data-fk':k,on:{click:()=>tabTo(k)}},l,n[k]?h('b',{cls:k==='you'?'hot':'',text:n[k]}):null)})));
   $('#tools').hidden=UI.tab!=='ideas';$('#gb').hidden=$('#fa').hidden=!!UI.q.trim();
   const has=UI.open&&view('items',UI.open)?.title!=null;document.body.classList.toggle('open',!!has);
   if(has){if(D?.id!==UI.open||D.bug!==isBug(view('items',UI.open)))buildDetail(UI.open);D.patch();}
   else{D=null;const d=$('#detail');if(d.dataset.e!=='1'||d.children.length!==1){d.replaceChildren(h('p',{cls:'empty',text:'Pick something on the left to see its plan and leave notes.'}));}}
   $('#detail').dataset.e=has?'0':'1';
   sync($('#list'),listRows());
+  if(eye)for(const c of $('#list').querySelectorAll('[data-news]'))if(!c._e){c._e=1;eye.observe(c);}
   const dr=draft(has?UI.open:'');const j=$('#jot'),txt=dr.text?.trim()?'Unfinished: '+dr.text.trim():has?'Say something about this…':'Jot anything down…';if(j.textContent!==txt)j.textContent=txt;j.classList.toggle('draft',!!dr.text?.trim());
-  const b=$('#batchb');b.hidden=!n.batch||UI.tab==='batch'&&!has;b.textContent='Batch '+n.batch;
+  const b=$('#sendb');b.hidden=!n.claude||UI.tab==='claude'&&!has;b.textContent='Send '+n.claude;b.setAttribute('aria-label',plural(n.claude,'thing')+' ready to send to Claude');
   stat();}
 
 /* ---------- writing sheet (opens at the top, so the keyboard never covers it) ---------- */
@@ -568,8 +628,8 @@ function drawSheet(){const{item,d}=S,it=item&&view('items',item);
     else if(item)edit('msgs',uid(),{item,from:'you',text:text||'Screenshot',...b,...(d.quote?{quote:d.quote}:{})},{create:true,soon:true});
     else(split?lines().reverse():[text||'Screenshot']).forEach((x,i)=>edit('jots',uid(),{text:x,state:'new',...b,at:new Date(Date.now()+i).toISOString(),...(d.area?{area:d.area}:{})},{create:true,soon:true}));
     for(const k in d)delete d[k];keepDrafts();
-    if(item){closeSheet();return toast('Added. Claude reads it next time.');}
-    added+=split?1:1;drawSheet();$('#sheet textarea').focus();$('#sheet .done').textContent='Done';live_.textContent='';$('#sheet .added').textContent=bug?'Reported, under Bugs. Another one, or tap Done.':'Added to Notes. Write another, or tap Done.';if(bug){if(S.form)d.kind='Bug';redo2();}}
+    if(item){closeSheet();return toast('Added. It goes along with your next Send.');}
+    added+=split?1:1;drawSheet();$('#sheet textarea').focus();$('#sheet .done').textContent='Done';live_.textContent='';$('#sheet .added').textContent=bug?'Reported, under Bugs. Another one, or tap Done.':'Added. Write another, or tap Done.';if(bug){if(S.form)d.kind='Bug';redo2();}}
   const redo2=()=>{drawSheet();$('#sheet textarea').focus();$('#sheet .done').textContent='Done';$('#sheet .added').textContent='Reported, under Bugs. Another one, or tap Done.';};
   S.shots=async files=>{for(const f of files){S&&S.up++;drawShots();btns();const st=S;try{const blob=await shrink(f);const r=await assets.upload(blob);(d.shots=d.shots||[]).push(r.id);keepDrafts();}catch{toast('That picture didn’t upload. Your words are safe; try the picture again.');}st.up--;if(S===st){drawShots();btns();}}};
   const mic=dict&&h('button',{cls:'b',text:'Speak',on:{click:()=>{if(mic.dataset.on){dict.stop().catch(()=>{});return;}dict.start().catch(()=>toast('Voice isn’t available here right now.'));}}});
@@ -593,7 +653,7 @@ $('#file').addEventListener('change',e=>{const f=[...e.target.files];e.target.va
 
 /* ---------- start ---------- */
 $('#jot').addEventListener('click',()=>openSheet(document.body.classList.contains('open')?UI.open:''));
-$('#batchb').addEventListener('click',()=>{UI.tab='batch';keepUI();go(null);window.scrollTo(0,0);});
+$('#sendb').addEventListener('click',()=>{if(UI.open)go(null);tabTo('claude');});
 $('#veil').addEventListener('click',closeSheet);
 $('#status').addEventListener('click',()=>{outbox.forEach(e=>e.n=0);retry();if(!outbox.size&&COLS.every(c=>live[c]))toast('Everything is saved.');else toast('Trying again now. Nothing you wrote is lost.');});
 CFG=J(ls.get('drm.cfg'))||CFG;
@@ -601,7 +661,7 @@ $('#gb').append(...[['when','By release'],['area','By area'],['size','By size'],
 $('#fa').addEventListener('change',e=>{UI.area=e.target.value;keepUI();paint();});$('#gb').addEventListener('change',e=>{UI.by=e.target.value;keepUI();paint();});
 $('#q').addEventListener('input',e=>{UI.q=e.target.value;paint();});
 addEventListener('keydown',e=>{if(e.key==='Escape'){if(S)closeSheet();else if(UI.open)go(null);return;}
-  if(isText(e.target)||e.metaKey||e.ctrlKey||e.altKey||S)return;if(e.key==='n'){e.preventDefault();openSheet('');}else if(e.key==='/'){e.preventDefault();UI.tab='ideas';draw();$('#q').focus();}});
+  if(isText(e.target)||e.metaKey||e.ctrlKey||e.altKey||S)return;if(e.key==='n'){e.preventDefault();openSheet('');}else if(e.key==='/'){e.preventDefault();tabTo('ideas');$('#q').focus();}});
 let wT;addEventListener('resize',()=>{clearTimeout(wT);wT=setTimeout(()=>{grow(document.body);paint();},120);});
 {const m=/^#i\/(.+)$/.exec(location.hash);if(m)UI.open=m[1];}
 draw();connect();document.fonts?.ready.then(()=>grow(document.body));

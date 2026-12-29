@@ -10,7 +10,15 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.json">
 <title>{{NAME}}</title>
-<style>html{background:{{COLOUR}}}</style>
+<!-- FIRST-FRAME: what the page shows before the app is there, and the app opens from. dingodigital.app's way in ends on this very picture:
+     no scripts or outside pictures in it. The mark comes from icon.svg (tool/icons.mjs). -->
+<style>html{background:{{COLOUR}}}#ff{position:fixed;inset:0;display:grid;place-items:center;background:{{COLOUR}};transition:opacity .25s}.ff-mark{width:min(34vmin,150px);height:min(34vmin,150px);display:block}</style>
+<!-- /FIRST-FRAME -->
+<script>
+// Inside the installed Dingo Digital app, the strips behind the phone's bars follow this page's theme-color.
+if (self !== top) { const m = document.querySelector('meta[name=theme-color]'), tell = () => parent.postMessage({type: 'page-colour', colour: m.content}, 'https://dingodigital.app'); new MutationObserver(tell).observe(m, {attributes: true}); tell(); }
+</script>
 </head>
-<body><script src="flutter_bootstrap.js" async></script></body>
+<body><!-- FIRST-FRAME --><div id="ff" aria-hidden="true"><!-- MARK --><!-- /MARK --></div><!-- /FIRST-FRAME -->
+<script src="flutter_bootstrap.js" async></script></body>
 </html>

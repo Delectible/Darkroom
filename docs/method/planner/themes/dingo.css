@@ -1,0 +1,12 @@
+/* The hub: the front page’s sky and pixels */
+@import url('https://fonts.googleapis.com/css2?family=Handjet:wght@600;700&family=Figtree:wght@400;500;600;700&display=swap');
+:root{color-scheme:light;--bg:#fff4df;--card:#fffbf2;--sunk:#f3e0c0;--ink:#2a1838;--soft:#6a5570;--line:#e2cdb0;--pen:#8a3022;--pen-bg:#f9ddcd;--mark:#a8361f;--mark-bg:#f9ddcd;--ok:#35673f;--ok-bg:#dfead0;--warn:#80500a;--warn-bg:#f8e0b0;--btn:#b5402a;--btn-ink:#fff4df;}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#21122e;--card:#2f1c40;--sunk:#150a1f;--ink:#fff4df;--soft:#bfa9c6;--line:#4a2b5c;--pen:#ff9f85;--pen-bg:#522a3f;--mark:#ff8a6b;--mark-bg:#522a3f;--ok:#9fd3a0;--ok-bg:#2a3a3c;--warn:#f4c06a;--warn-bg:#45303a;--btn:#b5402a;--btn-ink:#fff4df;}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#21122e;--card:#2f1c40;--sunk:#150a1f;--ink:#fff4df;--soft:#bfa9c6;--line:#4a2b5c;--pen:#ff9f85;--pen-bg:#522a3f;--mark:#ff8a6b;--mark-bg:#522a3f;--ok:#9fd3a0;--ok-bg:#2a3a3c;--warn:#f4c06a;--warn-bg:#45303a;--btn:#b5402a;--btn-ink:#fff4df;}
+:root{--head:Handjet,monospace}
+body{font-family:Figtree,system-ui,sans-serif}
+.top h1{font-size:28px;line-height:1}.head,.sec>h2{font-size:22px;letter-spacing:.01em}
+header{--bg:#ddcad9;--sky:linear-gradient(#a9c6ee 0 40%,#c6cbe8 40% 60%,#ddcad9 60% 80%,#f3c9c4 80%);--ink:#2a1838;--soft:#4b3a5c;--ok:#2c5a37;--warn:#7a3a00;--mark:#8e2f20;--pen:#2a1838;background:var(--sky);color:var(--ink);border-bottom:6px solid #b5402a}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) header{--bg:#38204a;--sky:linear-gradient(#1e1230 0 40%,#2a1838 40% 60%,#38204a 60% 80%,#4a2b5c 80%);--ink:#fff4df;--soft:#d3bfda;--ok:#a9dba9;--warn:#f4c06a;--mark:#ffb08f;--pen:#fff4df}}
+:root[data-theme=dark] header{--bg:#38204a;--sky:linear-gradient(#1e1230 0 40%,#2a1838 40% 60%,#38204a 60% 80%,#4a2b5c 80%);--ink:#fff4df;--soft:#d3bfda;--ok:#a9dba9;--warn:#f4c06a;--mark:#ffb08f;--pen:#fff4df}
+.card,.b,.opt,.box,.chip,select,#jot,.tools input{border-radius:0}

@@ -1,0 +1,11 @@
+/* Pawn Takes King: the red poster and cut corners */
+@import url('https://fonts.googleapis.com/css2?family=Gabarito:wght@400;500;600;800;900&display=swap');
+:root{color-scheme:light;--bg:#fbe8cc;--card:#fff7e9;--sunk:#f3d9b4;--ink:#1c1833;--soft:#655a72;--line:#e0c39b;--pen:#55479c;--pen-bg:#e8e0f0;--mark:#bc2210;--mark-bg:#f9d8c6;--ok:#0b7a3e;--ok-bg:#dcebd2;--warn:#855000;--warn-bg:#f8dfae;--btn:#1c1833;--btn-ink:#fff7e9;}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#17142b;--card:#272146;--sunk:#0f0d1e;--ink:#ffebd0;--soft:#bdb0c4;--line:#463c6e;--pen:#bba2ff;--pen-bg:#3a2f66;--mark:#ff8573;--mark-bg:#4d2438;--ok:#63d394;--ok-bg:#1f4042;--warn:#f5b21a;--warn-bg:#43342f;--btn:#d42e1c;--btn-ink:#ffffff;}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#17142b;--card:#272146;--sunk:#0f0d1e;--ink:#ffebd0;--soft:#bdb0c4;--line:#463c6e;--pen:#bba2ff;--pen-bg:#3a2f66;--mark:#ff8573;--mark-bg:#4d2438;--ok:#63d394;--ok-bg:#1f4042;--warn:#f5b21a;--warn-bg:#43342f;--btn:#d42e1c;--btn-ink:#ffffff;}
+:root{--head:Gabarito,sans-serif}
+body{font-family:Gabarito,system-ui,sans-serif}
+header{--bg:#b82414;--ink:#fff7e9;--soft:#ffe3d5;--line:#1c1833;--mark:#ffe08a;--ok:#ffe08a;--warn:#ffe08a;--pen:#fff7e9;color:var(--ink)}
+.top h1{font-size:23px;font-weight:900}.head,.sec>h2{font-weight:800;font-size:19px}
+.card{border-radius:0;clip-path:polygon(0 0,calc(100% - 13px) 0,100% 13px,100% 100%,0 100%)}
+.b,.opt,.box,.chip{border-radius:3px}

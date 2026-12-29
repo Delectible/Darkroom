@@ -1,0 +1,9 @@
+/* Roadie: the night dashboard, big round controls */
+@import url('https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600;700&display=swap');
+:root{color-scheme:light;--bg:#f7f6f3;--card:#ffffff;--sunk:#e9e7e2;--ink:#14151a;--soft:#5d5f69;--line:#d9d6cf;--pen:#b03a2c;--pen-bg:#fbe3de;--mark:#b8362a;--mark-bg:#fbe3de;--ok:#1c6b48;--ok-bg:#dbeee3;--warn:#855000;--warn-bg:#f6e8cf;--btn:#14151a;--btn-ink:#ffffff;}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#14151a;--card:#202128;--sunk:#101115;--ink:#f4f3ef;--soft:#a9abb6;--line:#363843;--pen:#ff8f82;--pen-bg:#43292b;--mark:#ff6a5c;--mark-bg:#43292b;--ok:#7bd3a0;--ok-bg:#1f3a2e;--warn:#ffc34d;--warn-bg:#40341d;--btn:#ff6a5c;--btn-ink:#14151a;}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#14151a;--card:#202128;--sunk:#101115;--ink:#f4f3ef;--soft:#a9abb6;--line:#363843;--pen:#ff8f82;--pen-bg:#43292b;--mark:#ff6a5c;--mark-bg:#43292b;--ok:#7bd3a0;--ok-bg:#1f3a2e;--warn:#ffc34d;--warn-bg:#40341d;--btn:#ff6a5c;--btn-ink:#14151a;}
+:root{--head:Jost,sans-serif}
+body{font-family:Jost,system-ui,sans-serif;font-size:17px}
+header{--bg:#14151a;--ink:#f4f3ef;--soft:#a9abb6;--line:#ff6a5c;--mark:#ff6a5c;--ok:#7bd3a0;--warn:#ffc34d;--pen:#f4f3ef;color:var(--ink)}
+.top h1{font-size:22px}.card{border-radius:18px}.b{border-radius:24px}.b.main{min-height:50px}

@@ -22,6 +22,23 @@ test('both kinds come out complete', async () => {
     for (const f of fs.readdirSync(d, {recursive: true})) if (!f.startsWith('docs/method') && fs.statSync(path.join(d, f)).isFile() && !f.endsWith('.bin')) assert.ok(!/\{\{[A-Z]+\}\}|^%(web|flutter)/m.test(fs.readFileSync(path.join(d, f), 'utf8')), 'leftover in ' + f);
   }
 });
+test('feels like an app: opens inside Dingo Digital, and only there', async () => {
+  for (const [kind, dist, page] of [['web', 'dist', 'index.html'], ['flutter', 'build/web', 'web/index.html']]) {
+    const d = path.join(tmp, 'feel-' + kind); await make(d, '--name', 'Feel', '--kind', kind);
+    const html = fs.readFileSync(path.join(d, page), 'utf8'), own = [...html.matchAll(/<!-- FIRST-FRAME[\s\S]*?-->\s*([\s\S]*?)\s*<!-- \/FIRST-FRAME -->/g)].map(m => m[1]).join('\n');
+    assert.match(own, /id="ff"/); assert.match(own, /<!-- MARK -->/); assert.doesNotMatch(own, /<script|https?:/);
+    fs.mkdirSync(path.join(d, dist), {recursive: true}); fs.writeFileSync(path.join(d, dist, 'index.html'), html); assert.equal((await run('tool/deploy.mjs', ['--pack'], {}, d)).code, 0);
+    const w = path.join(d, 'build/worker/try.mjs'); fs.writeFileSync(w, fs.readFileSync(path.join(d, 'build/worker/worker.js'), 'utf8').replace(/^import f(\d+) .*$/gm, 'const f$1 = "x";'));
+    const ask = async headers => (await (await import(w)).default.fetch({url: 'https://feel.dingodigital.app/', method: 'GET', headers: new Headers(headers)})).headers, h = await ask({'sec-ch-ua': 'x', 'sec-fetch-dest': 'iframe'});
+    assert.equal(h.get('content-security-policy'), "frame-ancestors 'self' https://dingodigital.app"); assert.equal(h.get('cross-origin-embedder-policy'), 'credentialless'); assert.equal(h.get('cross-origin-resource-policy'), 'same-site'); assert.equal(h.get('x-frame-options'), null);
+    if (kind === 'web') assert.equal((await ask({})).get('cross-origin-embedder-policy'), null);
+  }
+});
+test('the planner is ready to publish', async () => {
+  const d = path.join(tmp, 'plan'); await make(d, '--name', "Tom's Tea"); const r = await run('docs/method/planner/make.mjs', [], {}, d); assert.equal(r.code, 0, r.out);
+  const html = fs.readFileSync(path.join(d, 'build/planner/index.html'), 'utf8'), s = JSON.parse(fs.readFileSync(path.join(d, 'build/planner/steps.json'))); assert.match(html, /^<!doctype html>/i); assert.ok(html.includes("<title>Tom's Tea planner</title>"));
+  assert.equal(s.planner[0].path, 'meta/config'); assert.equal(s.hub.path, 'apps/tom-s-tea');
+});
 test('files that are there stay; bad names are refused', async () => {
   const d = path.join(tmp, 'old'); fs.mkdirSync(d); fs.writeFileSync(path.join(d, 'README.md'), 'mine');
   const r = await make(d, '--name', 'Old'); assert.equal(fs.readFileSync(path.join(d, 'README.md'), 'utf8'), 'mine'); assert.match(r.out, /kept: README.md/);

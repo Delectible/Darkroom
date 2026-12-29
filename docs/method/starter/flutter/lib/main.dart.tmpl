@@ -16,6 +16,7 @@ class App extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
         title: '{{NAME}}',
         debugShowCheckedModeBanner: false,
+        color: ground, // in the browser this is the page's theme-color
         theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: ground, brightness: Brightness.dark), scaffoldBackgroundColor: ground),
         home: const Scaffold(
           body: SafeArea(

@@ -28,7 +28,10 @@ files.forEach((f, n) => {
 if (total > 3e6) stop(`${(total / 1e6).toFixed(1)} MB packed: too big for this way (3 MB). See docs/PIPELINE.md, "A bigger site".`);
 const build = all.digest('hex').slice(0, 12), server = fs.existsSync(path.join(root, 'server/index.js'));
 fs.writeFileSync(path.join(out, 'worker.js'), `${imports}${server ? "import {api} from '../../server/index.js';\nexport * from '../../server/index.js';\n" : ''}const files = {\n${map}};
-const always = {'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Project': ${JSON.stringify(project.id)}, 'X-Build': ${JSON.stringify(build)}${project.public ? '' : ", 'X-Robots-Tag': 'noindex, nofollow'"}${site.endsWith('web') ? ", 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'credentialless'" : ", 'X-Frame-Options': 'DENY'"}};
+const always = {'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Project': ${JSON.stringify(project.id)}, 'X-Build': ${JSON.stringify(build)}${project.public ? '' : ", 'X-Robots-Tag': 'noindex, nofollow'"}${site.endsWith('web') ? ", 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'credentialless'" : ''}, 'Content-Security-Policy': "frame-ancestors 'self' https://dingodigital.app", 'Access-Control-Allow-Origin': 'https://dingodigital.app'};
+// The installed Dingo Digital app opens this site inside its own window, so it's allowed there and nowhere else, and can load it ahead.
+const page = {'Cross-Origin-Resource-Policy': 'same-site', Vary: 'Sec-Fetch-Dest, Sec-CH-UA'};
+const framed = request => request.headers.get('Sec-Fetch-Dest') === 'iframe' && request.headers.has('Sec-CH-UA') ? {'Cross-Origin-Embedder-Policy': 'credentialless'} : {};
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url), {pathname} = url;
@@ -40,7 +43,7 @@ export default {
     // An address without a file ending is a page of the app itself.
     const hit = files[name] ?? (name.split('/').pop().includes('.') ? undefined : files['/index.html']);
     if (!hit) return new Response('Not found', {status: 404, headers: always});
-    const [body, type, hash] = hit, headers = {...always, 'Content-Type': type, ETag: 'W/"' + hash + '"', 'Cache-Control': /-[\\w-]{8,}\\.\\w+$/.test(name) && name.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache'};
+    const [body, type, hash] = hit, headers = {...always, ...(type.startsWith('text/html') ? {...page, ...framed(request)} : {}), 'Content-Type': type, ETag: 'W/"' + hash + '"', 'Cache-Control': /-[\\w-]{8,}\\.\\w+$/.test(name) && name.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache'};
     if ((request.headers.get('If-None-Match') ?? '').includes(hash)) return new Response(null, {status: 304, headers});
     return new Response(request.method === 'HEAD' ? null : body, {headers: {...headers, 'Content-Encoding': 'br'}, encodeBody: 'manual'});
   },

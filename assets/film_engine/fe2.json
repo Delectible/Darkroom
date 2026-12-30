@@ -54,7 +54,7 @@
   0.715200007,
   0.0722
  ],
- "source": "6c6b754b2882a279",
+ "source": "ad46e98c91243635",
  "stocks": {
   "instant": {
    "adjacency": 0.0,
@@ -325,6 +325,16 @@
     0.0,
     0.0,
     0.0
+   ],
+   "halation_all": 1.0,
+   "halation_from": [
+    0.3,
+    1.4
+   ],
+   "halation_reach": [
+    1.0,
+    2.2,
+    4.5
    ],
    "halation_um": 65.0,
    "id": "instant",
@@ -686,6 +696,16 @@
     1.5,
     0.25,
     0.0
+   ],
+   "halation_all": 0.5,
+   "halation_from": [
+    0.3,
+    1.4
+   ],
+   "halation_reach": [
+    0.87,
+    2.2,
+    5.0
    ],
    "halation_um": 130.0,
    "id": "neon800t",
@@ -1130,6 +1150,16 @@
    "halation": [
     0.012
    ],
+   "halation_all": 1.0,
+   "halation_from": [
+    0.3,
+    1.4
+   ],
+   "halation_reach": [
+    1.0,
+    2.2,
+    4.5
+   ],
    "halation_um": 65.0,
    "id": "noir400",
    "inhibit": [
@@ -1482,6 +1512,16 @@
     0.012,
     0.004,
     0.0
+   ],
+   "halation_all": 1.0,
+   "halation_from": [
+    0.3,
+    1.4
+   ],
+   "halation_reach": [
+    1.0,
+    2.2,
+    4.5
    ],
    "halation_um": 65.0,
    "id": "postcard50",
@@ -1844,6 +1884,16 @@
     0.016,
     0.0
    ],
+   "halation_all": 1.0,
+   "halation_from": [
+    0.3,
+    1.4
+   ],
+   "halation_reach": [
+    1.0,
+    2.2,
+    4.5
+   ],
    "halation_um": 65.0,
    "id": "snapshot27",
    "inhibit": [
@@ -2204,6 +2254,16 @@
     0.015,
     0.005,
     0.0
+   ],
+   "halation_all": 1.0,
+   "halation_from": [
+    0.3,
+    1.4
+   ],
+   "halation_reach": [
+    1.0,
+    2.2,
+    4.5
    ],
    "halation_um": 65.0,
    "id": "soft400",
@@ -2566,6 +2626,16 @@
     0.016,
     0.0
    ],
+   "halation_all": 1.0,
+   "halation_from": [
+    0.3,
+    1.4
+   ],
+   "halation_reach": [
+    1.0,
+    2.2,
+    4.5
+   ],
    "halation_um": 65.0,
    "id": "summer200",
    "inhibit": [
@@ -2926,6 +2996,16 @@
     0.02,
     0.006,
     0.0
+   ],
+   "halation_all": 1.0,
+   "halation_from": [
+    0.3,
+    1.4
+   ],
+   "halation_reach": [
+    1.0,
+    2.2,
+    4.5
    ],
    "halation_um": 65.0,
    "id": "sunny100",

@@ -557,6 +557,12 @@ it on carries `PhotoJob.fe2` (and the light, `PhotoJob.light`).
   share sets the colour: raised along with the red, the glow turns yellow.
   It is added for all light, not only highlights, so strong values lift
   the whole frame (the 4x trial hazed a city view).
+- 2.6.15 the glow's source (stocks.py `halation_all`, `halation_from`,
+  `halation_reach`; the pass `spill`): `halation_all` is the share of
+  ordinary light that joins in, bright light always does. Neon 800T 0.5,
+  the owner's pick between 1 (as before) and 0 (cleanest, but the red it
+  takes away turns faces cool and greenish). The rest stay at 1, which
+  skips the pass: with 0.5 they moved about a level or less on average.
 - 2.6.9 the CPU's fast way (`Fe2Fast`, `fe2_fast.dart`; the owner: as
   fast as possible at a 98% match). The same `Fe2Program` chain, but the
   device only writes the passes down and then pulls the print row by row

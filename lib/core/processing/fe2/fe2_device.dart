@@ -11,6 +11,7 @@ enum Fe2Kernel {
   soft(6, 2),
   lens(5, 1),
   lens2(11, 2),
+  spill(5, 1),
   halation(14, 4),
   sharp(3, 4),
   expose(27, 1),

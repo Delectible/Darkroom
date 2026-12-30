@@ -118,6 +118,8 @@ class Fe2CpuDevice implements Fe2Device, Fe2Measure, Fe2CpuWays {
         _lens(out, ins[0], u);
       case Fe2Kernel.lens2:
         _lens2(out, ins, u);
+      case Fe2Kernel.spill:
+        _spill(out, ins[0], u);
       case Fe2Kernel.halation:
         _halation(out, ins, u);
       case Fe2Kernel.sharp:
@@ -480,6 +482,17 @@ class Fe2CpuDevice implements Fe2Device, Fe2Measure, Fe2CpuWays {
         final v = f[i + k] + (gl == null ? 0 : glow * gl[i + k]);
         o[i + k] = (v * (1 - glare) + glare * u[5 + k]) * mult;
       }
+    }
+  }
+
+  void _spill(Fe2CpuImage out, Fe2CpuImage a, Float64List u) {
+    final d = a.data, o = out.data;
+    final all = u[0];
+    for (var i = 0; i < d.length; i += 4) {
+      final m = all + (1 - all) * _smooth(math.max(d[i], math.max(d[i + 1], d[i + 2])), u[1], u[2]);
+      o[i] = d[i] * m;
+      o[i + 1] = d[i + 1] * m;
+      o[i + 2] = d[i + 2] * m;
     }
   }
 

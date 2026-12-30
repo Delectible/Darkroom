@@ -143,6 +143,9 @@ class Stock:
     # Halation (share of light re-exposing each layer) and its spread.
     halation: tuple = (0.015, 0.005, 0.0)
     halation_um: float = 65.0
+    halation_all: float = 1.0          # how much ordinary light joins in (1: all of it; bright light always does)
+    halation_from: tuple = (0.3, 1.4)  # linear light: ordinary below the first, bright past the second (white is ~1)
+    halation_reach: tuple = (1.0, 2.2, 4.5)  # the three glows' widths, times halation_um
     # Lab.
     lab_exposure: float = 0.9          # share of exposure error the lab prints out
     lab_colour: float = 0.65           # share of a warm cast the lab removes (warm light stays warm)
@@ -324,12 +327,24 @@ def exposure(cam, stock, shot, report):
     return err
 
 
+def spill(lin, stock):
+    """The light that reaches the film base and comes back: all of the bright
+    light, only `halation_all` of the rest (one weight for all three colours,
+    a soft start, so no edge and no hue shift)."""
+    lo, hi = stock.halation_from
+    t = np.clip((lin.max(axis=2, keepdims=True) - lo) / (hi - lo), 0, 1)
+    m = t * t * (3 - 2 * t)
+    return (lin * (stock.halation_all + (1 - stock.halation_all) * m)).astype(np.float32)
+
+
 def halation(lin, stock, px_mm):
     h = np.array(stock.halation, np.float32)
     if not h.any():
         return lin
     s = stock.halation_um / 1000 * px_mm
-    halo = blur(lin, s) + 0.5 * blur(lin, 2.2 * s) + 0.25 * blur(lin, 4.5 * s)
+    src = spill(lin, stock) if stock.halation_all < 1 else lin
+    a, b, c = stock.halation_reach
+    halo = blur(src, a * s) + 0.5 * blur(src, b * s) + 0.25 * blur(src, c * s)
     return lin + halo / 1.75 * h[None, None, :]
 
 

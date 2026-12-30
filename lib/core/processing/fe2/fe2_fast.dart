@@ -65,6 +65,7 @@ enum _K {
   soft,
   lens,
   lens2,
+  spill,
   halation,
   sharp,
   expose,
@@ -200,6 +201,7 @@ class Fe2Fast implements Fe2Device, Fe2CpuWays, Fe2Measure {
       Fe2Kernel.soft => _K.soft,
       Fe2Kernel.lens => _K.lens,
       Fe2Kernel.lens2 => _K.lens2,
+      Fe2Kernel.spill => _K.spill,
       Fe2Kernel.halation => _K.halation,
       Fe2Kernel.sharp => _K.sharp,
       Fe2Kernel.expose => _K.expose,
@@ -590,6 +592,9 @@ class Fe2Fast implements Fe2Device, Fe2CpuWays, Fe2Measure {
         _lens(n, y, o, oo);
       case _K.lens2:
         _lens2(n, y, ox, oo >> 2);
+      case _K.spill:
+        _row(n.ins[0], y);
+        _spill(_bx, _o >> 2, ox, oo >> 2, w, n.u[0], n.u[1], n.u[2]);
       case _K.halation:
         _halation(n, y, ox, oo >> 2);
       case _K.blurH:
@@ -1398,6 +1403,33 @@ class Fe2Fast implements Fe2Device, Fe2CpuWays, Fe2Measure {
   ) {
     for (var x = 0; x < w; x++) {
       o[op + x] = f[fo + x] * k + add;
+    }
+  }
+
+  /// Ordinary light turned down, bright light kept (Fe2CpuDevice._spill).
+  @pragma('vm:never-inline')
+  static void _spill(
+    Float32x4List a,
+    int ao,
+    Float32x4List o,
+    int op,
+    int w,
+    double all,
+    double lo,
+    double hi,
+  ) {
+    final ka = Float32x4.splat(all), kb = Float32x4.splat(1 - all);
+    final from = Float32x4.splat(lo), per = Float32x4.splat(1 / (hi - lo));
+    final zero = Float32x4.zero(),
+        one = Float32x4.splat(1),
+        two = Float32x4.splat(2),
+        three = Float32x4.splat(3);
+    for (var x = 0; x < w; x++) {
+      final p = a[ao + x];
+      final top = p.max(p.shuffle(Float32x4.yzxw)).max(p.shuffle(Float32x4.zxyw));
+      // (the fourth lane is spare: it only ever multiplies itself)
+      final t = ((top - from) * per).max(zero).min(one);
+      o[op + x] = p * (ka + kb * (t * t * (three - two * t)));
     }
   }
 

@@ -8,7 +8,8 @@ class AppInfo {
 
   /// What changed in this build, in plain words: Google Play's "What's new"
   /// (tool/play/whats_new.py). Replace it every build.
-  static const latest = 'A little more visible film grain on every film camera except the disposable.';
+  static const latest =
+      'A little more visible film grain on every film camera except the disposable. Neon 800T glows red around lamps and bright lights, with cleaner colour everywhere else. On Android, sharing a video shows a picture of it.';
 
   /// Help > About: the main ideas of each version, a few words each.
   static const revisions = <(String, List<String>)>[

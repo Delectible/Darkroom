@@ -178,6 +178,7 @@ flutter:
     - shaders/fe2/soft.frag
     - shaders/fe2/lens.frag
     - shaders/fe2/lens2.frag
+    - shaders/fe2/spill.frag
     - shaders/fe2/halation.frag
     - shaders/fe2/sharp.frag
     - shaders/fe2/expose.frag

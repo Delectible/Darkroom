@@ -258,9 +258,13 @@ class Fe2Program {
     final hal = st.isMono ? [st.halation[0], st.halation[0], st.halation[0]] : st.halation;
     if (hal.any((v) => v != 0)) {
       final s = st.halationUm / 1000 * f.pxMm;
-      final (h1, k1) = wide(lg, s);
-      final (h2, k2) = wide(lg, 2.2 * s);
-      final (h3, k3) = wide(lg, 4.5 * s);
+      final src = st.halationAll < 1
+          ? _run(Fe2Kernel.spill, [lg], [st.halationAll, ...st.halationFrom], w, h)
+          : lg;
+      final (h1, k1) = wide(src, st.halationReach[0] * s);
+      final (h2, k2) = wide(src, st.halationReach[1] * s);
+      final (h3, k3) = wide(src, st.halationReach[2] * s);
+      if (![h1, h2, h3].any((x) => identical(x, src))) _free(src, [lg]);
       hh = _run(
         Fe2Kernel.halation,
         [lg, h1, h2, h3],
@@ -268,7 +272,7 @@ class Fe2Program {
         w,
         h,
       );
-      for (final x in [h1, h2, h3]) {
+      for (final x in {h1, h2, h3}) {
         _free(x, [lg]);
       }
       _free(lg);

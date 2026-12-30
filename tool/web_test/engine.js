@@ -444,7 +444,9 @@ class Engine {
     const hal = mono ? three(() => st.halation[0]) : st.halation;
     if (hal.some((v) => v !== 0)) {
       const s = (st.halation_um / 1000) * f.pxMm;
-      const hs = [1, 2.2, 4.5].map((m) => this.wide(lg, m * s));
+      const src = st.halation_all < 1 ? run('spill', [lg], [st.halation_all, ...st.halation_from]) : lg;
+      const hs = st.halation_reach.map((m) => this.wide(src, m * s));
+      if (!hs.some((x) => x[0] === src)) free(src, lg);
       hh = run('halation', [lg, ...hs.map((x) => x[0])], [...hs.flatMap((x) => lowU(...x)), ...hal]);
       hs.forEach((x) => free(x[0], lg));
       free(lg);

@@ -156,6 +156,9 @@ class Fe2Stock {
       adjacencyUm = _d(j['adjacency_um']),
       halation = _v(j['halation']),
       halationUm = _d(j['halation_um']),
+      halationAll = _d(j['halation_all']),
+      halationFrom = _v(j['halation_from']),
+      halationReach = _v(j['halation_reach']),
       labExposure = _d(j['lab_exposure']),
       labColour = _d(j['lab_colour']),
       labCool = _d(j['lab_cool']),
@@ -193,6 +196,11 @@ class Fe2Stock {
   final List<double> paperGamma, paperT0, tint;
   final double interimage, toeSoft, shoulderSoft, rms, fastShare, fastUntil, grainShared, clump, mottle;
   final double adjacency, adjacencyUm, halationUm, labExposure, labColour, labCool, labRange, labGlass;
+
+  /// The red glow's source: [halationAll] of the ordinary light and all of
+  /// the bright light (past [halationFrom]); its three widths.
+  final double halationAll;
+  final List<double> halationFrom, halationReach;
   final double printGrey, paperDmin, paperDmax, paperToe, paperShoulder, mid;
   final double scanF50, scanSharpen, scanBlack, scanWhite, blackTint;
   final Fe2Camera camera;

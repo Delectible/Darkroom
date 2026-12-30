@@ -34,6 +34,7 @@ darkroom, corkboard, ambience).
   file name. Pass a thumbnail to the share sheet.
   Tried in 1.3.0 (build 11): a provider that serves a first-frame thumbnail.
   The owner confirmed the sheet still shows no thumbnail. Low priority; revisit.
+  2.6.15: see 306.
 
 ### 3. Camera UI & viewfinder
 
@@ -1858,3 +1859,4 @@ reviews yet. Ideas kept (on the checklist under App Inspiration):
 - [x] 303. (2.6.13) From the same report: one of eight photos had no light reading and was developed as if under tungsten. The phone gives none (or a late one) while a camera is being swapped or closed; the last reading, up to 10 s old, now stands in. Which of those it was that time isn't known.
 - [x] 304. (2.6.14) An empty clip on the owner's iPhone, shown as "corrupt" (ffmpeg's "moov atom not found" with "low score of 1" = a file with nothing in it). The camera plugin called a take with no frames completed. Such a take now says "Nothing was recorded" and isn't filed; the likely long-take cause (the microphone's session not running, so no frame is written) starts it again or records without sound. Which cause it was that time isn't known; the Camera Log now notes each take's length and size.
 - [x] 305. (2.6.15) Grain about 30% more noticeable on every photo film except the disposable (Snapshot 27); grain size unchanged. The movie cameras (Super 8, Epic 70) have their own grain and stay as they were.
+- [~] 306. (2.6.15) Android share sheet: a picture for videos, second try. `ShareThumbnailProvider` could make one since 1.3.0, but the sheet only asks after `getStreamTypes` lists an image or `query` returns FLAG_SUPPORTS_THUMBNAIL (AOSP IntentResolver, PreviewDataProvider), and it answered neither. Both added; waits for a check on the Pixel.

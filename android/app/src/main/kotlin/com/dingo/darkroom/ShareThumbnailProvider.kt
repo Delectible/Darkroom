@@ -1,12 +1,15 @@
 package com.dingo.darkroom
 
 import android.content.res.AssetFileDescriptor
+import android.database.Cursor
+import android.database.MatrixCursor
 import android.graphics.Bitmap
 import android.graphics.Point
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
+import android.provider.DocumentsContract
 import androidx.core.content.FileProvider
 import java.io.File
 
@@ -16,13 +19,46 @@ import java.io.File
  *
  * The sheet asks the provider for an image version of each shared file.
  * A plain FileProvider can only answer that for images, so videos showed up
- * as a bare file name. Here a video answers with a JPEG of its first frame.
+ * as a bare file name. Here a video answers with a JPEG of its first frame,
+ * and says so beforehand: the sheet only asks for the picture after
+ * [getStreamTypes] lists an image, or [query]'s flags promise a thumbnail
+ * (Android 13 and older). Without those (1.3.0 to 2.6.14) it never asked.
  */
 class ShareThumbnailProvider : FileProvider() {
 
+    override fun getStreamTypes(uri: Uri, mimeTypeFilter: String): Array<String>? {
+        val wantsImage = mimeTypeFilter == "*/*" || mimeTypeFilter.startsWith("image/")
+        return if (wantsImage && isVideo(uri)) arrayOf("image/jpeg") else super.getStreamTypes(uri, mimeTypeFilter)
+    }
+
+    override fun query(
+        uri: Uri,
+        projection: Array<out String>?,
+        selection: String?,
+        selectionArgs: Array<out String>?,
+        sortOrder: String?,
+    ): Cursor {
+        val plain = super.query(uri, projection, selection, selectionArgs, sortOrder)
+        val flags = DocumentsContract.Document.COLUMN_FLAGS
+        if (projection == null || flags !in projection || !isVideo(uri)) return plain
+        // (FileProvider leaves out every column but the name and the size)
+        return plain.use { from ->
+            val out = MatrixCursor(from.columnNames + flags, 1)
+            if (from.moveToFirst()) {
+                val row = out.newRow()
+                for (i in 0 until from.columnCount) {
+                    row.add(if (from.getType(i) == Cursor.FIELD_TYPE_INTEGER) from.getLong(i) else from.getString(i))
+                }
+                row.add(DocumentsContract.Document.FLAG_SUPPORTS_THUMBNAIL)
+            }
+            out
+        }
+    }
+
+    private fun isVideo(uri: Uri): Boolean = getType(uri)?.startsWith("video/") == true
+
     override fun openTypedAssetFile(uri: Uri, mimeTypeFilter: String, opts: Bundle?): AssetFileDescriptor? {
-        val type = getType(uri)
-        if (type != null && type.startsWith("video/") && mimeTypeFilter.startsWith("image/")) {
+        if (isVideo(uri) && mimeTypeFilter.startsWith("image/")) {
             try {
                 videoThumbnail(uri, opts)?.let { return it }
             } catch (e: Exception) {

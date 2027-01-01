@@ -3,13 +3,10 @@
 Retro film + digital camera app (Flutter). This page is the rules; read the
 matching section of **`docs/NOTES.md`** before changing an area
 (`docs/DEVELOPMENT.md`: setup, structure, shader contract).
-Shared by all of Luca's projects: the **Development Method**, `docs/method/`
-(`METHOD.md`, the matching topic in `LESSONS.md`). The main copy is the hub,
-`docs/method/` in github.com/DingoDigital/dingodigital-site (Luca, 23 Dec
-2026); this whole folder is Darkroom's copy. Run `docs/method/catch_up.sh` at
-the start of a session, and send new lessons and planner page changes to the
-hub's session only, not to the other projects. This page wins where they
-differ.
+How we work: the Development Method, shared by all of Luca's projects. At the
+start run `docs/method/catch_up.sh`, commit what it brought, read
+`docs/method/METHOD.md`. `LESSONS.md` beside it says what to read before which
+work. This page wins where they differ.
 
 ## How we work
 
@@ -60,10 +57,9 @@ differ.
   checks go on the **Darkroom planner**:
   https://claude.ai/artifact/6YsXSetHoyeNnzh25gZmJ6. Read
   `docs/method/planner/README.md` first (data format, the round at the start
-  of a session, "carry out the planner"). Page changes: edit
-  `docs/method/planner/page.html`, run its `test.js`, publish with this
-  project's `<title>`; tell the hub's session. The old Darkroom Roadmap
-  (KrvhMZrV3RUNie7YHxYewQ) stays as it is until he says it can go.
+  of a session, Skills, "carry out the planner"). The hub updates the page
+  itself. The old Darkroom Roadmap (KrvhMZrV3RUNie7YHxYewQ) stays as it is
+  until he says it can go.
 - Every ~3 main builds, remind him if the iPhone App Store is behind.
 
 ## Stores

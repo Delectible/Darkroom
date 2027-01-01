@@ -26,6 +26,22 @@ async function sending(p,bg){const W=ms=>p.waitForTimeout(ms),b='#list button:te
  ok('sent is kept',store.meta.sent?.ids.includes(bg[0]));ok('push and note are for one send',!store.meta.batch.note&&!store.meta.batch.after,store.meta.batch);await p.screenshot({path:(process.env.SHOTS||'/tmp')+'/ssent.png'});
  ok('nothing left to send',await p.isVisible('#list button:text-is("Send again")')&&!await p.isVisible('#sendb'));
  store.asks.q.answer='Soft';store.asks.q.answeredAt=new Date(Date.now()+1000).toISOString();await push('asks');await W(200);ok('an answer can be sent',(await p.textContent('#list')).includes('1 answer from you')&&await p.isVisible(b));}
+/* Sending again says what is chosen now, never an old "push". */
+async function again(ctx,open){seed();store.items.goer={title:'Build me',status:'go',who:'claude',when:'next',order:1,goAt:'2026-12-01T00:00:00Z'};store.meta.batch={after:'Push when it’s ready'};const p=await open(ctx),W=ms=>p.waitForTimeout(ms);await W(400);await p.click('#tabs >> text=For Claude');await W(150);
+ await p.locator('[data-fk=send]').first().click();await W(700);ok('push was chosen once',/Push when it/.test(store.meta.sent?.text),store.meta.sent);await p.locator('[data-fk=send]').first().click();await W(700);ok('sent again without the old push',/Show me before pushing/.test(store.meta.sent?.text),store.meta.sent);await p.close();pages.delete(p);}
+/* Skills: everything Claude can be set to work on, and a Start that wakes the project's session. */
+async function skills(ctx,open){seed();const p=await open(ctx),W=ms=>p.waitForTimeout(ms);await W(400);await p.click('#tabs >> text=Skills');await W(150);
+ ok('five skills, also when empty',await p.evaluate(()=>['Try-out','Deep dive','Brainstorm','Spar','Finish'].every(t=>[...document.querySelectorAll('#list .head')].some(x=>x.textContent.startsWith(t)))));
+ const d=n=>({title:'Dive '+n,why:'It still stutters.',prompt:n===2?'Make it fast.':'/deep-dive Make it fast '+n,ideas:['Huge boards']});
+ store.meta.deepdive=d(9);await push('meta');await W(200);ok('an older planner still shows its one dive',(await p.textContent('#list')).includes('Dive 9'));
+ store.meta.skills={dive:[d(1),d(2),d(3)],brainstorm:[{title:'The first five minutes',why:'Few ideas there.',prompt:'What a new person meets'}],spar:[],at:'2026-12-01T00:00:00Z',by:'claude'};await push('meta');await W(200);
+ const t=await p.textContent('#list');ok('three dives and a brainstorm',['Dive 1','Dive 2','Dive 3','The first five minutes'].every(x=>t.includes(x))&&!t.includes('Dive 9'),t);ok('what waits to be tried is counted',/\d+ things? to try/.test(t),t);
+ ok('prompt folded',!await p.isVisible('.dive .prompt'));const c=p.locator('.dive',{hasText:'Dive 2'});await c.locator('summary').click();ok('prompt can be read, with its command',(await c.locator('.prompt').textContent())==='/deep-dive Make it fast.');
+ await p.screenshot({path:(process.env.SHOTS||'/tmp')+'/sskills.png',fullPage:true});
+ const calls=async()=>fired.length,n0=await calls();await c.locator('.top .b').click();await W(100);ok('one tap only asks',await calls()===n0&&(await c.locator('.top .b').textContent())==='Tap again to start');
+ await c.locator('.top .b').click();await W(500);ok('two taps wake the session',await calls()===n0+1,await calls());ok('what was started is written down',store.meta.run?.text==='/deep-dive Make it fast.'&&store.meta.run.skill==='dive'&&store.meta.run.startedAt===null,store.meta.run);ok('the next batch is left alone',!store.meta.sent?.text?.includes('deep-dive'));
+ const own=p.locator('.own',{has:p.locator('[aria-label^="Spar"]')});await own.locator('.b').click();ok('own words: empty starts nothing',(await own.locator('.b').textContent())==='Start');await own.locator('textarea').fill('the intro is meh');await own.locator('.b').click();await own.locator('.b').click();await W(500);ok('own words are sent',store.meta.run?.text==='/spar the intro is meh',store.meta.run);ok('and cleared after',await p.locator('[aria-label^="Spar"]').inputValue()==='');
+ await p.close();pages.delete(p);}
 /* For you: what needs doing on top; news below, gone once seen. */
 async function forYou(ctx,open){const at='2026-12-01T00:00:00Z';seed();store.items.b.claudeAt=at;store.items.b.claudeNote='Works in the print view too.';
  store.asks.q2={item:'a',q:'And the light?',options:[{label:'Left'},{label:'Right'}],pick:'Left'};
@@ -109,7 +125,7 @@ async function themes(br){const dir='themes/';for(const f of fs.readdirSync(dir)
  await p.click('#detail button:text-is("Not right")');await W(p,400);ok('bug reopened',store.items[bg[0]].status==='idea'&&store.items[bg[0]].back===1&&Object.values(store.msgs).some(m=>m.item===bg[0]));await p.click('.done');await p.click('.back');
  await p.click('#tabs >> text=Ideas');await W(p,100);ok('bugs stay out of ideas',!(await p.textContent('#list')).includes('Board jumps'));
  const n0=log.length;await W(p,2500);ok('no idle writes',log.length===n0);
- await p.close();pages.delete(p);await forYou(ctx,open);await ctx.close();pages.clear();seed();
+ await p.close();pages.delete(p);await forYou(ctx,open);await again(ctx,open);await skills(ctx,open);await ctx.close();pages.clear();seed();
  const c2=await br.newContext({viewport:{width:1280,height:800},colorScheme:'dark'});await c2.route('https://x.test/**',r=>r.fulfill({contentType:'text/html',body:wrap}));await c2.exposeFunction('__get',c=>store[c]);await c2.exposeFunction('__w',async()=>null);await c2.exposeFunction('__fire',fire);await c2.addInitScript(init);
  const d=await c2.newPage();d.on('pageerror',e=>ok('err '+e.message,false));await d.goto('https://x.test/#i/a');await W(d,500);await d.screenshot({path:(process.env.SHOTS||'/tmp')+'/s9.png'});
  await br.close();console.log('fails',fail);})();

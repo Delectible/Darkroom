@@ -143,6 +143,9 @@ body.typing:not(.wide) #bar{display:none}
 @media (min-width:760px){#sheet{top:9vh;border-radius:18px}}
 #sheet h2{font-size:16px;font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #sheet textarea{min-height:96px;padding:8px 0;font-size:17px;max-height:38dvh;overflow-y:auto}
+.dive{padding-bottom:4px}.dive .top{display:flex;gap:12px;align-items:flex-start}.dive .top>div{flex:1;min-width:0}.dive .top .b{flex:none;max-width:8.5em}
+.own{display:flex;gap:8px;align-items:flex-start;margin:0 0 14px}.own textarea{flex:1;min-width:0;min-height:46px}.own .b{min-height:46px;flex:none}
+.dive summary{min-height:44px;display:flex;align-items:center;color:var(--pen);cursor:pointer}.dive .prompt{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:11px 13px}
 .lab{font-size:13px;color:var(--soft);margin-top:7px}
 #toast{position:fixed;z-index:20;left:16px;right:16px;bottom:calc(88px + env(safe-area-inset-bottom,0px));margin:auto;max-width:480px;background:var(--btn);color:var(--btn-ink);border-radius:12px;display:flex;align-items:center;gap:8px;padding:4px 6px 4px 16px;min-height:52px;box-shadow:var(--drop)}
 #toast span{flex:1;padding:8px 0}#toast button{min-height:44px;padding:0 12px;font-weight:700}
@@ -427,7 +430,7 @@ function sendText(p=toSend()){const b=view('meta','batch')||{},x=[];
   return'Carry out the planner. '+x.join(' ')+(b.note?' '+b.note:'');}
 // The task is timed for the next whole minute, not fired: fired from a page it opens a new, empty session instead of the project's own.
 async function wake(id){for(const wait of[15e3,75e3])try{return await mcp.callTool('Claude Code Remote','update_trigger',{trigger_id:id,enabled:true,run_once_at:new Date(Math.ceil((Date.now()+wait)/6e4)*6e4).toISOString().slice(0,19)+'Z'});}catch(e){if(wait>2e4||e?.code!=='tool_error')throw e;}}
-async function send(){if(sending||ro)return;const p=toSend(),old=view('meta','sent')?.text,text=!p.fresh&&old||sendText(p);sending=true;paint();
+async function send(){if(sending||ro)return;const p=toSend(),text=sendText(p);sending=true;paint();
   try{flushAll();for(let i=0;i<40&&outbox.size;i++)await new Promise(y=>setTimeout(y,200));
     if(outbox.size)return toast('Your last changes aren’t saved yet. Try again in a moment.');
     if(!mcp||!CFG.send)return toast('This page can’t reach Claude here.',copyText,'Copy instead');
@@ -445,7 +448,7 @@ function makeIdea(text,extra={}){const[first,...rest]=text.trim().split('\n');co
 /* ---------- list views ---------- */
 const UI=Object.assign({open:null,q:'',area:'',by:'when',shut:{}},J(ls.get('drm.ui'))||{});UI.q='';UI.tab='you';
 const keepUI=()=>ls.set('drm.ui',JSON.stringify({area:UI.area,by:UI.by,shut:UI.shut}));
-const TABS=[['you','For you'],['claude','For Claude'],['ideas','Ideas'],['bugs','Bugs'],['done','Done']];
+const TABS=[['you','For you'],['claude','For Claude'],['ideas','Ideas'],['bugs','Bugs'],['skills','Skills'],['done','Done']];
 const skipped=new Set();
 function tabTo(k){if(k!==UI.tab)putAway();UI.tab=k;draw();window.scrollTo(0,0);$('#listpane').scrollTop=0;}
 const goBtn=(it,big)=>h('button',{cls:'go'+(big?' big':''),'aria-pressed':String(it.status==='go'),'aria-label':(it.status==='go'?'Take off Claude’s list: ':'Put on Claude’s list: ')+it.title,'data-fk':'go',on:{click:()=>toggleGo(view('items',it.id)&&{id:it.id,...view('items',it.id)})}},ring(),h('span',{text:'Go'}));
@@ -467,6 +470,31 @@ function askRow(a,withItem,more){const it=view('items',a.item);return{key:'a:'+a
     field('asks',a.id,'said',{ph:'Or say it your way',label:'Your own answer',cls:'box',also:()=>({answeredAt:now()})}),
     more>0&&h('div',{cls:'bs'},h('button',{cls:'b',text:'Skip for now','data-fk':'sk',on:{click:()=>{skipped.delete(a.id);skipped.add(a.id);paint();}}}),h('span',{text:more+' more after this'})));return el;}};}
 
+/* ---------- skills: what Claude can be set to work on, each with a Start that wakes the project's session.
+   meta/skills (written by Claude) holds {dive, spar, brainstorm, finish, tryout: [{title, why, prompt, ideas}]}; meta/run what was started last. ---------- */
+const SKILLS=[['tryout','/try-out','Try-out','Claude tests what it can by itself. What’s left is one short walk on your phone.'],
+  ['dive','/deep-dive','Deep dive','One goal, over and over, until there’s nothing left to find. The longest one: good for when you’re away.'],
+  ['brainstorm','/brainstorm','Brainstorm','Many quick ideas, sifted. The good ones land in Ideas.'],
+  ['spar','/spar','Spar','For one thing that has to be great. Claudes argue it out, and you pick from two or three examples.'],
+  ['finish','/finish','Finish','A close look at how something looks and moves, and mending what’s off.']];
+const picksOf=k=>{const l=(view('meta','skills')||{})[k],d=view('meta','deepdive'),x=Array.isArray(l)?l.filter(o=>o?.title&&o.prompt):[];return x.length||k!=='dive'||!d?.title||!d.prompt?x:[d];};
+const skillText=(cmd,t)=>t.startsWith('/')?t:(cmd+' '+t).trim();
+async function startSkill(k,title,text){if(sending||ro)return;sending=true;paint();
+  try{flushAll();const byHand=async()=>toast(await copy(text)?'Copied. Paste it to Claude.':'Couldn’t copy. Tell Claude: '+text.slice(0,60));
+    if(!mcp||!CFG.send)return toast('This page can’t reach Claude here.',byHand,'Copy instead');
+    try{await wake(CFG.send);}catch(e){console.warn('start',e?.code);return toast('That didn’t reach Claude.',byHand,'Copy instead');}
+    edit('meta','run',{at:now(),skill:k,title,text,startedAt:null},{soon:true,create:!server.meta.has('run')});
+    ls.set('drm.own.'+k,null);UI.ran=(UI.ran||0)+1;toast('Sent. Claude starts within two minutes, in this app’s chat.');
+  }finally{sending=false;paint();}}
+/* Two taps: the first asks, the second starts. */
+function startBtn(fk,go,cls=' main'){let sure=0;const b=h('button',{cls:'b'+cls,text:'Start','data-fk':fk,on:{click:()=>{if(Date.now()-sure<5000){sure=0;b.textContent='Start';return go();}if(go.ok&&!go.ok())return;sure=Date.now();b.textContent='Tap again to start';setTimeout(()=>{if(sure&&Date.now()-sure>4900){sure=0;b.textContent='Start';}},5000);}}});return b;}
+function skillRow(k,cmd,d,n){const ideas=Array.isArray(d.ideas)?d.ideas:[],text=skillText(cmd,d.prompt);return{key:'k:'+k+n,sig:JSON.stringify([d.title,d.why,text,ideas]),build:()=>h('div',{cls:'card dive'},h('div',{cls:'top'},h('div',{},h('span',{cls:'t',text:d.title}),d.why&&h('p',{cls:'s all',text:d.why})),!ro&&startBtn('k'+k+n,()=>startSkill(k,d.title,text))),
+  h('details',{},h('summary',{text:'What Claude gets'}),h('p',{cls:'prompt',text}),ideas.length>0&&h('p',{cls:'lab',text:'Where it could look'}),ideas.length>0&&h('ul',{cls:'sum1'},ideas.map(t=>h('li',{text:t})))))};}
+function ownRow(k,cmd,name){return{key:'o:'+k,sig:String(UI.ran||0),build:()=>{const f=h('textarea',{cls:'box',rows:'1','aria-label':name+' on something else',placeholder:'Or in your own words',on:{input:()=>{ls.set('drm.own.'+k,f.value||null);grow(own);}}});f.value=ls.get('drm.own.'+k)||'';
+  const start=()=>startSkill(k,f.value.trim().split('\n')[0].slice(0,80),skillText(cmd,f.value.trim()));start.ok=()=>{if(f.value.trim())return true;f.focus();return false;};
+  const own=h('div',{cls:'own'},f,startBtn('o'+k,start,''));return own;}};}
+
+async function copy(t){try{await navigator.clipboard.writeText(t);return true;}catch{const x=h('textarea',{});x.value=t;document.body.append(x);x.select();let ok=false;try{ok=document.execCommand('copy')}catch{}x.remove();return ok;}}
 function shotsOf(m){return m.shots?.length?h('div',{cls:'shots'},m.shots.map(s=>/^[0-9a-f]{32}$/.test(s)?h('a',{href:'/_blob/'+s,target:'_blank',rel:'noopener'},h('img',{src:'/_blob/'+s,alt:'Screenshot',loading:'lazy'})):null)):null;}
 function jotRow(j){return{key:'j:'+j.id,sig:JSON.stringify([j.kind,j.phone,j.area,j.shots,j.state,j.into,j.reply,j.into&&view('items',j.into)?.title]),build:()=>h('div',{cls:'card'},
   field('jots',j.id,'text',{ph:'Note',label:'Note'}),shotsOf(j),
@@ -520,6 +548,15 @@ function listRows(){const its=items(),asks=all('asks'),msgs=all('msgs'),jots=all
     if(UI.shut['y-l']==null)UI.shut['y-l']=true;
     group(rows,'y-l','Questions that can wait',qs.filter(a=>!soonAsk(a)).map(a=>askRow(a,true)));
     if(!rows.length)rows.push(emptyRow('y','Opening…'));
+  }else if(UI.tab==='skills'){
+    const run=view('meta','run'),waits=its.filter(i=>i.status==='check').sort((a,b)=>isBug(b)-isBug(a)||byOrder(a,b));
+    if(!ready)return[emptyRow('k','Opening…')];
+    if(run?.at)rows.push({key:'k:run',sig:JSON.stringify(run),build:()=>h('p',{cls:'news',text:(SKILLS.find(x=>x[0]===run.skill)?.[2]||'Skill')+(run.title?', '+run.title:'')+': '+(run.doneAt?'finished '+when(run.doneAt)+'.':run.startedAt?'Claude started '+when(run.startedAt)+'.':'sent '+when(run.at)+'.')})});
+    for(const[k,cmd,name,blurb]of SKILLS){const l=picksOf(k).map((d,n)=>skillRow(k,cmd,d,n));
+      if(k==='tryout'&&waits.length)l.unshift(skillRow(k,cmd,{title:plural(waits.length,'thing')+' to try',why:'Claude clears what it can, then you get a walk of a few minutes.',prompt:'Clear the list of things to try.',ideas:waits.map(i=>i.title)},'all'));
+      if(k==='tryout'&&!l.length)l.push({...emptyRow('k0','Nothing waits to be tried.'),key:'k:none'});
+      const c=l.filter(x=>x.key!=='k:none').length;if(!ro&&k!=='tryout')l.push(ownRow(k,cmd,name));
+      rows.push(headRow('k-'+k,name,c||'',blurb));if(!UI.shut['k-'+k])rows.push(...l);}
   }else if(UI.tab==='claude'){
     const p=toSend(),s=view('meta','sent'),b=view('meta','batch')||{},any=p.build.length+p.bugs.length+p.notes.length+p.fresh,d=its.filter(i=>i.status==='doing').sort(byOrder);
     if(any){const li=[p.bugs.length&&plural(p.bugs.length,'bug')+' to fix first',p.build.length&&plural(p.build.length,'idea')+' to build',p.answers.length&&plural(p.answers.length,'answer')+' from you',p.says.length&&plural(p.says.length,'message')+' from you',p.notes.length&&plural(p.notes.length,'note')+' to sort'].filter(Boolean);

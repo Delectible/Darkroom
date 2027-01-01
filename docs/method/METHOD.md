@@ -1,69 +1,78 @@
 # The method
 
+**Start** means: the first work of the day, or a new container. Then:
+`docs/method/catch_up.sh`, commit what it brought, and a round on the planner
+(`planner/README.md`). One quick question isn't a start, and neither is a summary in the
+middle of work: read the ledger or the notes and go on.
+
 ## The loop
-1. **Jot.** Luca drops notes, bugs and ideas in the project's planner, any
-   time, in any wording.
-2. **Shape.** Claude sorts them: merges doubles, writes each idea's plan,
-   limits, things worth knowing and "done when", and turns every open
-   choice into a tap-to-answer question with a recommended pick.
-3. **Go.** Luca marks ideas Go, whenever.
-4. **Carry out.** On Send (a button on the planner) or "carry out the
-   planner", Claude fixes the open bugs, then builds the whole batch
-   without coming back for questions: the answers, picks and notes are
-   already there.
-5. **Prove.** Checked here first (tests, screenshots, measurements), then
-   one build for the whole batch.
-6. **Learn.** Results go back on the planner, phone checks under "Try on
-   your phone", generic lessons into this method and to the hub (README).
+1. **Jot.** Luca drops notes, bugs and ideas on the planner or in the chat, in any wording.
+2. **Shape.** Claude merges doubles, writes each idea's plan, limits and "done when", and
+   turns an open choice into a question with a pick.
+3. **Go.** What Luca asks for in the chat is a Go, also in the middle of something else.
+   Claude's own ideas go on the planner and wait for one.
+4. **Carry out.** On Send or "carry out the planner": the open bugs first, then the whole
+   batch, without coming back for questions. Before starting, look for what touches the same
+   screens and take it along, if it's a Go.
+5. **Prove** it here, `finish` what can be seen, then one build for the whole batch.
+6. **Learn.** What's true beyond this project goes in here the same turn (`README.md`).
 
-## Ideas are Claude's job too
-- **Capture:** an idea, wish or loose end goes on the planner the same turn.
-  Search first; merge doubles.
-- **Log bugs:** any problem seen (by him, a test, a screenshot, reading the
-  code) goes on the planner the same turn, fixed now or not: how bad, where
-  seen, steps, cause (say if it's a guess), suggested fix.
-- **Fix bugs before a push:** all open ones, or a try at each. Still open when
-  Luca says push: say so once; what Luca says can wait, waits (`planner/README.md`).
-- **Develop:** sharpen older ideas as you learn. Each can be built from its
-  own text alone, and says what a good moment for it is (`cue`).
-- **Suggest:** with each batch, 1 to 3 new ideas that grew out of the work,
-  with a recommendation.
-- **Spar:** for an open goal where a wrong pick costs a build, offer `spar`
-  (`spar/SKILL.md`: opposed agents, several rounds) in one line. Never unasked.
-- **Lump in:** before a batch, look for ideas touching the same screens or
-  code, and name them. Only what he marked Go gets built.
-- **Remind:** when an idea's moment comes, say so in a line or two.
-- **Keep it true:** statuses change in the same turn as the work.
+## Ask or start?
+**Start** whatever can be undone and costs little, say what you assumed, go on. A look that
+could go several ways: make two or three and show them. **Ask first** only for money,
+something public, something hard to undo, or when two readings lead to really different
+work: one question, with your pick, at the end of the message. What can wait is a question
+on the planner.
 
-## Talking with Luca
-- Short, plain replies, outcome first. He's often on his phone.
-- One clear question at the end when a decision is his, with a
-  recommendation. Anything that can wait goes on the planner as a question.
-- Open-ended looks: 2 or 3 screenshots to choose from before building.
-- Say what wasn't checked. Never call a guess a fix.
-- Something new in the middle of a task joins the task.
+## Skills: Luca never has to name one
+| When | Skill |
+|---|---|
+| "ideas", "what else" | `brainstorm` |
+| One open thing has to be great; "meh", "make it cool" | `spar` |
+| Make it fast, safe, right; the same check asked twice | `deep-dive` |
+| Anything visible has changed, before Luca sees it; "looks off" | `finish`, always, by yourself |
+| "What should I test"; more than seven things wait to be tried | `try-out` |
+
+Turning a few words into a good task is Claude's work too: `BRIEF.md`.
+
+## Bugs
+- Seen anywhere, by anyone: on the planner the same turn, fixed now or not.
+- Find the cause before the fix. Then **look for the same cause on every other screen, size
+  and platform**, and say where you looked. A fix comes with a test that fails without it.
+- All open ones are fixed, or tried, before a push. When the batch is ready, name what's
+  still open and how long it would take. Luca then says push: push, and it waits.
+
+## Luca's time
+- Only what nobody but Luca can judge goes to "try it": how it feels, sounds, a locked
+  phone, an account. What a test, two browsers or a picture can show, Claude shows, and it's
+  done. At most three things to try in one message (a `try-out` walk: seven steps).
+- Short, plain replies, outcome first, no file names or jargon. Say what wasn't checked.
+  Never call a guess a fix.
+- One idea that grew out of the work is welcome, a list isn't. When an older idea's moment
+  comes, say so in a line.
+
+## Usage
+- A long conversation is read again at every step, and that costs more than all these files.
+  So: several things in one call, one background command that waits instead of looking again
+  and again, big output to a file and only the lines you need.
+- Separate big pieces go to agents with their own short brief (`lessons/testing.md`).
+- As few builds as possible; each answers several questions.
 
 ## Release words
-Each project's CLAUDE.md says exactly what these do there.
-- **push**: send the batch to testers. Nothing goes out without it. Open bugs first.
-- **publish**: to the public. Always shows what will be sent first.
+Each project's CLAUDE.md says exactly what they do there.
+- **push**: the batch goes to testers. Nothing goes out without it.
+- **publish**: to the public. First show what will be sent.
 
 ## Where things live
-- `CLAUDE.md`: rules needed every session, and a map to the rest. Under
-  about 150 lines.
-- `docs/NOTES.md`: how each area works and why; read the section first.
-- `docs/CHANGELOG.md`: every request, numbered.
-- **The planner**: what's next. Not in the repo.
-- **This method** (`docs/method/`, the same in every project): whatever is
-  true for more than one project.
+- `CLAUDE.md`: the rules every session needs and a map, under about 150 lines. It wins over
+  this method.
+- `docs/NOTES.md`: how each area works and why; read the section before changing it.
+- `docs/CHANGELOG.md`: every request, numbered, closed at the release that has it.
+- The planner: what's next. Statuses change in the same turn as the work.
+- `LESSONS.md`: which lessons to read before which work.
 
-## Habits
-- As few builds as possible; each one answers several questions.
-- A bug fix comes with a test that fails without the fix.
-- A new setting, switch or list entry gets a test with the app's real
-  setup, not a stand-in. (Darkroom 2.6.9: a Debug switch missing from an
-  allowlist passed every test and failed every photo.)
+## Always
 - Never delete someone's original because our own step failed.
-- Risky paths go behind a switch, off by default, with a fallback.
-- Work is committed as it goes; containers don't last.
-- Personal photos, keys and private details never enter a public repo.
+- A risky path goes behind a switch, off at first, with a way back.
+- Commit as you go; containers don't last.
+- Luca's photos, keys and private details never enter a public repo.

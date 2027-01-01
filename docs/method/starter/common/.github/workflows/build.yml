@@ -4,7 +4,7 @@ name: Build
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md', 'docs/**']
+    paths-ignore: ['**.md', 'docs/**', '.claude/**']
   workflow_dispatch:
     inputs:
       apps: { description: Build the apps even if project.json says no, type: boolean, default: true }

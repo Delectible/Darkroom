@@ -20,21 +20,22 @@ work if guessed wrong, all in one go, before starting.
    address, a colour and one line that says what it is.
 3. **Start it:** `node dingodigital-site/docs/method/starter/new.mjs <repo> --name … --about …
    --kind … --colour …`, `npm install` or `flutter pub get`, commit the lock file.
-4. **Write down** what he asked in `docs/VISION.md`, and make the planner:
-   `node docs/method/planner/make.mjs` prepares it and prints the few calls.
-   What isn't in the first version goes on it.
+4. **Write down** what Luca asked in `docs/VISION.md`, commit, and run
+   `docs/method/catch_up.sh`: it makes the skills work as commands.
 5. **Design before code:** its own type, colour, motion and mark
    (`icon.svg`, `node tool/icons.mjs`). The starter's screen is a blank, never
    the design. The page's
    first picture (`FIRST-FRAME` in `index.html`) is what the app opens from, and
    what dingodigital.app's way in ends on: keep the marks, no scripts in it.
+   Then the planner, which needs the icon: `node docs/method/planner/make.mjs` prepares
+   it and prints the few calls. What isn't in the first version goes on it.
 6. **Build** the smallest version that is good to use. No server storage unless
    the idea clearly needs it (below). Tests as you go, for the
    rules and for what a person does. Replace the starter's tests, don't drop them.
 7. **Look:** screenshots of the built site, phone both ways and desktop.
 8. **Live:** checks, commit, push, `node tool/deploy.mjs`, then the tests with
    `LIVE=https://…`, and open the address.
-9. **Tell him** the address, what it does, what he should try first, and what
+9. **Tell Luca** the address, what it does, what Luca should try first, and what
    wasn't tested. Give it its tab on the hub page (`make.mjs`, last step), and
    tell the hub's session, which adds it to `PEERS`, the project list and asks
    Luca about the front page.
@@ -56,4 +57,4 @@ works: `server/players.mjs` in Pawn Takes King (one person, several devices) or
 "Start the apps" comes later: `docs/PIPELINE.md` in the project.
 
 **When something in here was wrong or slow, fix it here**, run
-`node --test docs/method/starter/test.mjs`, and tell the hub (README).
+`node --test docs/method/starter/test.mjs`, with a `CHANGES.md` entry (README).
